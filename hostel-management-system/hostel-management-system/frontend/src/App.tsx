@@ -13,6 +13,7 @@ const MainLayout = lazy(() => import('./layouts/MainLayout'));
 
 // Placeholder pages (to be implemented)
 const BookingsPage = lazy(() => import('./pages/BookingsPage'));
+const NewBookingPage = lazy(() => import('./pages/NewBookingPage'));
 const ApprovalsPage = lazy(() => Promise.resolve({ 
   default: () => <PlaceholderPage title="Approvals" /> 
 }));
@@ -182,6 +183,7 @@ const App: React.FC = () => {
               >
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/bookings" element={<BookingsPage />} />
+                <Route path="/bookings/new" element={<NewBookingPage />} />
                 <Route path="/bookings/:id" element={<BookingsPage />} />
                 <Route path="/approvals" element={<ApprovalsPage />} />
                 <Route path="/rooms" element={<RoomsPage />} />
