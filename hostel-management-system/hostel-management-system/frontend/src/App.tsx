@@ -14,9 +14,7 @@ const MainLayout = lazy(() => import('./layouts/MainLayout'));
 // Placeholder pages (to be implemented)
 const BookingsPage = lazy(() => import('./pages/BookingsPage'));
 const NewBookingPage = lazy(() => import('./pages/NewBookingPage'));
-const ApprovalsPage = lazy(() => Promise.resolve({ 
-  default: () => <PlaceholderPage title="Approvals" /> 
-}));
+const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
 const RoomsPage = lazy(() => Promise.resolve({ 
   default: () => <PlaceholderPage title="Rooms" /> 
 }));
