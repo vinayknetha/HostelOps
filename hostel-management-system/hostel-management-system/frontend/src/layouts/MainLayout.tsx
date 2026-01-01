@@ -1,0 +1,343 @@
+import React, { useState } from 'react';
+import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
+import { motion, AnimatePresence } from 'framer-motion';
+import { cn, Button, Avatar, Badge, IconButton, Icons } from '../components/ui';
+import { useAuthStore, useUIStore } from '../store';
+
+// Navigation items configuration
+const navigationItems = [
+  {
+    label: 'Dashboard',
+    icon: Icons.LayoutDashboard,
+    path: '/dashboard',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER', 'STAFF', 'DEPT_HEAD'],
+  },
+  {
+    label: 'Bookings',
+    icon: Icons.CalendarDays,
+    path: '/bookings',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER', 'STAFF', 'DEPT_HEAD'],
+    badge: 3,
+  },
+  {
+    label: 'Approvals',
+    icon: Icons.ClipboardCheck,
+    path: '/approvals',
+    roles: ['TENANT_ADMIN', 'HOSTEL_ADMIN', 'DEPT_HEAD'],
+    badge: 8,
+    badgeVariant: 'warning' as const,
+  },
+  {
+    label: 'Rooms',
+    icon: Icons.DoorOpen,
+    path: '/rooms',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'],
+  },
+  {
+    label: 'Guests',
+    icon: Icons.Users,
+    path: '/guests',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'],
+  },
+  {
+    label: 'Hostels',
+    icon: Icons.Building2,
+    path: '/hostels',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
+  },
+  {
+    label: 'Reports',
+    icon: Icons.BarChart3,
+    path: '/reports',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
+  },
+  {
+    label: 'Users',
+    icon: Icons.UserCog,
+    path: '/users',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
+  },
+  {
+    label: 'Settings',
+    icon: Icons.Settings,
+    path: '/settings',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
+  },
+];
+
+// Sidebar Component
+const Sidebar: React.FC = () => {
+  const location = useLocation();
+  const { user, hasAnyRole } = useAuthStore();
+  const { sidebarCollapsed, toggleSidebarCollapsed } = useUIStore();
+
+  const filteredNavItems = navigationItems.filter(item => hasAnyRole(item.roles));
+
+  return (
+    <aside
+      className={cn(
+        'fixed left-0 top-0 z-40 h-screen bg-white dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-800 transition-all duration-300',
+        sidebarCollapsed ? 'w-20' : 'w-64'
+      )}
+    >
+      {/* Logo */}
+      <div className="flex items-center justify-between h-16 px-4 border-b border-neutral-200 dark:border-neutral-800">
+        <Link to="/dashboard" className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-gradient-to-br from-primary-600 to-primary-800 rounded-xl flex items-center justify-center flex-shrink-0">
+            <Icons.Building2 className="w-6 h-6 text-white" />
+          </div>
+          {!sidebarCollapsed && (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="flex flex-col"
+            >
+              <span className="font-bold text-neutral-900 dark:text-white">NITC</span>
+              <span className="text-xs text-neutral-500">Hostel Management</span>
+            </motion.div>
+          )}
+        </Link>
+        <button
+          onClick={toggleSidebarCollapsed}
+          className="p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500"
+        >
+          {sidebarCollapsed ? (
+            <Icons.ChevronRight className="w-4 h-4" />
+          ) : (
+            <Icons.ChevronLeft className="w-4 h-4" />
+          )}
+        </button>
+      </div>
+
+      {/* Navigation */}
+      <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+        {filteredNavItems.map((item) => {
+          const isActive = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
+          const Icon = item.icon;
+
+          return (
+            <Link
+              key={item.path}
+              to={item.path}
+              className={cn(
+                'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group relative',
+                isActive
+                  ? 'bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300'
+                  : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white'
+              )}
+            >
+              <Icon className={cn('w-5 h-5 flex-shrink-0', isActive && 'text-primary-600 dark:text-primary-400')} />
+              {!sidebarCollapsed && (
+                <>
+                  <span className="font-medium flex-1">{item.label}</span>
+                  {item.badge && (
+                    <Badge variant={item.badgeVariant || 'primary'} size="sm">
+                      {item.badge}
+                    </Badge>
+                  )}
+                </>
+              )}
+              {sidebarCollapsed && item.badge && (
+                <span className="absolute top-1 right-1 w-2 h-2 bg-primary-500 rounded-full" />
+              )}
+              {/* Tooltip for collapsed state */}
+              {sidebarCollapsed && (
+                <div className="absolute left-full ml-2 px-2 py-1 bg-neutral-900 text-white text-sm rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50">
+                  {item.label}
+                </div>
+              )}
+            </Link>
+          );
+        })}
+      </nav>
+
+      {/* User section */}
+      <div className="p-4 border-t border-neutral-200 dark:border-neutral-800">
+        <div className={cn('flex items-center gap-3', sidebarCollapsed && 'justify-center')}>
+          <Avatar name={user?.displayName} size="sm" status="online" />
+          {!sidebarCollapsed && (
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-neutral-900 dark:text-white truncate">
+                {user?.displayName}
+              </p>
+              <p className="text-xs text-neutral-500 truncate">{user?.roles?.[0]}</p>
+            </div>
+          )}
+        </div>
+      </div>
+    </aside>
+  );
+};
+
+// Header Component
+const Header: React.FC = () => {
+  const navigate = useNavigate();
+  const { user, logout } = useAuthStore();
+  const { sidebarCollapsed, setTheme, theme } = useUIStore();
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showNotifications, setShowNotifications] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  return (
+    <header
+      className={cn(
+        'fixed top-0 right-0 z-30 h-16 bg-white/80 dark:bg-neutral-900/80 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800 transition-all duration-300',
+        sidebarCollapsed ? 'left-20' : 'left-64'
+      )}
+    >
+      <div className="flex items-center justify-between h-full px-6">
+        {/* Search */}
+        <div className="flex-1 max-w-md">
+          <div className="relative">
+            <Icons.Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+            <input
+              type="text"
+              placeholder="Search bookings, guests, rooms..."
+              className="w-full pl-10 pr-4 py-2 text-sm bg-neutral-100 dark:bg-neutral-800 border-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+            />
+            <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-xs text-neutral-400 bg-white dark:bg-neutral-700 rounded border border-neutral-200 dark:border-neutral-600">
+              ⌘K
+            </kbd>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex items-center gap-2">
+          {/* Theme Toggle */}
+          <IconButton
+            icon={theme === 'dark' ? <Icons.Sun className="w-5 h-5" /> : <Icons.Moon className="w-5 h-5" />}
+            aria-label="Toggle theme"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          />
+
+          {/* Notifications */}
+          <div className="relative">
+            <IconButton
+              icon={
+                <div className="relative">
+                  <Icons.Bell className="w-5 h-5" />
+                  <span className="absolute -top-1 -right-1 w-2 h-2 bg-error-500 rounded-full" />
+                </div>
+              }
+              aria-label="Notifications"
+              onClick={() => setShowNotifications(!showNotifications)}
+            />
+            <AnimatePresence>
+              {showNotifications && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  className="absolute right-0 mt-2 w-80 bg-white dark:bg-neutral-800 rounded-xl shadow-xl border border-neutral-200 dark:border-neutral-700 overflow-hidden"
+                >
+                  <div className="p-4 border-b border-neutral-200 dark:border-neutral-700">
+                    <h3 className="font-semibold">Notifications</h3>
+                  </div>
+                  <div className="max-h-80 overflow-y-auto">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className="p-4 hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer border-b border-neutral-100 dark:border-neutral-700/50 last:border-0">
+                        <div className="flex gap-3">
+                          <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/30 rounded-full flex items-center justify-center">
+                            <Icons.CalendarCheck className="w-4 h-4 text-primary-600" />
+                          </div>
+                          <div className="flex-1">
+                            <p className="text-sm font-medium">New booking approval</p>
+                            <p className="text-xs text-neutral-500 mt-0.5">BK-20241205-0001 needs review</p>
+                            <p className="text-xs text-neutral-400 mt-1">5 min ago</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="p-3 border-t border-neutral-200 dark:border-neutral-700">
+                    <Button variant="ghost" size="sm" className="w-full">
+                      View all notifications
+                    </Button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* User Menu */}
+          <div className="relative ml-2">
+            <button
+              onClick={() => setShowUserMenu(!showUserMenu)}
+              className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+            >
+              <Avatar name={user?.displayName} size="sm" />
+              <Icons.ChevronDown className="w-4 h-4 text-neutral-500" />
+            </button>
+            <AnimatePresence>
+              {showUserMenu && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  className="absolute right-0 mt-2 w-56 bg-white dark:bg-neutral-800 rounded-xl shadow-xl border border-neutral-200 dark:border-neutral-700 overflow-hidden"
+                >
+                  <div className="p-4 border-b border-neutral-200 dark:border-neutral-700">
+                    <p className="font-semibold">{user?.displayName}</p>
+                    <p className="text-sm text-neutral-500">{user?.email}</p>
+                  </div>
+                  <div className="p-2">
+                    <Link
+                      to="/profile"
+                      className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700"
+                    >
+                      <Icons.User className="w-4 h-4" />
+                      Profile
+                    </Link>
+                    <Link
+                      to="/settings"
+                      className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700"
+                    >
+                      <Icons.Settings className="w-4 h-4" />
+                      Settings
+                    </Link>
+                    <hr className="my-2 border-neutral-200 dark:border-neutral-700" />
+                    <button
+                      onClick={handleLogout}
+                      className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-error-50 dark:hover:bg-error-900/20 text-error-600 w-full"
+                    >
+                      <Icons.LogOut className="w-4 h-4" />
+                      Logout
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+};
+
+// Main Layout Component
+const MainLayout: React.FC = () => {
+  const { sidebarCollapsed } = useUIStore();
+
+  return (
+    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950">
+      <Sidebar />
+      <Header />
+      <main
+        className={cn(
+          'pt-16 min-h-screen transition-all duration-300',
+          sidebarCollapsed ? 'pl-20' : 'pl-64'
+        )}
+      >
+        <div className="p-6">
+          <Outlet />
+        </div>
+      </main>
+    </div>
+  );
+};
+
+export default MainLayout;

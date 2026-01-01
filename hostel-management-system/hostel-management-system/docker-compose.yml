@@ -1,0 +1,135 @@
+version: '3.8'
+
+services:
+  # SQL Server Database
+  db:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    container_name: hostelms-db
+    environment:
+      - ACCEPT_EULA=Y
+      - MSSQL_SA_PASSWORD=${DB_SA_PASSWORD:-Admin@123456}
+      - MSSQL_PID=Express
+    ports:
+      - "1433:1433"
+    volumes:
+      - mssql-data:/var/opt/mssql
+      - ./database:/docker-entrypoint-initdb.d:ro
+    networks:
+      - hostelms-network
+    healthcheck:
+      test: /opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P "$${MSSQL_SA_PASSWORD}" -Q "SELECT 1" -b -o /dev/null
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  # .NET API Backend
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: hostelms-api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
+      - ASPNETCORE_URLS=http://+:5000
+      - ConnectionStrings__DefaultConnection=Server=db;Database=HostelMS;User Id=sa;Password=${DB_SA_PASSWORD:-Admin@123456};TrustServerCertificate=True
+      - JWT__Secret=${JWT_SECRET:-your-super-secret-jwt-key-min-32-chars}
+      - JWT__Issuer=${JWT_ISSUER:-HostelMS}
+      - JWT__Audience=${JWT_AUDIENCE:-HostelMS}
+      - JWT__ExpirationMinutes=${JWT_EXPIRATION:-60}
+      - Razorpay__KeyId=${RAZORPAY_KEY_ID:-rzp_test_xxx}
+      - Razorpay__KeySecret=${RAZORPAY_KEY_SECRET:-xxx}
+      - Email__SmtpHost=${SMTP_HOST:-smtp.gmail.com}
+      - Email__SmtpPort=${SMTP_PORT:-587}
+      - Email__FromEmail=${SMTP_FROM:-hostel@nitc.ac.in}
+      - Email__FromName=${SMTP_FROM_NAME:-NITC Hostel Management}
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - hostelms-network
+    volumes:
+      - api-logs:/app/logs
+      - api-uploads:/app/uploads
+    restart: unless-stopped
+
+  # React Frontend
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=${API_URL:-http://localhost:5000/api/v1}
+    container_name: hostelms-web
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    networks:
+      - hostelms-network
+    restart: unless-stopped
+
+  # Nginx Reverse Proxy (Production)
+  nginx:
+    image: nginx:alpine
+    container_name: hostelms-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - nginx-cache:/var/cache/nginx
+    depends_on:
+      - api
+      - web
+    networks:
+      - hostelms-network
+    profiles:
+      - production
+    restart: unless-stopped
+
+  # Redis Cache (Optional)
+  redis:
+    image: redis:7-alpine
+    container_name: hostelms-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - hostelms-network
+    profiles:
+      - production
+    command: redis-server --appendonly yes
+    restart: unless-stopped
+
+  # Seq Logging Server (Development)
+  seq:
+    image: datalust/seq:latest
+    container_name: hostelms-seq
+    environment:
+      - ACCEPT_EULA=Y
+    ports:
+      - "5341:80"
+    volumes:
+      - seq-data:/data
+    networks:
+      - hostelms-network
+    profiles:
+      - development
+    restart: unless-stopped
+
+networks:
+  hostelms-network:
+    driver: bridge
+
+volumes:
+  mssql-data:
+  api-logs:
+  api-uploads:
+  nginx-cache:
+  redis-data:
+  seq-data:
