@@ -24,9 +24,7 @@ const ReportsPage = lazy(() => Promise.resolve({
   default: () => <PlaceholderPage title="Reports" /> 
 }));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
-const SettingsPage = lazy(() => Promise.resolve({ 
-  default: () => <PlaceholderPage title="Settings" /> 
-}));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const ProfilePage = lazy(() => Promise.resolve({ 
   default: () => <PlaceholderPage title="Profile" /> 
 }));
