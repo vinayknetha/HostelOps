@@ -1,0 +1,427 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { motion } from 'framer-motion';
+import {
+  Card, CardContent, Button, SearchInput, Avatar,
+  PageHeader, Spinner, EmptyState, Pagination, cn, Icons
+} from '../components/ui';
+import { UserDto } from '../services/api';
+
+const containerVariants = {
+  hidden: { opacity: 0 },
+  visible: { opacity: 1, transition: { staggerChildren: 0.05 } },
+};
+
+const itemVariants = {
+  hidden: { opacity: 0, y: 20 },
+  visible: { opacity: 1, y: 0 },
+};
+
+interface ExtendedUserDto extends UserDto {
+  isActive: boolean;
+  createdAt: string;
+}
+
+const mockUsers: ExtendedUserDto[] = [
+  { id: 1, email: 'admin@nitc.ac.in', firstName: 'System', lastName: 'Administrator', displayName: 'System Administrator', phone: '+91-9876543200', department: 'IT', designation: 'System Admin', roles: ['SuperAdmin'], isActive: true, createdAt: '2024-01-01' },
+  { id: 2, email: 'hostel.admin@nitc.ac.in', firstName: 'Hostel', lastName: 'Admin', displayName: 'Hostel Admin', phone: '+91-9876543201', department: 'Hostel Office', designation: 'Chief Warden', roles: ['HostelAdmin'], isActive: true, createdAt: '2024-01-15' },
+  { id: 3, email: 'manager@nitc.ac.in', firstName: 'Guest House', lastName: 'Manager', displayName: 'Guest House Manager', phone: '+91-9876543202', department: 'Guest House', designation: 'Manager', roles: ['Manager'], isActive: true, createdAt: '2024-02-01' },
+  { id: 4, email: 'staff1@nitc.ac.in', firstName: 'Ravi', lastName: 'Menon', displayName: 'Ravi Menon', phone: '+91-9876543203', department: 'Guest House', designation: 'Staff', roles: ['Staff'], isActive: true, createdAt: '2024-02-15' },
+  { id: 5, email: 'staff2@nitc.ac.in', firstName: 'Priya', lastName: 'Nair', displayName: 'Priya Nair', phone: '+91-9876543204', department: 'Guest House', designation: 'Staff', roles: ['Staff'], isActive: true, createdAt: '2024-03-01' },
+  { id: 6, email: 'faculty1@nitc.ac.in', firstName: 'Dr. Sanjay', lastName: 'Gupta', displayName: 'Dr. Sanjay Gupta', phone: '+91-9876543205', department: 'CSE', designation: 'Professor', roles: ['Faculty'], isActive: true, createdAt: '2024-03-10' },
+  { id: 7, email: 'faculty2@nitc.ac.in', firstName: 'Dr. Vijay', lastName: 'Raman', displayName: 'Dr. Vijay Raman', phone: '+91-9876543206', department: 'ECE', designation: 'Associate Professor', roles: ['Faculty'], isActive: true, createdAt: '2024-03-15' },
+  { id: 8, email: 'approver1@nitc.ac.in', firstName: 'Suresh', lastName: 'Kumar', displayName: 'Suresh Kumar', phone: '+91-9876543207', department: 'Administration', designation: 'Section Officer', roles: ['Approver'], isActive: true, createdAt: '2024-04-01' },
+  { id: 9, email: 'accounts@nitc.ac.in', firstName: 'Accounts', lastName: 'Officer', displayName: 'Accounts Officer', phone: '+91-9876543208', department: 'Accounts', designation: 'Accounts Officer', roles: ['AccountsOfficer'], isActive: true, createdAt: '2024-04-15' },
+  { id: 10, email: 'manoj.k@nitc.ac.in', firstName: 'Manoj', lastName: 'K', displayName: 'Manoj K', phone: '+91-9876543209', department: 'T&P', designation: 'Coordinator', roles: ['Faculty'], isActive: false, createdAt: '2024-05-01' },
+];
+
+const formatDate = (dateString: string) => {
+  return new Date(dateString).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const roleColors: Record<string, string> = {
+  SuperAdmin: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
+  HostelAdmin: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400',
+  Manager: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
+  Staff: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+  Faculty: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400',
+  Approver: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400',
+  AccountsOfficer: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400',
+};
+
+const UserDetailsModal: React.FC<{ user: ExtendedUserDto | null; onClose: () => void }> = ({ user, onClose }) => {
+  if (!user) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="p-6 border-b border-neutral-200 dark:border-neutral-700">
+          <div className="flex items-start justify-between">
+            <div className="flex items-center gap-4">
+              <Avatar name={user.displayName} size="lg" />
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-xl font-bold text-neutral-900 dark:text-white">{user.displayName}</h2>
+                  {user.isActive ? (
+                    <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-600 text-xs rounded-full">Active</span>
+                  ) : (
+                    <span className="px-2 py-0.5 bg-red-100 dark:bg-red-900/30 text-red-600 text-xs rounded-full">Inactive</span>
+                  )}
+                </div>
+                <p className="text-neutral-500">{user.designation}</p>
+              </div>
+            </div>
+            <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors">
+              <Icons.X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+        
+        <div className="p-6 space-y-6">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
+              <p className="text-xs text-neutral-500 mb-1">Email</p>
+              <p className="font-medium text-sm">{user.email}</p>
+            </div>
+            <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
+              <p className="text-xs text-neutral-500 mb-1">Phone</p>
+              <p className="font-medium text-sm">{user.phone || 'N/A'}</p>
+            </div>
+            <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
+              <p className="text-xs text-neutral-500 mb-1">Department</p>
+              <p className="font-medium text-sm">{user.department || 'N/A'}</p>
+            </div>
+            <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
+              <p className="text-xs text-neutral-500 mb-1">Joined</p>
+              <p className="font-medium text-sm">{formatDate(user.createdAt)}</p>
+            </div>
+          </div>
+
+          <div>
+            <h4 className="font-medium mb-2">Assigned Roles</h4>
+            <div className="flex flex-wrap gap-2">
+              {user.roles.map((role) => (
+                <span key={role} className={cn('px-3 py-1 text-sm rounded-full font-medium', roleColors[role] || 'bg-neutral-100 text-neutral-700')}>
+                  {role}
+                </span>
+              ))}
+            </div>
+          </div>
+          
+          <div className="flex gap-3 pt-4">
+            <Button variant="outline" className="flex-1">
+              <Icons.Edit className="w-4 h-4 mr-2" />
+              Edit User
+            </Button>
+            <Button variant="outline">
+              <Icons.Key className="w-4 h-4 mr-2" />
+              Reset Password
+            </Button>
+            {user.isActive ? (
+              <Button variant="ghost" className="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
+                <Icons.UserX className="w-4 h-4" />
+              </Button>
+            ) : (
+              <Button variant="ghost" className="text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20">
+                <Icons.UserCheck className="w-4 h-4" />
+              </Button>
+            )}
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
+const UsersPage: React.FC = () => {
+  const [users, setUsers] = useState<ExtendedUserDto[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [selectedUser, setSelectedUser] = useState<ExtendedUserDto | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [roleFilter, setRoleFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const pageSize = 10;
+
+  useEffect(() => {
+    loadUsers();
+  }, []);
+
+  const loadUsers = async () => {
+    setIsLoading(true);
+    try {
+      await new Promise(resolve => setTimeout(resolve, 500));
+      setUsers(mockUsers);
+    } catch (error) {
+      console.error('Failed to load users:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const allRoles = useMemo(() => {
+    const roles = new Set<string>();
+    users.forEach(u => u.roles.forEach(r => roles.add(r)));
+    return Array.from(roles);
+  }, [users]);
+
+  const filteredUsers = useMemo(() => {
+    return users.filter((user) => {
+      const query = searchQuery.toLowerCase();
+      const matchesSearch = user.displayName.toLowerCase().includes(query) || 
+                           user.email.toLowerCase().includes(query) ||
+                           user.department?.toLowerCase().includes(query);
+      const matchesRole = roleFilter === 'all' || user.roles.includes(roleFilter);
+      const matchesStatus = statusFilter === 'all' || 
+                           (statusFilter === 'active' && user.isActive) ||
+                           (statusFilter === 'inactive' && !user.isActive);
+      return matchesSearch && matchesRole && matchesStatus;
+    });
+  }, [users, searchQuery, roleFilter, statusFilter]);
+
+  const paginatedUsers = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return filteredUsers.slice(start, start + pageSize);
+  }, [filteredUsers, currentPage, pageSize]);
+
+  const totalPages = Math.ceil(filteredUsers.length / pageSize);
+
+  const stats = useMemo(() => ({
+    total: users.length,
+    active: users.filter(u => u.isActive).length,
+    inactive: users.filter(u => !u.isActive).length,
+    admins: users.filter(u => u.roles.some(r => r.includes('Admin'))).length,
+  }), [users]);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+
+  return (
+    <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-6">
+      <PageHeader
+        title="User Management"
+        description="Manage system users and their roles"
+        actions={
+          <div className="flex items-center gap-3">
+            <Button variant="outline" leftIcon={<Icons.Download className="w-4 h-4" />}>
+              Export
+            </Button>
+            <Button variant="primary" leftIcon={<Icons.UserPlus className="w-4 h-4" />}>
+              Add User
+            </Button>
+          </div>
+        }
+      />
+
+      <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card className="bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border-blue-200 dark:border-blue-800">
+          <CardContent className="py-4">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/50 rounded-xl flex items-center justify-center">
+                <Icons.Users className="w-6 h-6 text-blue-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-blue-700 dark:text-blue-400">{stats.total}</p>
+                <p className="text-sm text-blue-600 dark:text-blue-500">Total Users</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 border-green-200 dark:border-green-800">
+          <CardContent className="py-4">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-green-100 dark:bg-green-900/50 rounded-xl flex items-center justify-center">
+                <Icons.UserCheck className="w-6 h-6 text-green-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-green-700 dark:text-green-400">{stats.active}</p>
+                <p className="text-sm text-green-600 dark:text-green-500">Active Users</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-red-50 to-rose-50 dark:from-red-900/20 dark:to-rose-900/20 border-red-200 dark:border-red-800">
+          <CardContent className="py-4">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-red-100 dark:bg-red-900/50 rounded-xl flex items-center justify-center">
+                <Icons.UserX className="w-6 h-6 text-red-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-red-700 dark:text-red-400">{stats.inactive}</p>
+                <p className="text-sm text-red-600 dark:text-red-500">Inactive Users</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="bg-gradient-to-br from-purple-50 to-violet-50 dark:from-purple-900/20 dark:to-violet-900/20 border-purple-200 dark:border-purple-800">
+          <CardContent className="py-4">
+            <div className="flex items-center gap-4">
+              <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/50 rounded-xl flex items-center justify-center">
+                <Icons.Shield className="w-6 h-6 text-purple-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-purple-700 dark:text-purple-400">{stats.admins}</p>
+                <p className="text-sm text-purple-600 dark:text-purple-500">Administrators</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      <motion.div variants={itemVariants}>
+        <Card>
+          <CardContent className="py-4">
+            <div className="flex flex-col md:flex-row gap-4">
+              <div className="flex-1">
+                <SearchInput
+                  placeholder="Search by name, email or department..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                />
+              </div>
+              
+              <div className="flex gap-3">
+                <select
+                  value={roleFilter}
+                  onChange={(e) => setRoleFilter(e.target.value)}
+                  className="px-4 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
+                >
+                  <option value="all">All Roles</option>
+                  {allRoles.map(role => (
+                    <option key={role} value={role}>{role}</option>
+                  ))}
+                </select>
+                
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="px-4 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
+                >
+                  <option value="all">All Status</option>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                </select>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </motion.div>
+
+      {filteredUsers.length === 0 ? (
+        <EmptyState
+          icon={<Icons.Users className="w-full h-full" />}
+          title="No users found"
+          description="Try adjusting your filters or add a new user"
+          action={
+            <Button variant="primary" leftIcon={<Icons.UserPlus className="w-4 h-4" />}>
+              Add User
+            </Button>
+          }
+        />
+      ) : (
+        <motion.div variants={itemVariants}>
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-neutral-50 dark:bg-neutral-800">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">User</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Department</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Roles</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Status</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Joined</th>
+                    <th className="px-4 py-3"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
+                  {paginatedUsers.map((user) => (
+                    <tr key={user.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer" onClick={() => setSelectedUser(user)}>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <Avatar name={user.displayName} size="sm" />
+                          <div>
+                            <p className="font-medium text-neutral-900 dark:text-white">{user.displayName}</p>
+                            <p className="text-xs text-neutral-500">{user.email}</p>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="text-sm text-neutral-600 dark:text-neutral-300">{user.department || 'N/A'}</p>
+                        <p className="text-xs text-neutral-500">{user.designation}</p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-1">
+                          {user.roles.slice(0, 2).map((role) => (
+                            <span key={role} className={cn('px-2 py-0.5 text-xs rounded-full font-medium', roleColors[role] || 'bg-neutral-100 text-neutral-700')}>
+                              {role}
+                            </span>
+                          ))}
+                          {user.roles.length > 2 && (
+                            <span className="px-2 py-0.5 text-xs bg-neutral-100 dark:bg-neutral-700 text-neutral-500 rounded-full">
+                              +{user.roles.length - 2}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        {user.isActive ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-green-100 dark:bg-green-900/30 text-green-600">
+                            <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
+                            Active
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-red-100 dark:bg-red-900/30 text-red-600">
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                            Inactive
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-sm text-neutral-600 dark:text-neutral-300">{formatDate(user.createdAt)}</td>
+                      <td className="px-4 py-3">
+                        <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setSelectedUser(user); }}>
+                          <Icons.Eye className="w-4 h-4" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </motion.div>
+      )}
+
+      {totalPages > 1 && (
+        <motion.div variants={itemVariants} className="flex justify-center">
+          <Pagination
+            currentPage={currentPage}
+            totalPages={totalPages}
+            onPageChange={setCurrentPage}
+          />
+        </motion.div>
+      )}
+
+      {selectedUser && (
+        <UserDetailsModal user={selectedUser} onClose={() => setSelectedUser(null)} />
+      )}
+    </motion.div>
+  );
+};
+
+export default UsersPage;
