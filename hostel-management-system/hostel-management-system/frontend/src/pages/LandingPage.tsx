@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { Link } from 'react-router-dom';
 
 // =====================================================
 // NITC Hostel Management System - Landing Page
@@ -162,9 +163,12 @@ const Navbar: React.FC = () => {
               {item}
             </button>
           ))}
-          <button className="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-2.5 rounded-xl font-bold text-sm hover:shadow-lg hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5">
+          <Link to="/login" className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm tracking-wide">
+            Login
+          </Link>
+          <Link to="/login" className="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-2.5 rounded-xl font-bold text-sm hover:shadow-lg hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5">
             Book Now
-          </button>
+          </Link>
         </div>
 
         {/* Mobile Menu Button */}
@@ -194,9 +198,12 @@ const Navbar: React.FC = () => {
               {item}
             </button>
           ))}
-          <button className="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-3 rounded-xl font-bold">
+          <Link to="/login" className="block w-full text-left text-white/80 hover:text-amber-400 py-2 font-medium">
+            Login
+          </Link>
+          <Link to="/login" className="block w-full text-center bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-3 rounded-xl font-bold">
             Book Now
-          </button>
+          </Link>
         </div>
       )}
     </nav>
