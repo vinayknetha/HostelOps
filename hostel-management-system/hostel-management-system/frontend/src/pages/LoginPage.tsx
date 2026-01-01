@@ -27,6 +27,7 @@ const LoginPage: React.FC = () => {
   const {
     register,
     handleSubmit,
+    setValue,
     formState: { errors },
   } = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
@@ -236,9 +237,16 @@ const LoginPage: React.FC = () => {
           </form>
 
           {/* Demo credentials */}
-          <div className="mt-8 p-4 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
+          <button
+            type="button"
+            onClick={() => {
+              setValue('email', 'admin@nitc.ac.in');
+              setValue('password', 'Admin@123');
+            }}
+            className="mt-8 w-full p-4 bg-neutral-50 dark:bg-neutral-800 rounded-lg text-left hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors cursor-pointer border-2 border-transparent hover:border-primary-500"
+          >
             <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-2">
-              Demo Credentials
+              Click to fill Demo Credentials
             </p>
             <div className="space-y-1 text-sm">
               <p className="text-neutral-600 dark:text-neutral-300">
@@ -248,7 +256,7 @@ const LoginPage: React.FC = () => {
                 <span className="text-neutral-400">Password:</span> Admin@123
               </p>
             </div>
-          </div>
+          </button>
 
           {/* Footer */}
           <div className="mt-8 text-center">
