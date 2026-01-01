@@ -1,0 +1,659 @@
+import React, { useState, useEffect, useRef } from 'react';
+
+// =====================================================
+// NITC Hostel Management System - Landing Page
+// A stunning, professional single-page website
+// =====================================================
+
+// Type definitions
+interface Banner {
+  id: number;
+  image: string;
+  title: string;
+  subtitle: string;
+}
+
+interface Facility {
+  icon: string;
+  title: string;
+  description: string;
+}
+
+interface Hostel {
+  id: number;
+  name: string;
+  type: string;
+  description: string;
+  image: string;
+  rooms: number;
+  capacity: number;
+}
+
+interface GalleryImage {
+  id: number;
+  src: string;
+  category: string;
+  title: string;
+}
+
+interface ContactPoint {
+  type: string;
+  name: string;
+  designation?: string;
+  email?: string;
+  phone?: string;
+  location?: string;
+}
+
+// Sample data
+const banners: Banner[] = [
+  {
+    id: 1,
+    image: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=1920',
+    title: 'Welcome to NITC Hostels',
+    subtitle: 'Your home away from home - Experience comfort and community'
+  },
+  {
+    id: 2,
+    image: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=1920',
+    title: 'Modern Amenities',
+    subtitle: 'State-of-the-art facilities for a comfortable stay'
+  },
+  {
+    id: 3,
+    image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1920',
+    title: 'Guest Accommodation',
+    subtitle: 'Premium rooms for visitors and faculty guests'
+  }
+];
+
+const facilities: Facility[] = [
+  { icon: '🛜', title: 'High-Speed WiFi', description: '24/7 internet connectivity throughout the campus' },
+  { icon: '🍽️', title: 'Mess & Dining', description: 'Hygienic and nutritious meals served daily' },
+  { icon: '🏃', title: 'Sports Complex', description: 'Indoor and outdoor sports facilities' },
+  { icon: '📚', title: 'Reading Room', description: 'Quiet study spaces with extensive resources' },
+  { icon: '🧺', title: 'Laundry Service', description: 'Convenient laundry facilities available' },
+  { icon: '🏥', title: 'Medical Center', description: '24/7 medical assistance and first aid' },
+  { icon: '🔒', title: 'Security', description: 'Round-the-clock security and CCTV surveillance' },
+  { icon: '🚿', title: 'Hot Water', description: 'Solar-powered hot water supply' }
+];
+
+const hostels: Hostel[] = [
+  { id: 1, name: 'Mega Hostel', type: 'Boys', description: 'Largest hostel with modern amenities', image: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600', rooms: 500, capacity: 2000 },
+  { id: 2, name: 'Ladies Hostel A', type: 'Girls', description: 'Premium accommodation for women', image: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=600', rooms: 200, capacity: 400 },
+  { id: 3, name: 'PG Hostel', type: 'Mixed', description: 'For postgraduate research scholars', image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600', rooms: 150, capacity: 300 },
+  { id: 4, name: 'Guest House', type: 'Guest', description: 'Premium guest accommodation', image: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=600', rooms: 50, capacity: 100 }
+];
+
+const galleryImages: GalleryImage[] = [
+  { id: 1, src: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=400', category: 'Building', title: 'Main Building' },
+  { id: 2, src: 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=400', category: 'Rooms', title: 'Single Room' },
+  { id: 3, src: 'https://images.unsplash.com/photo-1567521464027-f127ff144326?w=400', category: 'Dining', title: 'Mess Hall' },
+  { id: 4, src: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=400', category: 'Building', title: 'Garden View' },
+  { id: 5, src: 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=400', category: 'Rooms', title: 'Study Area' },
+  { id: 6, src: 'https://images.unsplash.com/photo-1574362848149-11496d93a7c7?w=400', category: 'Events', title: 'Cultural Event' }
+];
+
+const contacts: ContactPoint[] = [
+  { type: 'Hostel Office', name: 'Administrative Office', designation: 'Chief Warden Office', email: 'hostels@nitc.ac.in', phone: '+91-495-2286100', location: 'Main Building, Ground Floor' },
+  { type: 'Warden', name: 'Dr. Rajesh Kumar', designation: 'Chief Warden', email: 'chiefwarden@nitc.ac.in', phone: '+91-495-2286101' },
+  { type: 'Caretaker', name: 'Mr. Suresh Nair', designation: 'Senior Caretaker', phone: '+91-495-2286102', location: 'Mega Hostel' }
+];
+
+// Custom hook for intersection observer (animations)
+const useIntersectionObserver = (options = {}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [isVisible, setIsVisible] = useState(false);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) {
+        setIsVisible(true);
+        observer.disconnect();
+      }
+    }, { threshold: 0.1, ...options });
+
+    if (ref.current) observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return [ref, isVisible] as const;
+};
+
+// Components
+const Navbar: React.FC = () => {
+  const [scrolled, setScrolled] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const handleScroll = () => setScrolled(window.scrollY > 50);
+    window.addEventListener('scroll', handleScroll);
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  const scrollTo = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+    setMobileMenuOpen(false);
+  };
+
+  return (
+    <nav className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
+      scrolled ? 'bg-slate-900/95 backdrop-blur-lg shadow-2xl py-3' : 'bg-transparent py-6'
+    }`}>
+      <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow-lg">
+            <span className="text-slate-900 font-black text-xl">N</span>
+          </div>
+          <div>
+            <h1 className="text-white font-bold text-lg tracking-tight">NITC Hostels</h1>
+            <p className="text-amber-400/80 text-xs font-medium">Guest Management System</p>
+          </div>
+        </div>
+
+        {/* Desktop Menu */}
+        <div className="hidden md:flex items-center gap-8">
+          {['Home', 'About', 'Facilities', 'Hostels', 'Gallery', 'Contact'].map((item) => (
+            <button
+              key={item}
+              onClick={() => scrollTo(item.toLowerCase())}
+              className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm tracking-wide"
+            >
+              {item}
+            </button>
+          ))}
+          <button className="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-2.5 rounded-xl font-bold text-sm hover:shadow-lg hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5">
+            Book Now
+          </button>
+        </div>
+
+        {/* Mobile Menu Button */}
+        <button
+          className="md:hidden text-white p-2"
+          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+        >
+          <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            {mobileMenuOpen ? (
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            ) : (
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            )}
+          </svg>
+        </button>
+      </div>
+
+      {/* Mobile Menu */}
+      {mobileMenuOpen && (
+        <div className="md:hidden bg-slate-900/98 backdrop-blur-lg mt-4 py-6 px-6 space-y-4">
+          {['Home', 'About', 'Facilities', 'Hostels', 'Gallery', 'Contact'].map((item) => (
+            <button
+              key={item}
+              onClick={() => scrollTo(item.toLowerCase())}
+              className="block w-full text-left text-white/80 hover:text-amber-400 py-2 font-medium"
+            >
+              {item}
+            </button>
+          ))}
+          <button className="w-full bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-3 rounded-xl font-bold">
+            Book Now
+          </button>
+        </div>
+      )}
+    </nav>
+  );
+};
+
+const HeroSection: React.FC = () => {
+  const [currentSlide, setCurrentSlide] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % banners.length);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <section id="home" className="relative h-screen overflow-hidden">
+      {/* Background Slides */}
+      {banners.map((banner, index) => (
+        <div
+          key={banner.id}
+          className={`absolute inset-0 transition-opacity duration-1000 ${
+            index === currentSlide ? 'opacity-100' : 'opacity-0'
+          }`}
+        >
+          <img
+            src={banner.image}
+            alt={banner.title}
+            className="w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-b from-slate-900/60 via-slate-900/40 to-slate-900" />
+        </div>
+      ))}
+
+      {/* Content */}
+      <div className="relative z-10 h-full flex items-center">
+        <div className="max-w-7xl mx-auto px-6 w-full">
+          <div className="max-w-3xl">
+            <div className="inline-flex items-center gap-2 bg-amber-500/20 backdrop-blur-sm border border-amber-500/30 rounded-full px-4 py-2 mb-8">
+              <span className="w-2 h-2 bg-amber-400 rounded-full animate-pulse" />
+              <span className="text-amber-400 font-medium text-sm">Now accepting guest bookings</span>
+            </div>
+
+            <h1 className="text-5xl md:text-7xl font-black text-white leading-tight mb-6">
+              {banners[currentSlide].title}
+            </h1>
+            <p className="text-xl md:text-2xl text-white/70 mb-10 max-w-2xl">
+              {banners[currentSlide].subtitle}
+            </p>
+
+            <div className="flex flex-wrap gap-4">
+              <button className="group bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-8 py-4 rounded-2xl font-bold text-lg hover:shadow-2xl hover:shadow-amber-500/30 transition-all hover:-translate-y-1 flex items-center gap-3">
+                Book Guest Room
+                <svg className="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                </svg>
+              </button>
+              <button className="bg-white/10 backdrop-blur-sm border border-white/20 text-white px-8 py-4 rounded-2xl font-bold text-lg hover:bg-white/20 transition-all flex items-center gap-3">
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                Virtual Tour
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Slide Indicators */}
+      <div className="absolute bottom-10 left-1/2 -translate-x-1/2 flex gap-3 z-20">
+        {banners.map((_, index) => (
+          <button
+            key={index}
+            onClick={() => setCurrentSlide(index)}
+            className={`h-2 rounded-full transition-all ${
+              index === currentSlide ? 'w-10 bg-amber-500' : 'w-2 bg-white/40 hover:bg-white/60'
+            }`}
+          />
+        ))}
+      </div>
+
+      {/* Scroll Indicator */}
+      <div className="absolute bottom-10 right-10 hidden md:block">
+        <div className="flex flex-col items-center gap-2 text-white/50">
+          <span className="text-xs font-medium tracking-widest rotate-90 origin-center translate-x-6">SCROLL</span>
+          <div className="w-px h-16 bg-gradient-to-b from-white/50 to-transparent" />
+        </div>
+      </div>
+    </section>
+  );
+};
+
+const AboutSection: React.FC = () => {
+  const [ref, isVisible] = useIntersectionObserver();
+
+  return (
+    <section id="about" className="py-32 bg-slate-900 relative overflow-hidden">
+      {/* Background Pattern */}
+      <div className="absolute inset-0 opacity-5">
+        <div className="absolute inset-0" style={{
+          backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)',
+          backgroundSize: '40px 40px'
+        }} />
+      </div>
+
+      <div ref={ref} className={`max-w-7xl mx-auto px-6 transition-all duration-1000 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
+        <div className="grid lg:grid-cols-2 gap-16 items-center">
+          <div>
+            <span className="text-amber-500 font-bold text-sm tracking-widest uppercase">About Us</span>
+            <h2 className="text-4xl md:text-5xl font-black text-white mt-4 mb-6 leading-tight">
+              Committed to Excellence in
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500"> Student Living</span>
+            </h2>
+            <p className="text-white/60 text-lg leading-relaxed mb-8">
+              National Institute of Technology Calicut provides world-class hostel accommodation for students, research scholars, and guests. Our hostels are designed to foster academic excellence while ensuring comfort and safety.
+            </p>
+
+            <div className="grid grid-cols-2 gap-6">
+              {[
+                { number: '12+', label: 'Hostels' },
+                { number: '5000+', label: 'Students' },
+                { number: '50+', label: 'Guest Rooms' },
+                { number: '24/7', label: 'Support' }
+              ].map((stat, index) => (
+                <div key={index} className="bg-slate-800/50 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/50">
+                  <div className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">
+                    {stat.number}
+                  </div>
+                  <div className="text-white/60 font-medium mt-1">{stat.label}</div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="relative">
+            <div className="absolute -inset-4 bg-gradient-to-r from-amber-500/20 to-orange-500/20 rounded-3xl blur-2xl" />
+            <img
+              src="https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800"
+              alt="NITC Campus"
+              className="relative rounded-3xl shadow-2xl w-full object-cover aspect-[4/3]"
+            />
+            <div className="absolute -bottom-6 -right-6 bg-gradient-to-br from-amber-500 to-orange-500 text-slate-900 p-6 rounded-2xl shadow-xl">
+              <div className="text-4xl font-black">60+</div>
+              <div className="font-bold">Years of Excellence</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+const FacilitiesSection: React.FC = () => {
+  const [ref, isVisible] = useIntersectionObserver();
+
+  return (
+    <section id="facilities" className="py-32 bg-slate-950 relative">
+      <div className="absolute top-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent" />
+
+      <div ref={ref} className={`max-w-7xl mx-auto px-6 transition-all duration-1000 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
+        <div className="text-center mb-16">
+          <span className="text-amber-500 font-bold text-sm tracking-widest uppercase">Amenities</span>
+          <h2 className="text-4xl md:text-5xl font-black text-white mt-4">
+            World-Class <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">Facilities</span>
+          </h2>
+          <p className="text-white/60 mt-4 max-w-2xl mx-auto text-lg">
+            Everything you need for a comfortable and productive stay
+          </p>
+        </div>
+
+        <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+          {facilities.map((facility, index) => (
+            <div
+              key={index}
+              className="group bg-slate-900/50 backdrop-blur-sm border border-slate-800 rounded-2xl p-8 hover:border-amber-500/50 transition-all duration-300 hover:-translate-y-2 hover:shadow-xl hover:shadow-amber-500/10"
+              style={{ transitionDelay: `${index * 50}ms` }}
+            >
+              <div className="text-5xl mb-4 group-hover:scale-110 transition-transform">
+                {facility.icon}
+              </div>
+              <h3 className="text-white font-bold text-xl mb-2">{facility.title}</h3>
+              <p className="text-white/50 text-sm leading-relaxed">{facility.description}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+const HostelsSection: React.FC = () => {
+  const [ref, isVisible] = useIntersectionObserver();
+
+  return (
+    <section id="hostels" className="py-32 bg-slate-900">
+      <div ref={ref} className={`max-w-7xl mx-auto px-6 transition-all duration-1000 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
+        <div className="text-center mb-16">
+          <span className="text-amber-500 font-bold text-sm tracking-widest uppercase">Accommodation</span>
+          <h2 className="text-4xl md:text-5xl font-black text-white mt-4">
+            Our <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">Hostels</span>
+          </h2>
+        </div>
+
+        <div className="grid md:grid-cols-2 gap-8">
+          {hostels.map((hostel, index) => (
+            <div
+              key={hostel.id}
+              className="group relative overflow-hidden rounded-3xl bg-slate-800/50 border border-slate-700/50 hover:border-amber-500/30 transition-all duration-500"
+              style={{ transitionDelay: `${index * 100}ms` }}
+            >
+              <div className="aspect-video overflow-hidden">
+                <img
+                  src={hostel.image}
+                  alt={hostel.name}
+                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/50 to-transparent" />
+              </div>
+
+              <div className="absolute bottom-0 left-0 right-0 p-8">
+                <span className={`inline-block px-3 py-1 rounded-full text-xs font-bold mb-3 ${
+                  hostel.type === 'Boys' ? 'bg-blue-500/20 text-blue-400' :
+                  hostel.type === 'Girls' ? 'bg-pink-500/20 text-pink-400' :
+                  hostel.type === 'Guest' ? 'bg-amber-500/20 text-amber-400' :
+                  'bg-purple-500/20 text-purple-400'
+                }`}>
+                  {hostel.type}
+                </span>
+                <h3 className="text-2xl font-bold text-white mb-2">{hostel.name}</h3>
+                <p className="text-white/60 mb-4">{hostel.description}</p>
+                <div className="flex gap-6 text-sm">
+                  <span className="text-white/80">
+                    <span className="text-amber-400 font-bold">{hostel.rooms}</span> Rooms
+                  </span>
+                  <span className="text-white/80">
+                    <span className="text-amber-400 font-bold">{hostel.capacity}</span> Capacity
+                  </span>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+const GallerySection: React.FC = () => {
+  const [ref, isVisible] = useIntersectionObserver();
+  const [filter, setFilter] = useState('All');
+  const categories = ['All', 'Building', 'Rooms', 'Dining', 'Events'];
+
+  const filteredImages = filter === 'All'
+    ? galleryImages
+    : galleryImages.filter(img => img.category === filter);
+
+  return (
+    <section id="gallery" className="py-32 bg-slate-950">
+      <div ref={ref} className={`max-w-7xl mx-auto px-6 transition-all duration-1000 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
+        <div className="text-center mb-12">
+          <span className="text-amber-500 font-bold text-sm tracking-widest uppercase">Gallery</span>
+          <h2 className="text-4xl md:text-5xl font-black text-white mt-4">
+            Explore Our <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">Campus</span>
+          </h2>
+        </div>
+
+        {/* Filter Tabs */}
+        <div className="flex flex-wrap justify-center gap-4 mb-12">
+          {categories.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setFilter(cat)}
+              className={`px-6 py-2 rounded-full font-medium transition-all ${
+                filter === cat
+                  ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900'
+                  : 'bg-slate-800/50 text-white/60 hover:text-white hover:bg-slate-800'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+
+        {/* Gallery Grid */}
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+          {filteredImages.map((image, index) => (
+            <div
+              key={image.id}
+              className="group relative aspect-square overflow-hidden rounded-2xl cursor-pointer"
+              style={{ transitionDelay: `${index * 50}ms` }}
+            >
+              <img
+                src={image.src}
+                alt={image.title}
+                className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+              />
+              <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <div className="text-center">
+                  <p className="text-white font-bold text-lg">{image.title}</p>
+                  <p className="text-amber-400 text-sm">{image.category}</p>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+};
+
+const ContactSection: React.FC = () => {
+  const [ref, isVisible] = useIntersectionObserver();
+
+  return (
+    <section id="contact" className="py-32 bg-slate-900 relative">
+      <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-amber-500/50 to-transparent" />
+
+      <div ref={ref} className={`max-w-7xl mx-auto px-6 transition-all duration-1000 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
+        <div className="text-center mb-16">
+          <span className="text-amber-500 font-bold text-sm tracking-widest uppercase">Get in Touch</span>
+          <h2 className="text-4xl md:text-5xl font-black text-white mt-4">
+            Contact <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">Us</span>
+          </h2>
+        </div>
+
+        <div className="grid lg:grid-cols-3 gap-8 mb-16">
+          {contacts.map((contact, index) => (
+            <div
+              key={index}
+              className="bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 rounded-2xl p-8 hover:border-amber-500/30 transition-all"
+            >
+              <span className="inline-block px-3 py-1 bg-amber-500/20 text-amber-400 rounded-full text-xs font-bold mb-4">
+                {contact.type}
+              </span>
+              <h3 className="text-xl font-bold text-white mb-1">{contact.name}</h3>
+              {contact.designation && (
+                <p className="text-white/50 text-sm mb-4">{contact.designation}</p>
+              )}
+              <div className="space-y-2 text-sm">
+                {contact.email && (
+                  <a href={`mailto:${contact.email}`} className="flex items-center gap-2 text-white/70 hover:text-amber-400 transition-colors">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+                    </svg>
+                    {contact.email}
+                  </a>
+                )}
+                {contact.phone && (
+                  <a href={`tel:${contact.phone}`} className="flex items-center gap-2 text-white/70 hover:text-amber-400 transition-colors">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                    </svg>
+                    {contact.phone}
+                  </a>
+                )}
+                {contact.location && (
+                  <p className="flex items-center gap-2 text-white/70">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                    {contact.location}
+                  </p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Map Placeholder */}
+        <div className="bg-slate-800/50 rounded-2xl h-80 flex items-center justify-center border border-slate-700/50">
+          <div className="text-center">
+            <div className="text-6xl mb-4">🗺️</div>
+            <p className="text-white/60">Interactive map would be displayed here</p>
+            <p className="text-white/40 text-sm mt-2">NIT Campus (P.O), Calicut, Kerala - 673 601</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
+const Footer: React.FC = () => {
+  return (
+    <footer className="bg-slate-950 py-16">
+      <div className="max-w-7xl mx-auto px-6">
+        <div className="grid md:grid-cols-4 gap-12 mb-12">
+          <div className="md:col-span-2">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
+                <span className="text-slate-900 font-black">N</span>
+              </div>
+              <div>
+                <h3 className="text-white font-bold">NITC Hostels</h3>
+                <p className="text-white/50 text-xs">Guest Management System</p>
+              </div>
+            </div>
+            <p className="text-white/50 max-w-sm">
+              Providing world-class accommodation and guest management services for the National Institute of Technology Calicut community.
+            </p>
+          </div>
+
+          <div>
+            <h4 className="text-white font-bold mb-4">Quick Links</h4>
+            <ul className="space-y-2">
+              {['Book a Room', 'Check Availability', 'Guest Portal', 'Staff Login'].map((link) => (
+                <li key={link}>
+                  <a href="#" className="text-white/50 hover:text-amber-400 transition-colors text-sm">{link}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div>
+            <h4 className="text-white font-bold mb-4">Contact</h4>
+            <ul className="space-y-2 text-sm text-white/50">
+              <li>NIT Campus (P.O)</li>
+              <li>Calicut, Kerala - 673 601</li>
+              <li>hostels@nitc.ac.in</li>
+              <li>+91-495-2286100</li>
+            </ul>
+          </div>
+        </div>
+
+        <div className="border-t border-slate-800 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
+          <p className="text-white/40 text-sm">
+            © 2024 NITC Hostels. All rights reserved.
+          </p>
+          <div className="flex gap-4">
+            {['Privacy Policy', 'Terms of Service', 'Cookie Policy'].map((link) => (
+              <a key={link} href="#" className="text-white/40 hover:text-white/70 text-sm transition-colors">
+                {link}
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
+    </footer>
+  );
+};
+
+// Main App Component
+const LandingPage: React.FC = () => {
+  return (
+    <div className="min-h-screen bg-slate-900">
+      <Navbar />
+      <HeroSection />
+      <AboutSection />
+      <FacilitiesSection />
+      <HostelsSection />
+      <GallerySection />
+      <ContactSection />
+      <Footer />
+    </div>
+  );
+};
+
+export default LandingPage;
