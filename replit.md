@@ -11,11 +11,38 @@ A comprehensive web application for managing guest accommodations, bookings, and
 - **Styling**: Tailwind CSS
 - **State Management**: Zustand + TanStack Query
 - **Location**: `hostel-management-system/hostel-management-system/frontend/`
+- **Port**: 5000
 
-### Backend (Not Active - requires SQL Server)
+### Backend (Not Active - requires .NET 8)
 - **Framework**: .NET 8 Web API
-- **Database**: SQL Server (not available in Replit)
 - **Location**: `hostel-management-system/hostel-management-system/backend/`
+
+### Database (PostgreSQL - Active)
+- **Type**: PostgreSQL (Neon-backed)
+- **Connection**: Use DATABASE_URL environment variable
+- **Schema**: Multi-tenant hostel management with rooms, bookings, guests, payments
+
+## Database Schema
+Tables created:
+- **Tenants** - Multi-tenant support (1 tenant: NITC)
+- **Roles** - User roles (8 roles: Super Admin, Hostel Admin, Warden, etc.)
+- **Users** - System users (10 users seeded)
+- **UserRoles** - User-role mappings
+- **Hostels** - Hostel properties (4 hostels: Mega, Ladies, Guest House, VIP)
+- **RoomTypes** - Room categories (7 types: Standard, Deluxe, Suite, etc.)
+- **Rooms** - Individual rooms (18 rooms seeded)
+- **RoomTariffs** - Pricing configuration
+- **Guests** - Guest records (5 guests seeded)
+- **Bookings** - Room bookings (5 bookings seeded)
+- **BookingRooms** - Room allocations
+- **Payments** - Payment records (4 payments seeded)
+
+## Default Credentials
+| Role | Email | Password |
+|------|-------|----------|
+| Super Admin | admin@nitc.ac.in | Admin@123 |
+| Hostel Admin | hostel.admin@nitc.ac.in | Admin@123 |
+| Warden | warden.guesthouse@nitc.ac.in | Admin@123 |
 
 ## Running the Project
 The frontend runs on port 5000 with Vite dev server.
@@ -25,8 +52,10 @@ The frontend runs on port 5000 with Vite dev server.
 - `frontend/src/App.tsx` - Main application component
 - `frontend/src/pages/` - Page components
 - `frontend/src/components/` - Reusable UI components
+- `database/schema.sql` - Original MS SQL Server schema (reference)
+- `database/seed-data.sql` - Original seed data (reference)
 
 ## Notes
-- The backend requires SQL Server which is not available in Replit's environment
-- The frontend is configured to work as a standalone demo
-- API calls will not work without the backend running
+- Database is PostgreSQL (adapted from original MS SQL Server schema)
+- The .NET backend requires additional setup to connect to PostgreSQL
+- Frontend is configured as a standalone demo with static data
