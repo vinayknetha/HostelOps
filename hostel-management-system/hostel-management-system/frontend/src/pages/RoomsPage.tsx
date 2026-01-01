@@ -1,10 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Card, CardContent, CardHeader, Button, Badge, Input, SearchInput,
-  PageHeader, Spinner, EmptyState, Table, Pagination, cn, Icons
+  Card, CardContent, Button, SearchInput,
+  PageHeader, Spinner, EmptyState, Pagination, cn, Icons
 } from '../components/ui';
-import { roomsService, RoomDto, RoomTypeDto } from '../services/api';
+import { RoomDto, RoomTypeDto } from '../services/api';
 
 // Animation variants
 const containerVariants = {
@@ -220,7 +220,7 @@ const StatCard: React.FC<{ title: string; value: number; total: number; color: s
 // Main Component
 const RoomsPage: React.FC = () => {
   const [rooms, setRooms] = useState<RoomDto[]>([]);
-  const [roomTypes, setRoomTypes] = useState<RoomTypeDto[]>([]);
+  const [_roomTypes, setRoomTypes] = useState<RoomTypeDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedRoom, setSelectedRoom] = useState<RoomDto | null>(null);
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
@@ -395,28 +395,43 @@ const RoomsPage: React.FC = () => {
         </motion.div>
       ) : (
         <motion.div variants={itemVariants}>
-          <Table
-            columns={[
-              { key: 'roomNumber', header: 'Room', render: (r) => (
-                <div>
-                  <p className="font-medium">{r.roomNumber}</p>
-                  <p className="text-xs text-neutral-500">{r.roomTypeName}</p>
-                </div>
-              )},
-              { key: 'hostelName', header: 'Hostel' },
-              { key: 'floorNumber', header: 'Floor', render: (r) => `Floor ${r.floorNumber}` },
-              { key: 'capacity', header: 'Capacity', render: (r) => `${r.capacity} Guest${r.capacity > 1 ? 's' : ''}` },
-              { key: 'basePrice', header: 'Price', render: (r) => formatCurrency(r.basePrice) },
-              { key: 'status', header: 'Status', render: (r) => <RoomStatusBadge status={r.status} /> },
-              { key: 'actions', header: '', render: (r) => (
-                <Button size="sm" variant="ghost" onClick={() => setSelectedRoom(r)}>
-                  <Icons.Eye className="w-4 h-4" />
-                </Button>
-              )},
-            ]}
-            data={paginatedRooms}
-            onRowClick={setSelectedRoom}
-          />
+          <Card>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="bg-neutral-50 dark:bg-neutral-800">
+                  <tr>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Room</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Hostel</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Floor</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Capacity</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Price</th>
+                    <th className="px-4 py-3 text-left text-xs font-medium text-neutral-500 uppercase">Status</th>
+                    <th className="px-4 py-3"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-neutral-200 dark:divide-neutral-700">
+                  {paginatedRooms.map((room) => (
+                    <tr key={room.id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800 cursor-pointer" onClick={() => setSelectedRoom(room)}>
+                      <td className="px-4 py-3">
+                        <p className="font-medium text-neutral-900 dark:text-white">{room.roomNumber}</p>
+                        <p className="text-xs text-neutral-500">{room.roomTypeName}</p>
+                      </td>
+                      <td className="px-4 py-3 text-neutral-600 dark:text-neutral-300">{room.hostelName}</td>
+                      <td className="px-4 py-3 text-neutral-600 dark:text-neutral-300">Floor {room.floorNumber}</td>
+                      <td className="px-4 py-3 text-neutral-600 dark:text-neutral-300">{room.capacity} Guest{room.capacity > 1 ? 's' : ''}</td>
+                      <td className="px-4 py-3 font-medium text-primary-600">{formatCurrency(room.basePrice)}</td>
+                      <td className="px-4 py-3"><RoomStatusBadge status={room.status} /></td>
+                      <td className="px-4 py-3">
+                        <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setSelectedRoom(room); }}>
+                          <Icons.Eye className="w-4 h-4" />
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </motion.div>
       )}
 
