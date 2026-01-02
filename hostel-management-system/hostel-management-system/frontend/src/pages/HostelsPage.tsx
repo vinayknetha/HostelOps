@@ -300,15 +300,6 @@ const HostelsPage: React.FC = () => {
     }
   };
 
-  const getGenderIcon = (gender: string) => {
-    switch (gender) {
-      case 'Boys': return <Icons.User className="w-5 h-5" />;
-      case 'Girls': return <Icons.User className="w-5 h-5" />;
-      case 'Guest': return <Icons.Home className="w-5 h-5" />;
-      default: return <Icons.Building className="w-5 h-5" />;
-    }
-  };
-
   const totalBeds = filteredHostels.reduce((sum, h) => sum + h.totalBeds, 0);
   const totalRooms = filteredHostels.reduce((sum, h) => sum + h.totalRooms, 0);
 
@@ -813,7 +804,7 @@ const AmenitiesTab: React.FC<{ amenities: HostelAmenity[] }> = ({ amenities }) =
     Security: <Icons.Shield className="w-5 h-5" />,
     Technology: <Icons.Wifi className="w-5 h-5" />,
     Health: <Icons.Heart className="w-5 h-5" />,
-    Services: <Icons.Tool className="w-5 h-5" />,
+    Services: <Icons.Wrench className="w-5 h-5" />,
     Outdoor: <Icons.Sun className="w-5 h-5" />,
   };
 
@@ -854,7 +845,7 @@ const AmenitiesTab: React.FC<{ amenities: HostelAmenity[] }> = ({ amenities }) =
   );
 };
 
-const GalleryTab: React.FC<{ gallery: any[] }> = ({ gallery }) => (
+const GalleryTab: React.FC<{ gallery: any[] }> = ({ gallery: _gallery }) => (
   <div className="text-center py-12">
     <Icons.Image className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
     <p className="text-neutral-500">No gallery images available</p>

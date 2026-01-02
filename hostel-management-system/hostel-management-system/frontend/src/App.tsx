@@ -18,6 +18,7 @@ const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
 const RoomsPage = lazy(() => import('./pages/RoomsPage'));
 const GuestsPage = lazy(() => import('./pages/GuestsPage'));
 const HostelsPage = lazy(() => import('./pages/HostelsPage'));
+const HostelEditPage = lazy(() => import('./pages/HostelEditPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -175,6 +176,8 @@ const App: React.FC = () => {
                 <Route path="/rooms" element={<RoomsPage />} />
                 <Route path="/guests" element={<GuestsPage />} />
                 <Route path="/hostels" element={<HostelsPage />} />
+                <Route path="/hostels/new" element={<HostelEditPage />} />
+                <Route path="/hostels/:id/edit" element={<HostelEditPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
                 <Route
                   path="/users"
