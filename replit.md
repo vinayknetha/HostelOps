@@ -52,8 +52,14 @@ The frontend runs on port 5000 with Vite dev server.
 - `frontend/src/App.tsx` - Main application component
 - `frontend/src/pages/` - Page components
 - `frontend/src/components/` - Reusable UI components
+- `frontend/src/types/hostel.ts` - Shared hostel type definitions
 - `database/schema.sql` - Original MS SQL Server schema (reference)
 - `database/seed-data.sql` - Original seed data (reference)
+
+## Hostel Type System
+- **HostelBasic** - Simplified type for database format (lowercase fields) used in LandingPage
+- **HostelDetails** - Comprehensive type for admin edit interface with full building details
+- **HostelContact, HostelFloor, HostelAmenity, HostelGalleryImage, HostelNotice** - Supporting types
 
 ## Notes
 - Database is PostgreSQL (adapted from original MS SQL Server schema)
