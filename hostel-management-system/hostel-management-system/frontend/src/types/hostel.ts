@@ -1,3 +1,17 @@
+export interface HostelBasic {
+  hostelid: string;
+  hostelcode: string;
+  hostelname: string;
+  hosteltype: 'Boys' | 'Girls' | 'Guest' | 'Mixed';
+  description: string;
+  address: string;
+  totalrooms: number;
+  totalbeds: number;
+  contactphone: string;
+  contactemail: string;
+  isactive: boolean;
+}
+
 export interface HostelContact {
   id: string;
   name: string;
