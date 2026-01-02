@@ -881,9 +881,27 @@ const AmenitiesTab: React.FC<{ amenities: HostelAmenity[] }> = ({ amenities }) =
   );
 };
 
+const ImageLightbox: React.FC<{ src: string; title: string; onClose: () => void }> = ({ src, title, onClose }) => (
+  <div className="fixed inset-0 bg-black/95 z-[100] flex items-center justify-center p-4" onClick={onClose}>
+    <button 
+      onClick={onClose}
+      className="absolute top-4 right-4 w-12 h-12 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center text-white transition-colors z-10"
+    >
+      <Icons.X className="w-6 h-6" />
+    </button>
+    <div className="max-w-[90vw] max-h-[90vh] relative" onClick={(e) => e.stopPropagation()}>
+      <img src={src} alt={title} className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl" />
+      {title && (
+        <p className="text-white text-center mt-4 text-lg font-medium">{title}</p>
+      )}
+    </div>
+  </div>
+);
+
 const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
   const [images, setImages] = useState<{ imageid: string; title: string; imageurl: string; category: string }[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; title: string } | null>(null);
 
   useEffect(() => {
     const fetchGallery = async () => {
@@ -925,21 +943,37 @@ const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
     );
   }
 
+  const getImageUrl = (url: string) => url.startsWith('/objects') ? url : `/objects/${url}`;
+
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-      {images.map((image) => (
-        <div key={image.imageid} className="relative rounded-xl overflow-hidden group aspect-video bg-neutral-100 dark:bg-neutral-800">
-          <img
-            src={image.imageurl.startsWith('/objects') ? image.imageurl : `/objects/${image.imageurl}`}
-            alt={image.title || 'Gallery image'}
-            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
-            <p className="absolute bottom-2 left-2 right-2 text-white text-sm font-medium truncate">{image.title}</p>
+    <>
+      {lightboxImage && (
+        <ImageLightbox 
+          src={lightboxImage.src} 
+          title={lightboxImage.title} 
+          onClose={() => setLightboxImage(null)} 
+        />
+      )}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+        {images.map((image) => (
+          <div 
+            key={image.imageid} 
+            className="relative rounded-xl overflow-hidden group aspect-video bg-neutral-100 dark:bg-neutral-800 cursor-pointer"
+            onClick={() => setLightboxImage({ src: getImageUrl(image.imageurl), title: image.title })}
+          >
+            <img
+              src={getImageUrl(image.imageurl)}
+              alt={image.title || 'Gallery image'}
+              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+            />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+              <Icons.ZoomIn className="w-8 h-8 text-white" />
+              <p className="absolute bottom-2 left-2 right-2 text-white text-sm font-medium truncate">{image.title}</p>
+            </div>
           </div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </>
   );
 };
 
