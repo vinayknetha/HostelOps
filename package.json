@@ -1,0 +1,9 @@
+{
+  "name": "nitc-hostel-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "cd hostel-management-system/hostel-management-system/frontend && npm install && npm run build",
+    "postinstall": "cd hostel-management-system/hostel-management-system/frontend && npm install"
+  }
+}
