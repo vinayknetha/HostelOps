@@ -62,6 +62,7 @@ export interface HostelNotice {
   isPinned: boolean;
   publishDate: string;
   expiryDate?: string;
+  imageUrl?: string;
 }
 
 export interface HostelDetails {
