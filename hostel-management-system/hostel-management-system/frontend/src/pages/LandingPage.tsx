@@ -439,6 +439,7 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
   const [galleryImages, setGalleryImages] = useState<{ imageid: string; title: string; imageurl: string; category: string }[]>([]);
   const [isLoadingGallery, setIsLoadingGallery] = useState(true);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; title: string } | null>(null);
+  const [heroSlide, setHeroSlide] = useState(0);
 
   useEffect(() => {
     const fetchGallery = async () => {
@@ -458,7 +459,16 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
     fetchGallery();
   }, [hostel.hostelid]);
 
+  useEffect(() => {
+    if (galleryImages.length <= 1) return;
+    const interval = setInterval(() => {
+      setHeroSlide((prev) => (prev + 1) % galleryImages.length);
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [galleryImages.length]);
+
   const getImageUrl = (url: string) => url.startsWith('/objects') ? url : `/objects/${url}`;
+  const heroImage = galleryImages.length > 0 ? getImageUrl(galleryImages[heroSlide]?.imageurl) : null;
 
   const getTypeColor = (type: string) => {
     switch (type) {
@@ -475,13 +485,35 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
         className="bg-slate-900 rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-2xl border border-slate-700"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className={`h-56 bg-gradient-to-br ${getTypeColor(hostel.hosteltype)} relative`}>
-          <img
-            src={hostelImages[hostel.hostelcode] || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800'}
-            alt={hostel.hostelname}
-            className="w-full h-full object-cover opacity-40"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-transparent to-transparent" />
+        <div className={`h-56 bg-gradient-to-br ${getTypeColor(hostel.hosteltype)} relative overflow-hidden`}>
+          {heroImage ? (
+            <img
+              key={heroSlide}
+              src={heroImage}
+              alt={hostel.hostelname}
+              className="w-full h-full object-cover opacity-60 transition-opacity duration-500"
+            />
+          ) : (
+            <div className="w-full h-full bg-slate-800 flex items-center justify-center">
+              <svg className="w-16 h-16 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+            </div>
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/30 to-transparent" />
+          {galleryImages.length > 1 && (
+            <div className="absolute bottom-20 left-1/2 -translate-x-1/2 flex gap-2 z-10">
+              {galleryImages.map((_, idx) => (
+                <button
+                  key={idx}
+                  onClick={() => setHeroSlide(idx)}
+                  className={`w-2 h-2 rounded-full transition-all ${
+                    idx === heroSlide ? 'w-6 bg-amber-500' : 'bg-white/40 hover:bg-white/60'
+                  }`}
+                />
+              ))}
+            </div>
+          )}
           <button 
             onClick={onClose}
             className="absolute top-4 right-4 w-10 h-10 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center text-white transition-colors"
