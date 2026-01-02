@@ -594,7 +594,7 @@ export const Alert: React.FC<AlertProps> = ({
 
 // Page Header
 export interface PageHeaderProps {
-  title: string;
+  title: string | ReactNode;
   description?: string;
   breadcrumbs?: Array<{ label: string; href?: string }>;
   actions?: ReactNode;
