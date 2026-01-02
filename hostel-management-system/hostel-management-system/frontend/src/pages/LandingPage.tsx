@@ -417,6 +417,27 @@ const FacilitiesSection: React.FC = () => {
 };
 
 const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> = ({ hostel, onClose }) => {
+  const [galleryImages, setGalleryImages] = useState<{ imageid: string; title: string; imageurl: string; category: string }[]>([]);
+  const [isLoadingGallery, setIsLoadingGallery] = useState(true);
+
+  useEffect(() => {
+    const fetchGallery = async () => {
+      setIsLoadingGallery(true);
+      try {
+        const response = await fetch(`/api/hostels/${hostel.hostelid}/gallery`);
+        if (response.ok) {
+          const data = await response.json();
+          setGalleryImages(data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch gallery:', error);
+      } finally {
+        setIsLoadingGallery(false);
+      }
+    };
+    fetchGallery();
+  }, [hostel.hostelid]);
+
   const getTypeColor = (type: string) => {
     switch (type) {
       case 'Boys': return 'from-blue-500 to-blue-700';
@@ -533,6 +554,45 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
             </div>
           </div>
 
+          {/* Gallery Section */}
+          <div className="mt-8">
+            <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+              <span className="w-8 h-8 bg-cyan-500/20 rounded-lg flex items-center justify-center text-cyan-400">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+              </span>
+              Gallery
+            </h3>
+            {isLoadingGallery ? (
+              <div className="flex justify-center py-8">
+                <div className="w-8 h-8 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin"></div>
+              </div>
+            ) : galleryImages.length > 0 ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                {galleryImages.map((image) => (
+                  <div key={image.imageid} className="relative rounded-xl overflow-hidden group aspect-video">
+                    <img
+                      src={image.imageurl.startsWith('/objects') ? image.imageurl : `/objects/${image.imageurl}`}
+                      alt={image.title || 'Gallery image'}
+                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
+                      <p className="absolute bottom-2 left-2 right-2 text-white text-sm font-medium truncate">{image.title}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="bg-slate-800/30 rounded-xl p-8 text-center border border-slate-700/30">
+                <svg className="w-12 h-12 mx-auto text-slate-600 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                </svg>
+                <p className="text-white/50">No gallery images available</p>
+              </div>
+            )}
+          </div>
+
           <div className="mt-8 flex gap-4">
             <Link
               to="/login"
@@ -563,9 +623,20 @@ const HostelsSection: React.FC = () => {
   useEffect(() => {
     const fetchHostels = async () => {
       setIsLoading(true);
-      await new Promise(resolve => setTimeout(resolve, 300));
-      setHostels(mockHostelsFromDB);
-      setIsLoading(false);
+      try {
+        const response = await fetch('/api/hostels');
+        if (response.ok) {
+          const data = await response.json();
+          setHostels(data);
+        } else {
+          setHostels(mockHostelsFromDB);
+        }
+      } catch (error) {
+        console.error('Failed to fetch hostels:', error);
+        setHostels(mockHostelsFromDB);
+      } finally {
+        setIsLoading(false);
+      }
     };
     fetchHostels();
   }, []);
