@@ -276,7 +276,7 @@ const HeroSection: React.FC = () => {
             </p>
 
             <div className="flex flex-wrap gap-4">
-              <Link to="/bookings/new" className="group bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-8 py-4 rounded-2xl font-bold text-lg hover:shadow-2xl hover:shadow-amber-500/30 transition-all hover:-translate-y-1 flex items-center gap-3">
+              <Link to="/newbooking" className="group bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-8 py-4 rounded-2xl font-bold text-lg hover:shadow-2xl hover:shadow-amber-500/30 transition-all hover:-translate-y-1 flex items-center gap-3">
                 Book Guest Room
                 <svg className="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
