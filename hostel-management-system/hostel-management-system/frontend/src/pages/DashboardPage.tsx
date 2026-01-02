@@ -1,13 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import {
-  LineChart, Line, AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
-  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
+  AreaChart, Area, BarChart, Bar, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts';
 import {
   Card, CardContent, CardHeader, StatsCard, Badge, Avatar, Button, Spinner, PageHeader, cn, Icons
 } from '../components/ui';
-import { reportsService, bookingsService, DashboardStatsDto, OccupancyTrendDto, BookingDto } from '../services/api';
+import type { DashboardStatsDto, OccupancyTrendDto, BookingDto } from '../services/api';
 
 // Animation variants
 const containerVariants = {

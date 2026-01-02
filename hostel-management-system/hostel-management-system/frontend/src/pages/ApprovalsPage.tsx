@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
-  Card, CardContent, CardHeader, Button, Badge, Avatar, PageHeader, Spinner, cn, Icons
+  Card, CardContent, Button, Badge, Avatar, PageHeader, Spinner, cn, Icons
 } from '../components/ui';
 import toast from 'react-hot-toast';
 
