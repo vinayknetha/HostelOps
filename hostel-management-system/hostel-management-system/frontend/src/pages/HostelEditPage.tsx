@@ -660,6 +660,41 @@ const AmenitiesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
 
 const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
   const gallery = hostel.gallery || [];
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const pendingImagesRef = React.useRef<HostelGalleryImage[]>([]);
+
+  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+
+    const currentGallery = hostel.gallery || [];
+    pendingImagesRef.current = [];
+    let processedCount = 0;
+    const totalFiles = Array.from(files).filter(f => f.type === 'image/jpeg' || f.type === 'image/png').length;
+
+    Array.from(files).forEach((file) => {
+      if (file.type === 'image/jpeg' || file.type === 'image/png') {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const newImage: HostelGalleryImage = {
+            id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
+            url: e.target?.result as string,
+            title: file.name.replace(/\.[^/.]+$/, ''),
+            category: 'Exterior',
+          };
+          pendingImagesRef.current.push(newImage);
+          processedCount++;
+          
+          if (processedCount === totalFiles) {
+            updateField('gallery', [...currentGallery, ...pendingImagesRef.current]);
+            pendingImagesRef.current = [];
+          }
+        };
+        reader.readAsDataURL(file);
+      }
+    });
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const addImage = () => {
     const newImage: HostelGalleryImage = {
@@ -681,20 +716,52 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     updateField('gallery', gallery.filter((_, i) => i !== index));
   };
 
+  const handleImageUploadForCard = (index: number, event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.type !== 'image/jpeg' && file.type !== 'image/png') return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      updateImage(index, 'url', e.target?.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
   return (
     <div className="space-y-4">
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/jpeg,image/png"
+        multiple
+        onChange={handleFileUpload}
+        className="hidden"
+      />
       <div className="flex justify-between items-center">
         <h3 className="font-semibold text-neutral-900 dark:text-white">Gallery Images</h3>
-        <Button variant="outline" size="sm" onClick={addImage}>
-          <Icons.Plus className="w-4 h-4 mr-1" /> Add Image
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>
+            <Icons.Upload className="w-4 h-4 mr-1" /> Upload Images
+          </Button>
+          <Button variant="outline" size="sm" onClick={addImage}>
+            <Icons.Plus className="w-4 h-4 mr-1" /> Add URL
+          </Button>
+        </div>
       </div>
 
+      <p className="text-xs text-neutral-500">Accepted formats: JPEG, PNG</p>
+
       {gallery.length === 0 ? (
-        <div className="text-center py-12 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
+        <div className="text-center py-12 bg-neutral-50 dark:bg-neutral-800 rounded-xl border-2 border-dashed border-neutral-300 dark:border-neutral-600">
           <Icons.Image className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
-          <p className="text-neutral-500">No images added</p>
-          <Button variant="primary" size="sm" className="mt-4" onClick={addImage}>Add First Image</Button>
+          <p className="text-neutral-500 mb-4">No images added</p>
+          <div className="flex justify-center gap-2">
+            <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>
+              <Icons.Upload className="w-4 h-4 mr-1" /> Upload Images
+            </Button>
+            <Button variant="outline" size="sm" onClick={addImage}>Add by URL</Button>
+          </div>
         </div>
       ) : (
         <div className="grid md:grid-cols-2 gap-4">
@@ -707,8 +774,21 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
                     <Icons.Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+                {image.url && (
+                  <div className="mb-3 rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-700">
+                    <img src={image.url} alt={image.title || 'Preview'} className="w-full h-32 object-cover" />
+                  </div>
+                )}
                 <div className="space-y-3">
-                  <input type="text" value={image.url} onChange={(e) => updateImage(idx, 'url', e.target.value)} placeholder="Image URL" className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm" />
+                  <div className="flex gap-2">
+                    <input type="text" value={image.url} onChange={(e) => updateImage(idx, 'url', e.target.value)} placeholder="Image URL" className="flex-1 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm" />
+                    <label className="cursor-pointer">
+                      <input type="file" accept="image/jpeg,image/png" onChange={(e) => handleImageUploadForCard(idx, e)} className="hidden" />
+                      <span className="inline-flex items-center px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-700 text-sm">
+                        <Icons.Upload className="w-4 h-4" />
+                      </span>
+                    </label>
+                  </div>
                   <input type="text" value={image.title} onChange={(e) => updateImage(idx, 'title', e.target.value)} placeholder="Image Title" className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm" />
                   <select value={image.category} onChange={(e) => updateImage(idx, 'category', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm">
                     <option value="Exterior">Exterior</option>
@@ -753,6 +833,22 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     updateField('notices', notices.filter((_, i) => i !== index));
   };
 
+  const handleImageUpload = (index: number, event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.type !== 'image/jpeg' && file.type !== 'image/png') return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      updateNotice(index, 'imageUrl', e.target?.result as string);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const removeImage = (index: number) => {
+    updateNotice(index, 'imageUrl', '');
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
@@ -781,6 +877,31 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
               <div className="space-y-4">
                 <input type="text" value={notice.title} onChange={(e) => updateNotice(idx, 'title', e.target.value)} placeholder="Notice Title" className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white" />
                 <textarea value={notice.content} onChange={(e) => updateNotice(idx, 'content', e.target.value)} placeholder="Notice content..." rows={3} className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white resize-none" />
+                
+                <div>
+                  <label className="text-xs text-neutral-500 mb-2 block">Attachment Image (JPEG, PNG)</label>
+                  {notice.imageUrl ? (
+                    <div className="relative rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-700">
+                      <img src={notice.imageUrl} alt="Notice attachment" className="w-full h-40 object-cover" />
+                      <div className="absolute top-2 right-2 flex gap-1">
+                        <label className="cursor-pointer p-1.5 bg-white/90 dark:bg-neutral-800/90 rounded-lg hover:bg-white shadow-sm">
+                          <input type="file" accept="image/jpeg,image/png" onChange={(e) => handleImageUpload(idx, e)} className="hidden" />
+                          <Icons.Upload className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
+                        </label>
+                        <button onClick={() => removeImage(idx)} className="p-1.5 bg-white/90 dark:bg-neutral-800/90 rounded-lg hover:bg-white shadow-sm">
+                          <Icons.Trash2 className="w-4 h-4 text-red-500" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <label className="cursor-pointer flex items-center justify-center gap-2 py-4 px-4 rounded-lg border-2 border-dashed border-neutral-300 dark:border-neutral-600 hover:border-primary-400 dark:hover:border-primary-500 bg-neutral-50 dark:bg-neutral-800 transition-colors">
+                      <input type="file" accept="image/jpeg,image/png" onChange={(e) => handleImageUpload(idx, e)} className="hidden" />
+                      <Icons.Upload className="w-5 h-5 text-neutral-400" />
+                      <span className="text-sm text-neutral-500">Upload Image</span>
+                    </label>
+                  )}
+                </div>
+
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="text-xs text-neutral-500">Type</label>
