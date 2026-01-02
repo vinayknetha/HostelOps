@@ -61,39 +61,53 @@ const HostelEditPage: React.FC = () => {
   const loadHostel = async () => {
     setIsLoading(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 500));
+      const [hostelRes, galleryRes] = await Promise.all([
+        fetch(`/api/hostels/${id}`),
+        fetch(`/api/hostels/${id}/gallery`),
+      ]);
+      
+      const hostelData = hostelRes.ok ? await hostelRes.json() : null;
+      const galleryData = galleryRes.ok ? await galleryRes.json() : [];
+      
+      const galleryImages: HostelGalleryImage[] = galleryData.map((img: any) => ({
+        id: img.imageid,
+        url: img.imageurl,
+        title: img.title || '',
+        category: img.category || 'Exterior',
+      }));
+      
       setHostel({
         hostelId: id,
-        hostelCode: 'A-HOSTEL',
-        hostelName: 'A Hostel',
-        buildingName: 'A Block',
-        gender: 'Boys',
-        shortDescription: 'Oldest hostel on campus',
-        fullDescription: 'Constructed in 1960s with additional wing added in 2004.',
+        hostelCode: hostelData?.hostelcode || 'A-HOSTEL',
+        hostelName: hostelData?.hostelname || 'A Hostel',
+        buildingName: hostelData?.buildingname || 'A Block',
+        gender: hostelData?.hosteltype || 'Boys',
+        shortDescription: hostelData?.description?.substring(0, 100) || 'Oldest hostel on campus',
+        fullDescription: hostelData?.description || 'Constructed in 1960s with additional wing added in 2004.',
         studentTypes: ['UG', 'PG'],
         heroImage: '',
-        isActive: true,
+        isActive: hostelData?.isactive ?? true,
         isFeatured: true,
         buildingType: 'RCC Concrete',
         numberOfFloors: 4,
         yearEstablished: 1965,
-        address: 'NIT Campus, Kozhikode - 673601',
-        totalRooms: 155,
-        totalBeds: 465,
+        address: hostelData?.address || 'NIT Campus, Kozhikode - 673601',
+        totalRooms: hostelData?.totalrooms || 155,
+        totalBeds: hostelData?.totalbeds || 465,
         singleRooms: 0,
         doubleRooms: 0,
-        tripleRooms: 155,
+        tripleRooms: hostelData?.totalrooms || 155,
         floors: [
           { id: '1', floorNumber: 0, floorName: 'Ground Floor', singleRooms: 0, doubleRooms: 0, tripleRooms: 35, toilets: 8, bathrooms: 8, specialRooms: { wardenRoom: true, rtRoom: true, sickRoom: true, guestRoom: false, readingRoom: true, commonRoom: true } },
         ],
         contacts: [
-          { id: '1', name: 'Dr. K. Vijayakumar', type: 'Warden', phone: '0495-2286200', email: 'warden_ahostel@nitc.ac.in', department: 'Mechanical Engineering', designation: 'Associate Professor', isPrimary: true },
+          { id: '1', name: 'Dr. K. Vijayakumar', type: 'Warden', phone: hostelData?.contactphone || '0495-2286200', email: hostelData?.contactemail || 'warden_ahostel@nitc.ac.in', department: 'Mechanical Engineering', designation: 'Associate Professor', isPrimary: true },
         ],
         amenities: [
           { category: 'Room', items: ['Bed', 'Mattress', 'Study Table', 'Chair', 'Cupboard', 'Fan', 'Light'] },
           { category: 'Technology', items: ['WiFi', 'LAN Connection'] },
         ],
-        gallery: [],
+        gallery: galleryImages,
         notices: [],
       });
     } catch (error) {
@@ -661,38 +675,93 @@ const AmenitiesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
 const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
   const gallery = hostel.gallery || [];
   const fileInputRef = React.useRef<HTMLInputElement>(null);
-  const pendingImagesRef = React.useRef<HostelGalleryImage[]>([]);
+  const [isUploading, setIsUploading] = React.useState(false);
+  const [uploadProgress, setUploadProgress] = React.useState('');
 
-  const handleFileUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const uploadFileToStorage = async (file: File): Promise<string | null> => {
+    try {
+      const response = await fetch('/api/uploads/request-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: file.name,
+          size: file.size,
+          contentType: file.type,
+        }),
+      });
+      
+      if (!response.ok) throw new Error('Failed to get upload URL');
+      
+      const { uploadURL, objectPath } = await response.json();
+      
+      await fetch(uploadURL, {
+        method: 'PUT',
+        body: file,
+        headers: { 'Content-Type': file.type },
+      });
+      
+      return objectPath;
+    } catch (error) {
+      console.error('Upload error:', error);
+      return null;
+    }
+  };
+
+  const saveImageToDatabase = async (imageUrl: string, title: string, category: string) => {
+    if (!hostel.hostelId) return null;
+    
+    try {
+      const response = await fetch(`/api/hostels/${hostel.hostelId}/gallery`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          category,
+          imageUrl,
+          thumbnailUrl: imageUrl,
+        }),
+      });
+      
+      if (!response.ok) throw new Error('Failed to save image');
+      return await response.json();
+    } catch (error) {
+      console.error('Database save error:', error);
+      return null;
+    }
+  };
+
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = event.target.files;
     if (!files || files.length === 0) return;
 
-    const currentGallery = hostel.gallery || [];
-    pendingImagesRef.current = [];
-    let processedCount = 0;
-    const totalFiles = Array.from(files).filter(f => f.type === 'image/jpeg' || f.type === 'image/png').length;
+    setIsUploading(true);
+    const validFiles = Array.from(files).filter(f => f.type === 'image/jpeg' || f.type === 'image/png');
+    const newImages: HostelGalleryImage[] = [];
 
-    Array.from(files).forEach((file) => {
-      if (file.type === 'image/jpeg' || file.type === 'image/png') {
-        const reader = new FileReader();
-        reader.onload = (e) => {
-          const newImage: HostelGalleryImage = {
-            id: Date.now().toString() + Math.random().toString(36).substr(2, 9),
-            url: e.target?.result as string,
-            title: file.name.replace(/\.[^/.]+$/, ''),
-            category: 'Exterior',
-          };
-          pendingImagesRef.current.push(newImage);
-          processedCount++;
-          
-          if (processedCount === totalFiles) {
-            updateField('gallery', [...currentGallery, ...pendingImagesRef.current]);
-            pendingImagesRef.current = [];
-          }
-        };
-        reader.readAsDataURL(file);
+    for (let i = 0; i < validFiles.length; i++) {
+      const file = validFiles[i];
+      setUploadProgress(`Uploading ${i + 1} of ${validFiles.length}...`);
+      
+      const objectPath = await uploadFileToStorage(file);
+      if (objectPath) {
+        const savedImage = await saveImageToDatabase(objectPath, file.name.replace(/\.[^/.]+$/, ''), 'Exterior');
+        if (savedImage) {
+          newImages.push({
+            id: savedImage.imageid,
+            url: objectPath,
+            title: savedImage.title || file.name.replace(/\.[^/.]+$/, ''),
+            category: savedImage.category || 'Exterior',
+          });
+        }
       }
-    });
+    }
+
+    if (newImages.length > 0) {
+      updateField('gallery', [...(hostel.gallery || []), ...newImages]);
+    }
+    
+    setIsUploading(false);
+    setUploadProgress('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -712,20 +781,33 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     updateField('gallery', updated);
   };
 
-  const removeImage = (index: number) => {
+  const removeImage = async (index: number) => {
+    const image = gallery[index];
+    if (image.id && hostel.hostelId) {
+      try {
+        await fetch(`/api/gallery/${image.id}`, { method: 'DELETE' });
+      } catch (error) {
+        console.error('Delete error:', error);
+      }
+    }
     updateField('gallery', gallery.filter((_, i) => i !== index));
   };
 
-  const handleImageUploadForCard = (index: number, event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUploadForCard = async (index: number, event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     if (file.type !== 'image/jpeg' && file.type !== 'image/png') return;
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      updateImage(index, 'url', e.target?.result as string);
-    };
-    reader.readAsDataURL(file);
+    setIsUploading(true);
+    setUploadProgress('Uploading...');
+    
+    const objectPath = await uploadFileToStorage(file);
+    if (objectPath) {
+      updateImage(index, 'url', objectPath);
+    }
+    
+    setIsUploading(false);
+    setUploadProgress('');
   };
 
   return (
@@ -737,20 +819,25 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
         multiple
         onChange={handleFileUpload}
         className="hidden"
+        disabled={isUploading}
       />
       <div className="flex justify-between items-center">
         <h3 className="font-semibold text-neutral-900 dark:text-white">Gallery Images</h3>
         <div className="flex gap-2">
-          <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()}>
-            <Icons.Upload className="w-4 h-4 mr-1" /> Upload Images
+          <Button variant="primary" size="sm" onClick={() => fileInputRef.current?.click()} disabled={isUploading}>
+            {isUploading ? (
+              <><Icons.Loader2 className="w-4 h-4 mr-1 animate-spin" /> {uploadProgress || 'Uploading...'}</>
+            ) : (
+              <><Icons.Upload className="w-4 h-4 mr-1" /> Upload Images</>
+            )}
           </Button>
-          <Button variant="outline" size="sm" onClick={addImage}>
+          <Button variant="outline" size="sm" onClick={addImage} disabled={isUploading}>
             <Icons.Plus className="w-4 h-4 mr-1" /> Add URL
           </Button>
         </div>
       </div>
 
-      <p className="text-xs text-neutral-500">Accepted formats: JPEG, PNG</p>
+      <p className="text-xs text-neutral-500">Accepted formats: JPEG, PNG. Images are saved to cloud storage and database.</p>
 
       {gallery.length === 0 ? (
         <div className="text-center py-12 bg-neutral-50 dark:bg-neutral-800 rounded-xl border-2 border-dashed border-neutral-300 dark:border-neutral-600">

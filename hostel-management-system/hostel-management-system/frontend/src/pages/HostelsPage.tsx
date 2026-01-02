@@ -273,10 +273,46 @@ const HostelsPage: React.FC = () => {
   const loadHostels = async () => {
     setIsLoading(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 400));
-      setHostels(mockHostelsData);
+      const response = await fetch('/api/hostels');
+      if (response.ok) {
+        const dbHostels = await response.json();
+        const mappedHostels: HostelDetails[] = dbHostels.map((h: any) => ({
+          hostelId: h.hostelid,
+          hostelCode: h.hostelcode || h.hostelname?.replace(/\s+/g, '-').toUpperCase(),
+          hostelName: h.hostelname,
+          buildingName: h.buildingname || h.hostelname,
+          gender: h.hosteltype || 'Boys',
+          shortDescription: h.description?.substring(0, 100) || 'Hostel accommodation',
+          fullDescription: h.description || 'Hostel accommodation with modern facilities.',
+          studentTypes: ['UG', 'PG'],
+          heroImage: '',
+          isActive: h.isactive ?? true,
+          isFeatured: false,
+          buildingType: 'RCC Concrete',
+          numberOfFloors: 4,
+          yearEstablished: 1965,
+          address: h.address || 'NIT Campus, Kozhikode - 673601',
+          totalRooms: h.totalrooms || 0,
+          totalBeds: h.totalbeds || 0,
+          singleRooms: 0,
+          doubleRooms: 0,
+          tripleRooms: h.totalrooms || 0,
+          floors: [],
+          contacts: h.contactemail ? [{ id: '1', name: 'Hostel Warden', type: 'Warden', phone: h.contactphone || '', email: h.contactemail, isPrimary: true }] : [],
+          amenities: [
+            { category: 'Room', items: ['Bed', 'Study Table', 'Fan'] },
+            { category: 'Technology', items: ['WiFi'] },
+          ],
+          gallery: [],
+          notices: [],
+        }));
+        setHostels(mappedHostels.length > 0 ? mappedHostels : mockHostelsData);
+      } else {
+        setHostels(mockHostelsData);
+      }
     } catch (error) {
       console.error('Failed to load hostels:', error);
+      setHostels(mockHostelsData);
     } finally {
       setIsLoading(false);
     }

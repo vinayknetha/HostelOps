@@ -13,7 +13,14 @@ A comprehensive web application for managing guest accommodations, bookings, and
 - **Location**: `hostel-management-system/hostel-management-system/frontend/`
 - **Port**: 5000
 
-### Backend (Not Active - requires .NET 8)
+### Backend API Server (Active)
+- **Framework**: Express.js with TypeScript
+- **Runtime**: Node.js with tsx
+- **Location**: `hostel-management-system/hostel-management-system/server/`
+- **Port**: 3001
+- **Features**: REST API for hostels, gallery images, Object Storage integration
+
+### Legacy Backend (Not Active - requires .NET 8)
 - **Framework**: .NET 8 Web API
 - **Location**: `hostel-management-system/hostel-management-system/backend/`
 
@@ -61,7 +68,25 @@ The frontend runs on port 5000 with Vite dev server.
 - **HostelDetails** - Comprehensive type for admin edit interface with full building details
 - **HostelContact, HostelFloor, HostelAmenity, HostelGalleryImage, HostelNotice** - Supporting types
 
+## API Endpoints
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | /api/hostels | List all active hostels |
+| GET | /api/hostels/:id | Get hostel details |
+| GET | /api/hostels/:id/gallery | Get gallery images for a hostel |
+| POST | /api/hostels/:id/gallery | Add gallery image to hostel |
+| DELETE | /api/gallery/:imageId | Soft delete a gallery image |
+| POST | /api/uploads/request-url | Get presigned URL for file upload |
+| GET | /objects/:objectPath | Retrieve uploaded object |
+
+## Object Storage Integration
+- Uses Replit Object Storage with presigned URL upload flow
+- Gallery images are uploaded directly to cloud storage
+- Image metadata is persisted to `galleryimages` table with hostel reference
+- Configured via environment variables: DEFAULT_OBJECT_STORAGE_BUCKET_ID, PUBLIC_OBJECT_SEARCH_PATHS, PRIVATE_OBJECT_DIR
+
 ## Notes
 - Database is PostgreSQL (adapted from original MS SQL Server schema)
-- The .NET backend requires additional setup to connect to PostgreSQL
-- Frontend is configured as a standalone demo with static data
+- Express API server provides REST endpoints for frontend
+- Frontend proxies /api and /objects requests to backend (port 3001)
+- Gallery images persist to both cloud storage and database
