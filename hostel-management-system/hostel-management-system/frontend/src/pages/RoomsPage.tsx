@@ -4,7 +4,7 @@ import {
   Card, CardContent, Button, SearchInput,
   PageHeader, Spinner, EmptyState, Pagination, cn, Icons
 } from '../components/ui';
-import { RoomDto, RoomTypeDto } from '../services/api';
+import { RoomDto } from '../services/api';
 
 interface Hostel {
   hostelid: string;
@@ -24,25 +24,6 @@ const itemVariants = {
   hidden: { opacity: 0, y: 20 },
   visible: { opacity: 1, y: 0 },
 };
-
-const mockRooms: RoomDto[] = [
-  { id: 1, roomNumber: 'GH-101', hostelId: 3, hostelName: 'Guest House Atithi', roomTypeId: 1, roomTypeName: 'Standard Single', floorNumber: 1, capacity: 1, status: 'Available', amenities: ['WiFi', 'AC', 'TV'], basePrice: 800, isActive: true },
-  { id: 2, roomNumber: 'GH-102', hostelId: 3, hostelName: 'Guest House Atithi', roomTypeId: 1, roomTypeName: 'Standard Single', floorNumber: 1, capacity: 1, status: 'Occupied', amenities: ['WiFi', 'AC', 'TV'], basePrice: 800, isActive: true },
-  { id: 3, roomNumber: 'GH-201', hostelId: 3, hostelName: 'Guest House Atithi', roomTypeId: 2, roomTypeName: 'Standard Double', floorNumber: 2, capacity: 2, status: 'Available', amenities: ['WiFi', 'AC', 'TV', 'Fridge'], basePrice: 1200, isActive: true },
-  { id: 4, roomNumber: 'GH-301', hostelId: 3, hostelName: 'Guest House Atithi', roomTypeId: 3, roomTypeName: 'Deluxe Single', floorNumber: 3, capacity: 1, status: 'Maintenance', amenities: ['WiFi', 'AC', 'TV', 'Fridge', 'Tea Maker'], basePrice: 1500, isActive: true },
-  { id: 5, roomNumber: 'GH-401', hostelId: 3, hostelName: 'Guest House Atithi', roomTypeId: 5, roomTypeName: 'Suite', floorNumber: 4, capacity: 4, status: 'Available', amenities: ['WiFi', 'AC', 'TV', 'Fridge', 'Living Room', 'Balcony'], basePrice: 3500, isActive: true },
-  { id: 6, roomNumber: 'VIP-01', hostelId: 4, hostelName: 'Guest Hostel (GHL)', roomTypeId: 6, roomTypeName: 'Executive Suite', floorNumber: 1, capacity: 2, status: 'Occupied', amenities: ['WiFi', 'AC', 'TV', 'Mini Bar', 'Living Room'], basePrice: 5000, isActive: true },
-  { id: 7, roomNumber: 'VIP-P1', hostelId: 4, hostelName: 'Guest Hostel (GHL)', roomTypeId: 7, roomTypeName: 'Presidential Suite', floorNumber: 1, capacity: 4, status: 'Available', amenities: ['WiFi', 'AC', 'TV', 'Mini Bar', 'Kitchen', 'Dining', 'Butler'], basePrice: 8000, isActive: true },
-  { id: 8, roomNumber: 'GH-103', hostelId: 3, hostelName: 'Guest House Atithi', roomTypeId: 1, roomTypeName: 'Standard Single', floorNumber: 1, capacity: 1, status: 'Blocked', amenities: ['WiFi', 'AC', 'TV'], basePrice: 800, isActive: true },
-];
-
-const mockRoomTypes: RoomTypeDto[] = [
-  { id: 1, name: 'Standard Single', code: 'GH-STD-S', baseCapacity: 1, maxCapacity: 1, basePrice: 800, amenities: ['WiFi', 'AC', 'TV', 'Bathroom'], isActive: true },
-  { id: 2, name: 'Standard Double', code: 'GH-STD-D', baseCapacity: 2, maxCapacity: 2, basePrice: 1200, amenities: ['WiFi', 'AC', 'TV', 'Bathroom', 'Fridge'], isActive: true },
-  { id: 3, name: 'Deluxe Single', code: 'GH-DLX-S', baseCapacity: 1, maxCapacity: 1, basePrice: 1500, amenities: ['WiFi', 'AC', 'TV', 'Bathroom', 'Fridge', 'Tea Maker'], isActive: true },
-  { id: 4, name: 'Deluxe Double', code: 'GH-DLX-D', baseCapacity: 2, maxCapacity: 2, basePrice: 2000, amenities: ['WiFi', 'AC', 'TV', 'Bathroom', 'Fridge', 'Tea Maker', 'Sofa'], isActive: true },
-  { id: 5, name: 'Suite', code: 'GH-SUITE', baseCapacity: 2, maxCapacity: 4, basePrice: 3500, amenities: ['WiFi', 'AC', 'TV', 'Bathroom', 'Fridge', 'Living Room', 'Balcony'], isActive: true },
-];
 
 const statusConfig: Record<string, { color: string; bgColor: string; label: string }> = {
   Available: { color: 'text-success-600', bgColor: 'bg-success-100 dark:bg-success-900/30', label: 'Available' },
@@ -288,10 +269,19 @@ const HostelCard: React.FC<{
   );
 };
 
+interface RoomStats {
+  hostelid: string;
+  hostelname: string;
+  total: number;
+  available: number;
+  occupied: number;
+  other: number;
+}
+
 const RoomsPage: React.FC = () => {
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [rooms, setRooms] = useState<RoomDto[]>([]);
-  const [_roomTypes, setRoomTypes] = useState<RoomTypeDto[]>([]);
+  const [roomStats, setRoomStats] = useState<RoomStats[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedHostel, setSelectedHostel] = useState<Hostel | null>(null);
   const [selectedRoom, setSelectedRoom] = useState<RoomDto | null>(null);
@@ -306,21 +296,59 @@ const RoomsPage: React.FC = () => {
     loadData();
   }, []);
 
+  useEffect(() => {
+    if (selectedHostel) {
+      loadRoomsForHostel(selectedHostel.hostelid);
+    }
+  }, [selectedHostel]);
+
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const hostelsRes = await fetch('/api/hostels');
+      const [hostelsRes, statsRes] = await Promise.all([
+        fetch('/api/hostels'),
+        fetch('/api/rooms/stats')
+      ]);
+      
       if (hostelsRes.ok) {
         const hostelsData = await hostelsRes.json();
         setHostels(hostelsData);
       }
-      await new Promise(resolve => setTimeout(resolve, 300));
-      setRooms(mockRooms);
-      setRoomTypes(mockRoomTypes);
+      
+      if (statsRes.ok) {
+        const statsData = await statsRes.json();
+        setRoomStats(statsData);
+      }
     } catch (error) {
       console.error('Failed to load data:', error);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadRoomsForHostel = async (hostelId: string) => {
+    try {
+      const res = await fetch(`/api/rooms?hostelId=${hostelId}`);
+      if (res.ok) {
+        const data = await res.json();
+        const mappedRooms: RoomDto[] = data.map((r: any) => ({
+          id: r.roomid,
+          roomNumber: r.roomnumber,
+          hostelId: r.hostelid,
+          hostelName: r.hostelname,
+          roomTypeId: r.roomtypeid,
+          roomTypeName: r.roomtypename,
+          floorNumber: r.floornumber,
+          capacity: r.bedcount,
+          status: r.status,
+          amenities: r.amenities ? r.amenities.split(',').map((a: string) => a.trim()) : ['WiFi', 'AC'],
+          basePrice: parseFloat(r.defaulttariff) || 800,
+          isActive: r.isactive,
+        }));
+        setRooms(mappedRooms);
+      }
+    } catch (error) {
+      console.error('Failed to load rooms:', error);
     }
   };
 
@@ -333,24 +361,23 @@ const RoomsPage: React.FC = () => {
     });
   }, [hostels, searchQuery, hostelTypeFilter]);
 
-  const getRoomCountForHostel = (hostelName: string) => {
-    const hostelRooms = rooms.filter(r => r.hostelName === hostelName);
+  const getRoomCountForHostel = (hostelId: string) => {
+    const stats = roomStats.find(s => s.hostelid === hostelId);
     return {
-      total: hostelRooms.length,
-      available: hostelRooms.filter(r => r.status === 'Available').length,
-      occupied: hostelRooms.filter(r => r.status === 'Occupied').length,
-      maintenance: hostelRooms.filter(r => r.status === 'Maintenance' || r.status === 'Blocked').length,
+      total: stats ? Number(stats.total) : 0,
+      available: stats ? Number(stats.available) : 0,
+      occupied: stats ? Number(stats.occupied) : 0,
+      maintenance: stats ? Number(stats.other) : 0,
     };
   };
 
   const filteredRooms = useMemo(() => {
     if (!selectedHostel) return [];
     return rooms.filter((room) => {
-      const matchesHostel = room.hostelName === selectedHostel.hostelname;
       const matchesSearch = room.roomNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
         room.roomTypeName?.toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = statusFilter === 'all' || room.status === statusFilter;
-      return matchesHostel && matchesSearch && matchesStatus;
+      return matchesSearch && matchesStatus;
     });
   }, [rooms, selectedHostel, searchQuery, statusFilter]);
 
@@ -616,7 +643,7 @@ const RoomsPage: React.FC = () => {
             <HostelCard
               key={hostel.hostelid}
               hostel={hostel}
-              roomCount={getRoomCountForHostel(hostel.hostelname)}
+              roomCount={getRoomCountForHostel(hostel.hostelid)}
               onClick={() => {
                 setSelectedHostel(hostel);
                 setSearchQuery('');

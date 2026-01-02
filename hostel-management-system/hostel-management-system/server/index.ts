@@ -92,6 +92,56 @@ app.get('/api/room-types', async (req, res) => {
   }
 });
 
+app.get('/api/rooms', async (req, res) => {
+  try {
+    const { hostelId } = req.query;
+    let query = `
+      SELECT r.*, h.hostelname, h.hostelcode, rt.typename as roomtypename, rt.defaulttariff
+      FROM rooms r 
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      LEFT JOIN roomtypes rt ON r.roomtypeid = rt.roomtypeid
+      WHERE r.isactive = true
+    `;
+    const params: string[] = [];
+    
+    if (hostelId) {
+      params.push(hostelId as string);
+      query += ` AND r.hostelid = $${params.length}`;
+    }
+    
+    query += ' ORDER BY r.roomnumber';
+    
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching rooms:', error);
+    res.status(500).json({ error: 'Failed to fetch rooms' });
+  }
+});
+
+app.get('/api/rooms/stats', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        h.hostelid,
+        h.hostelname,
+        COUNT(*) as total,
+        COUNT(*) FILTER (WHERE r.status = 'Available') as available,
+        COUNT(*) FILTER (WHERE r.status = 'Occupied') as occupied,
+        COUNT(*) FILTER (WHERE r.status IN ('Maintenance', 'Blocked')) as other
+      FROM rooms r
+      JOIN hostels h ON r.hostelid = h.hostelid
+      WHERE r.isactive = true
+      GROUP BY h.hostelid, h.hostelname
+      ORDER BY h.hostelname
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching room stats:', error);
+    res.status(500).json({ error: 'Failed to fetch room stats' });
+  }
+});
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`API Server running on port ${PORT}`);
 });
