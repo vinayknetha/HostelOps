@@ -235,27 +235,36 @@ const LoginPage: React.FC = () => {
             </Button>
           </form>
 
-          {/* Demo credentials */}
-          <button
-            type="button"
-            onClick={() => {
-              setValue('email', 'admin@nitc.ac.in');
-              setValue('password', 'Admin@123');
-            }}
-            className="mt-8 w-full p-4 bg-neutral-50 dark:bg-neutral-800 rounded-lg text-left hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors cursor-pointer border-2 border-transparent hover:border-primary-500"
-          >
-            <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-2">
-              Click to fill Demo Credentials
+          {/* Demo credentials by role */}
+          <div className="mt-8">
+            <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3 text-center">
+              Click a role to fill Demo Credentials
             </p>
-            <div className="space-y-1 text-sm">
-              <p className="text-neutral-600 dark:text-neutral-300">
-                <span className="text-neutral-400">Email:</span> admin@nitc.ac.in
-              </p>
-              <p className="text-neutral-600 dark:text-neutral-300">
-                <span className="text-neutral-400">Password:</span> Admin@123
-              </p>
+            <div className="grid grid-cols-4 gap-3">
+              {[
+                { role: 'Guest', email: 'guest@nitc.ac.in', icon: Icons.User, color: 'bg-emerald-500' },
+                { role: 'Staff', email: 'staff@nitc.ac.in', icon: Icons.Briefcase, color: 'bg-blue-500' },
+                { role: 'Approver', email: 'warden.guesthouse@nitc.ac.in', icon: Icons.CheckCircle, color: 'bg-amber-500' },
+                { role: 'Admin', email: 'admin@nitc.ac.in', icon: Icons.Shield, color: 'bg-red-500' },
+              ].map((item) => (
+                <button
+                  key={item.role}
+                  type="button"
+                  onClick={() => {
+                    setValue('email', item.email);
+                    setValue('password', 'Admin@123');
+                  }}
+                  className="flex flex-col items-center gap-2 p-3 bg-neutral-50 dark:bg-neutral-800 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-all cursor-pointer border-2 border-transparent hover:border-primary-500 hover:scale-105"
+                >
+                  <div className={`w-10 h-10 ${item.color} rounded-full flex items-center justify-center`}>
+                    <item.icon className="w-5 h-5 text-white" />
+                  </div>
+                  <span className="text-xs font-medium text-neutral-600 dark:text-neutral-300">{item.role}</span>
+                </button>
+              ))}
             </div>
-          </button>
+            <p className="text-xs text-neutral-400 text-center mt-3">Password: Admin@123</p>
+          </div>
 
           {/* Footer */}
           <div className="mt-8 text-center">
