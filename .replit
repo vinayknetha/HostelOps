@@ -39,5 +39,5 @@ externalPort = 3000
 
 [deployment]
 deploymentTarget = "static"
-build = ["bash", "-c", "cd hostel-management-system/hostel-management-system/frontend && npm install && npm run build"]
+build = ["./build.sh"]
 publicDir = "hostel-management-system/hostel-management-system/frontend/dist"
