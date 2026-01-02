@@ -645,7 +645,7 @@ const HostelDetailModal: React.FC<HostelDetailModalProps> = ({ hostel, activeTab
           {activeTab === 'floors' && <FloorsTab floors={hostel.floors} />}
           {activeTab === 'contacts' && <ContactsTab contacts={hostel.contacts} />}
           {activeTab === 'amenities' && <AmenitiesTab amenities={hostel.amenities} />}
-          {activeTab === 'gallery' && <GalleryTab gallery={hostel.gallery} />}
+          {activeTab === 'gallery' && <GalleryTab hostelId={hostel.hostelId} />}
           {activeTab === 'notices' && <NoticesTab notices={hostel.notices} />}
         </div>
 
@@ -881,13 +881,67 @@ const AmenitiesTab: React.FC<{ amenities: HostelAmenity[] }> = ({ amenities }) =
   );
 };
 
-const GalleryTab: React.FC<{ gallery: any[] }> = ({ gallery: _gallery }) => (
-  <div className="text-center py-12">
-    <Icons.Image className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
-    <p className="text-neutral-500">No gallery images available</p>
-    <p className="text-sm text-neutral-400 mt-2">Images can be added through the admin edit panel</p>
-  </div>
-);
+const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
+  const [images, setImages] = useState<{ imageid: string; title: string; imageurl: string; category: string }[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchGallery = async () => {
+      if (!hostelId) {
+        setIsLoading(false);
+        return;
+      }
+      setIsLoading(true);
+      try {
+        const response = await fetch(`/api/hostels/${hostelId}/gallery`);
+        if (response.ok) {
+          const data = await response.json();
+          setImages(data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch gallery:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchGallery();
+  }, [hostelId]);
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-12">
+        <div className="w-8 h-8 border-4 border-primary-500/30 border-t-primary-500 rounded-full animate-spin"></div>
+      </div>
+    );
+  }
+
+  if (images.length === 0) {
+    return (
+      <div className="text-center py-12">
+        <Icons.Image className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
+        <p className="text-neutral-500">No gallery images available</p>
+        <p className="text-sm text-neutral-400 mt-2">Images can be added through the admin edit panel</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
+      {images.map((image) => (
+        <div key={image.imageid} className="relative rounded-xl overflow-hidden group aspect-video bg-neutral-100 dark:bg-neutral-800">
+          <img
+            src={image.imageurl.startsWith('/objects') ? image.imageurl : `/objects/${image.imageurl}`}
+            alt={image.title || 'Gallery image'}
+            className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
+            <p className="absolute bottom-2 left-2 right-2 text-white text-sm font-medium truncate">{image.title}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+};
 
 const NoticesTab: React.FC<{ notices: HostelNotice[] }> = ({ notices }) => {
   if (notices.length === 0) {
