@@ -4,9 +4,8 @@ import { motion } from 'framer-motion';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { Button, Input, cn, Icons } from '../components/ui';
+import { Button, Input, Icons } from '../components/ui';
 import { useAuthStore } from '../store';
-import { authService } from '../services/api';
 
 // Validation schema
 const loginSchema = z.object({

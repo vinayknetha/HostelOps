@@ -2,10 +2,10 @@ import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
-  Card, CardContent, CardHeader, Button, Badge, Avatar, Input,
+  Card, CardContent, Button, Badge, Avatar,
   SearchInput, Pagination, PageHeader, EmptyState, Spinner, cn, Icons
 } from '../components/ui';
-import { bookingsService, BookingDto, PagedResponse } from '../services/api';
+import type { BookingDto } from '../services/api';
 
 // Animation variants
 const containerVariants = {

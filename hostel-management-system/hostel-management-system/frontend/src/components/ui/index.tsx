@@ -1,7 +1,6 @@
 import React, { forwardRef, ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from 'react';
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { motion, HTMLMotionProps } from 'framer-motion';
 import * as Icons from 'lucide-react';
 
 // ============================================
@@ -148,8 +147,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
               'placeholder:text-neutral-400 dark:placeholder:text-neutral-500',
               'focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-transparent',
               error ? 'border-error-500' : 'border-neutral-300 dark:border-neutral-600',
-              leftIcon && 'pl-10',
-              rightIcon && 'pr-10',
+              leftIcon ? 'pl-10' : '',
+              rightIcon ? 'pr-10' : '',
               className
             )}
             {...props}
