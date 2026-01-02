@@ -416,9 +416,29 @@ const FacilitiesSection: React.FC = () => {
   );
 };
 
+const ImageLightbox: React.FC<{ src: string; title: string; onClose: () => void }> = ({ src, title, onClose }) => (
+  <div className="fixed inset-0 bg-black/95 z-[100] flex items-center justify-center p-4" onClick={onClose}>
+    <button 
+      onClick={onClose}
+      className="absolute top-4 right-4 w-12 h-12 bg-white/10 hover:bg-white/20 backdrop-blur-sm rounded-full flex items-center justify-center text-white transition-colors z-10"
+    >
+      <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+      </svg>
+    </button>
+    <div className="max-w-[90vw] max-h-[90vh] relative" onClick={(e) => e.stopPropagation()}>
+      <img src={src} alt={title} className="max-w-full max-h-[85vh] object-contain rounded-lg shadow-2xl" />
+      {title && (
+        <p className="text-white text-center mt-4 text-lg font-medium">{title}</p>
+      )}
+    </div>
+  </div>
+);
+
 const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> = ({ hostel, onClose }) => {
   const [galleryImages, setGalleryImages] = useState<{ imageid: string; title: string; imageurl: string; category: string }[]>([]);
   const [isLoadingGallery, setIsLoadingGallery] = useState(true);
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; title: string } | null>(null);
 
   useEffect(() => {
     const fetchGallery = async () => {
@@ -437,6 +457,8 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
     };
     fetchGallery();
   }, [hostel.hostelid]);
+
+  const getImageUrl = (url: string) => url.startsWith('/objects') ? url : `/objects/${url}`;
 
   const getTypeColor = (type: string) => {
     switch (type) {
@@ -569,20 +591,36 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
                 <div className="w-8 h-8 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin"></div>
               </div>
             ) : galleryImages.length > 0 ? (
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                {galleryImages.map((image) => (
-                  <div key={image.imageid} className="relative rounded-xl overflow-hidden group aspect-video">
-                    <img
-                      src={image.imageurl.startsWith('/objects') ? image.imageurl : `/objects/${image.imageurl}`}
-                      alt={image.title || 'Gallery image'}
-                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity">
-                      <p className="absolute bottom-2 left-2 right-2 text-white text-sm font-medium truncate">{image.title}</p>
+              <>
+                {lightboxImage && (
+                  <ImageLightbox 
+                    src={lightboxImage.src} 
+                    title={lightboxImage.title} 
+                    onClose={() => setLightboxImage(null)} 
+                  />
+                )}
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                  {galleryImages.map((image) => (
+                    <div 
+                      key={image.imageid} 
+                      className="relative rounded-xl overflow-hidden group aspect-video cursor-pointer"
+                      onClick={() => setLightboxImage({ src: getImageUrl(image.imageurl), title: image.title })}
+                    >
+                      <img
+                        src={getImageUrl(image.imageurl)}
+                        alt={image.title || 'Gallery image'}
+                        className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                        <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
+                        </svg>
+                        <p className="absolute bottom-2 left-2 right-2 text-white text-sm font-medium truncate">{image.title}</p>
+                      </div>
                     </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              </>
             ) : (
               <div className="bg-slate-800/30 rounded-xl p-8 text-center border border-slate-700/30">
                 <svg className="w-12 h-12 mx-auto text-slate-600 mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
