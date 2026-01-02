@@ -82,6 +82,16 @@ app.delete('/api/gallery/:imageId', async (req, res) => {
   }
 });
 
+app.get('/api/room-types', async (req, res) => {
+  try {
+    const result = await pool.query('SELECT * FROM roomtypes WHERE isactive = true ORDER BY defaulttariff');
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching room types:', error);
+    res.status(500).json({ error: 'Failed to fetch room types' });
+  }
+});
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`API Server running on port ${PORT}`);
 });
