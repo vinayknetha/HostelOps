@@ -166,12 +166,16 @@ const PublicBookingPage: React.FC = () => {
   };
 
   const formatDate = (date: Date) => {
-    return date.toISOString().split('T')[0];
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
   };
 
   const formatDisplayDate = (dateStr: string) => {
     if (!dateStr) return '---';
-    const date = new Date(dateStr);
+    const [year, month, day] = dateStr.split('-').map(Number);
+    const date = new Date(year, month - 1, day);
     return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
   };
 
@@ -200,9 +204,11 @@ const PublicBookingPage: React.FC = () => {
 
   const calculateNights = () => {
     if (!checkInDate || !checkOutDate) return 0;
-    const start = new Date(checkInDate);
-    const end = new Date(checkOutDate);
-    return Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    const [startYear, startMonth, startDay] = checkInDate.split('-').map(Number);
+    const [endYear, endMonth, endDay] = checkOutDate.split('-').map(Number);
+    const start = new Date(startYear, startMonth - 1, startDay);
+    const end = new Date(endYear, endMonth - 1, endDay);
+    return Math.round((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
   };
 
   const selectedRoom = roomTypes.find(r => r.roomtypeid === selectedRoomType);
