@@ -177,6 +177,27 @@ app.get('/api/bookings', async (req, res) => {
   }
 });
 
+app.get('/api/guests/:id/bookings', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
+        b.purpose, b.totalamount, b.paymentstatus, b.createdat,
+        h.hostelname
+      FROM bookings b
+      LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+      LEFT JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      WHERE b.guestid = $1
+      ORDER BY b.createdat DESC
+    `, [req.params.id]);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching guest bookings:', error);
+    res.status(500).json({ error: 'Failed to fetch guest bookings' });
+  }
+});
+
 app.get('/api/guests', async (req, res) => {
   try {
     const result = await pool.query(`
