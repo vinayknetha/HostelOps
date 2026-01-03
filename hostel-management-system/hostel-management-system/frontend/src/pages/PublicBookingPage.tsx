@@ -237,9 +237,10 @@ const PublicBookingPage: React.FC = () => {
     if (!guestDetails.phone.trim()) {
       newErrors.phone = 'Phone number is required';
     } else {
-      const digitsOnly = guestDetails.phone.replace(/[\s\-\(\)\+]/g, '');
-      if (digitsOnly.length < 10 || digitsOnly.length > 15 || !/^\d+$/.test(digitsOnly)) {
-        newErrors.phone = 'Please enter a valid phone number (10-15 digits)';
+      const phonePattern = /^\+\d{1,3}\s?\d{10}$/;
+      const cleanPhone = guestDetails.phone.replace(/[\s\-\(\)]/g, '');
+      if (!phonePattern.test(cleanPhone)) {
+        newErrors.phone = 'Enter country code + 10 digits (e.g., +91 9876543210)';
       }
     }
     
@@ -708,7 +709,7 @@ const PublicBookingPage: React.FC = () => {
                         type="tel"
                         value={guestDetails.phone}
                         onChange={(e) => setGuestDetails({ ...guestDetails, phone: e.target.value })}
-                        placeholder="10-digit mobile number"
+                        placeholder="+91 9876543210"
                         className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.phone ? 'border-red-500' : 'border-slate-700'} text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors`}
                       />
                       {errors.phone && <p className="text-red-400 text-xs mt-1">{errors.phone}</p>}
