@@ -176,33 +176,9 @@ const Header: React.FC = () => {
   const { sidebarCollapsed, setTheme, theme } = useUIStore();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
-  const [globalSearch, setGlobalSearch] = useState('');
-
   const handleLogout = () => {
     logout();
     navigate('/login');
-  };
-
-  const handleGlobalSearch = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && globalSearch.trim()) {
-      const query = globalSearch.toLowerCase();
-      if (query.includes('booking') || query.includes('reservation')) {
-        navigate('/admin/bookings');
-      } else if (query.includes('guest') || query.includes('visitor')) {
-        navigate('/admin/guests');
-      } else if (query.includes('room')) {
-        navigate('/admin/rooms');
-      } else if (query.includes('user') || query.includes('staff')) {
-        navigate('/admin/users');
-      } else if (query.includes('approval') || query.includes('pending')) {
-        navigate('/admin/approvals');
-      } else if (query.includes('hostel')) {
-        navigate('/admin/hostels');
-      } else {
-        navigate(`/admin/bookings?search=${encodeURIComponent(globalSearch)}`);
-      }
-      setGlobalSearch('');
-    }
   };
 
   return (
@@ -212,24 +188,7 @@ const Header: React.FC = () => {
         sidebarCollapsed ? 'left-20' : 'left-64'
       )}
     >
-      <div className="flex items-center justify-between h-full px-6">
-        {/* Search */}
-        <div className="flex-1 max-w-md">
-          <div className="relative">
-            <Icons.Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
-            <input
-              type="text"
-              placeholder="Search bookings, guests, rooms..."
-              value={globalSearch}
-              onChange={(e) => setGlobalSearch(e.target.value)}
-              onKeyDown={handleGlobalSearch}
-              className="w-full pl-10 pr-12 py-2 text-sm bg-neutral-100 dark:bg-neutral-800 border-0 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-            />
-            <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-xs text-neutral-400 bg-white dark:bg-neutral-700 rounded border border-neutral-200 dark:border-neutral-600">
-              Enter
-            </kbd>
-          </div>
-        </div>
+      <div className="flex items-center justify-end h-full px-6">
 
         {/* Actions */}
         <div className="flex items-center gap-2">
