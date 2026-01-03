@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
   Card, CardContent, Button, Badge, Avatar, PageHeader, Spinner, EmptyState, Icons
 } from '../components/ui';
+import { useAuthStore } from '../store';
 import toast from 'react-hot-toast';
 
 const containerVariants = {
@@ -19,12 +20,20 @@ const itemVariants = {
   visible: { opacity: 1, y: 0 },
 };
 
+const APPROVAL_LEVELS = [
+  { level: 1, name: 'Inviting Staff', shortName: 'Staff' },
+  { level: 2, name: 'Reporting Authority', shortName: 'Authority' },
+  { level: 3, name: 'Hostel Administration', shortName: 'Admin' }
+];
+
 interface PendingApproval {
   bookingid: string;
   bookingnumber: string;
   guest_firstname: string;
   guest_lastname: string;
   guest_email: string;
+  guest_phone: string;
+  guest_organization: string;
   hostelname: string;
   checkindate: string;
   checkoutdate: string;
@@ -32,6 +41,20 @@ interface PendingApproval {
   purpose: string;
   totalamount: number;
   specialrequests: string;
+  createdat: string;
+  currentapprovallevel: number;
+  invitedby_name: string;
+  invitedby_email: string;
+  invitedbydepartment: string;
+}
+
+interface ApprovalHistoryItem {
+  approvalid: string;
+  approvallevel: number;
+  approverlevelname: string;
+  approvername: string;
+  action: string;
+  comments: string;
   createdat: string;
 }
 
@@ -41,6 +64,17 @@ const formatDate = (dateString: string) => {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
+  });
+};
+
+const formatDateTime = (dateString: string) => {
+  if (!dateString) return '-';
+  return new Date(dateString).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
   });
 };
 
@@ -59,13 +93,153 @@ const calculateNights = (checkIn: string, checkOut: string) => {
   return Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
 };
 
+const ApprovalLevelIndicator: React.FC<{ currentLevel: number }> = ({ currentLevel }) => {
+  return (
+    <div className="flex items-center gap-1">
+      {APPROVAL_LEVELS.map((level, index) => (
+        <React.Fragment key={level.level}>
+          <div className="flex flex-col items-center">
+            <div
+              className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
+                level.level < currentLevel
+                  ? 'bg-emerald-500 text-white'
+                  : level.level === currentLevel
+                  ? 'bg-amber-500 text-white animate-pulse'
+                  : 'bg-slate-700 text-slate-400'
+              }`}
+            >
+              {level.level < currentLevel ? (
+                <Icons.Check className="w-4 h-4" />
+              ) : (
+                level.level
+              )}
+            </div>
+            <span className="text-[10px] text-slate-400 mt-1 whitespace-nowrap">
+              {level.shortName}
+            </span>
+          </div>
+          {index < APPROVAL_LEVELS.length - 1 && (
+            <div
+              className={`w-8 h-0.5 mb-4 ${
+                level.level < currentLevel ? 'bg-emerald-500' : 'bg-slate-700'
+              }`}
+            />
+          )}
+        </React.Fragment>
+      ))}
+    </div>
+  );
+};
+
+const ApprovalHistoryModal: React.FC<{
+  booking: PendingApproval | null;
+  history: ApprovalHistoryItem[];
+  isLoading: boolean;
+  onClose: () => void;
+}> = ({ booking, history, isLoading, onClose }) => {
+  if (!booking) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="bg-slate-800 rounded-2xl shadow-xl max-w-lg w-full max-h-[80vh] overflow-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="p-6 border-b border-slate-700">
+          <div className="flex items-start justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-white">Approval History</h2>
+              <p className="text-slate-400">{booking.bookingnumber}</p>
+            </div>
+            <button
+              onClick={onClose}
+              className="p-2 hover:bg-slate-700 rounded-lg transition-colors"
+            >
+              <Icons.X className="w-5 h-5 text-slate-400" />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-6">
+          <div className="mb-6">
+            <p className="text-sm text-slate-400 mb-2">Current Progress</p>
+            <ApprovalLevelIndicator currentLevel={booking.currentapprovallevel || 1} />
+          </div>
+
+          {isLoading ? (
+            <div className="flex justify-center py-8">
+              <Spinner size="md" />
+            </div>
+          ) : history.length === 0 ? (
+            <div className="text-center py-8 text-slate-400">
+              <Icons.Clock className="w-12 h-12 mx-auto mb-2 opacity-50" />
+              <p>No approval actions yet</p>
+              <p className="text-sm">Awaiting first level approval</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {history.map((item) => (
+                <div
+                  key={item.approvalid}
+                  className={`p-4 rounded-lg border ${
+                    item.action === 'Approved'
+                      ? 'bg-emerald-900/20 border-emerald-700/50'
+                      : 'bg-red-900/20 border-red-700/50'
+                  }`}
+                >
+                  <div className="flex items-start justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <div
+                        className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                          item.action === 'Approved' ? 'bg-emerald-500' : 'bg-red-500'
+                        }`}
+                      >
+                        {item.action === 'Approved' ? (
+                          <Icons.Check className="w-3 h-3 text-white" />
+                        ) : (
+                          <Icons.X className="w-3 h-3 text-white" />
+                        )}
+                      </div>
+                      <span className="font-medium text-white">
+                        {item.approverlevelname}
+                      </span>
+                    </div>
+                    <Badge
+                      variant={item.action === 'Approved' ? 'success' : 'error'}
+                      size="sm"
+                    >
+                      {item.action}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-slate-300">By: {item.approvername}</p>
+                  {item.comments && (
+                    <p className="text-sm text-slate-400 mt-2 italic">"{item.comments}"</p>
+                  )}
+                  <p className="text-xs text-slate-500 mt-2">
+                    {formatDateTime(item.createdat)}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
 const ApprovalCard: React.FC<{
   approval: PendingApproval;
   onApprove: () => void;
   onReject: () => void;
-}> = ({ approval, onApprove, onReject }) => {
+  onViewHistory: () => void;
+}> = ({ approval, onApprove, onReject, onViewHistory }) => {
   const guestName = `${approval.guest_firstname || ''} ${approval.guest_lastname || ''}`.trim() || 'Guest';
   const nights = calculateNights(approval.checkindate, approval.checkoutdate);
+  const currentLevel = approval.currentapprovallevel || 1;
+  const currentLevelInfo = APPROVAL_LEVELS.find(l => l.level === currentLevel) || APPROVAL_LEVELS[0];
 
   return (
     <motion.div variants={itemVariants}>
@@ -80,9 +254,19 @@ const ApprovalCard: React.FC<{
               </div>
             </div>
             <Badge variant="warning" className="gap-1">
-              <Icons.Clock className="w-3 h-3" />
-              Pending
+              Level {currentLevel}
             </Badge>
+          </div>
+
+          <div className="mb-4">
+            <ApprovalLevelIndicator currentLevel={currentLevel} />
+          </div>
+
+          <div className="p-3 bg-slate-800/50 rounded-lg mb-4">
+            <p className="text-xs text-slate-500 mb-1">Pending: {currentLevelInfo.name}</p>
+            <p className="text-sm text-amber-400 font-medium">
+              Awaiting {currentLevelInfo.name} approval
+            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-4 mb-4 text-sm">
@@ -117,27 +301,49 @@ const ApprovalCard: React.FC<{
             <p className="text-white">{approval.purpose}</p>
           </div>
 
+          {approval.invitedby_name && (
+            <div className="mb-4 p-3 bg-blue-900/20 border border-blue-700/30 rounded-lg">
+              <p className="text-blue-400 text-xs mb-1">Invited By</p>
+              <p className="text-white text-sm font-medium">{approval.invitedby_name}</p>
+              {approval.invitedbydepartment && (
+                <p className="text-slate-400 text-xs">{approval.invitedbydepartment}</p>
+              )}
+            </div>
+          )}
+
           {approval.specialrequests && (
             <div className="mb-4 p-3 bg-slate-800/50 rounded-lg">
-              <p className="text-slate-500 text-xs mb-1">Special Requests / Invited By</p>
+              <p className="text-slate-500 text-xs mb-1">Special Requests</p>
               <p className="text-slate-300 text-sm">{approval.specialrequests}</p>
             </div>
           )}
 
-          <div className="flex gap-3 pt-4 border-t border-slate-700/50">
+          <div className="flex gap-2 pt-4 border-t border-slate-700/50">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onViewHistory}
+              className="text-slate-400 hover:text-white"
+            >
+              <Icons.History className="w-4 h-4 mr-1" />
+              History
+            </Button>
+            <div className="flex-1" />
             <Button
               variant="outline"
-              className="flex-1 border-red-500/50 text-red-400 hover:bg-red-500/10"
+              size="sm"
+              className="border-red-500/50 text-red-400 hover:bg-red-500/10"
               onClick={onReject}
             >
-              <Icons.XCircle className="w-4 h-4 mr-2" />
+              <Icons.XCircle className="w-4 h-4 mr-1" />
               Reject
             </Button>
             <Button
-              className="flex-1 bg-emerald-600 hover:bg-emerald-700"
+              size="sm"
+              className="bg-emerald-600 hover:bg-emerald-700"
               onClick={onApprove}
             >
-              <Icons.CheckCircle className="w-4 h-4 mr-2" />
+              <Icons.CheckCircle className="w-4 h-4 mr-1" />
               Approve
             </Button>
           </div>
@@ -149,8 +355,12 @@ const ApprovalCard: React.FC<{
 
 const ApprovalsPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user } = useAuthStore();
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [selectedBooking, setSelectedBooking] = useState<PendingApproval | null>(null);
+  const [approvalHistory, setApprovalHistory] = useState<ApprovalHistoryItem[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
 
   useEffect(() => {
     loadApprovals();
@@ -169,16 +379,42 @@ const ApprovalsPage: React.FC = () => {
     }
   };
 
-  const handleApprove = async (bookingId: string) => {
+  const loadApprovalHistory = async (bookingId: string) => {
+    setHistoryLoading(true);
     try {
-      const response = await fetch(`/api/bookings/${bookingId}/status`, {
-        method: 'PATCH',
+      const response = await fetch(`/api/bookings/${bookingId}/approval-history`);
+      const data = await response.json();
+      setApprovalHistory(data);
+    } catch (error) {
+      console.error('Failed to load approval history:', error);
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const handleViewHistory = (approval: PendingApproval) => {
+    setSelectedBooking(approval);
+    loadApprovalHistory(approval.bookingid);
+  };
+
+  const handleApprove = async (bookingId: string) => {
+    const approverName = user?.displayName || user?.email || 'Admin';
+    const comments = prompt('Add approval comments (optional):') || 'Approved';
+    
+    try {
+      const response = await fetch(`/api/bookings/${bookingId}/approve`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'Confirmed' }),
+        body: JSON.stringify({ 
+          approverId: user?.id,
+          approverName,
+          comments
+        }),
       });
       
       if (response.ok) {
-        toast.success('Booking approved successfully');
+        const result = await response.json();
+        toast.success(result.message);
         loadApprovals();
       } else {
         toast.error('Failed to approve booking');
@@ -189,11 +425,19 @@ const ApprovalsPage: React.FC = () => {
   };
 
   const handleReject = async (bookingId: string) => {
+    const approverName = user?.displayName || user?.email || 'Admin';
+    const reason = prompt('Please provide a reason for rejection:');
+    if (reason === null) return;
+    
     try {
-      const response = await fetch(`/api/bookings/${bookingId}/status`, {
-        method: 'PATCH',
+      const response = await fetch(`/api/bookings/${bookingId}/reject`, {
+        method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'Rejected' }),
+        body: JSON.stringify({ 
+          approverId: user?.id,
+          approverName,
+          comments: reason || 'Rejected'
+        }),
       });
       
       if (response.ok) {
@@ -207,6 +451,11 @@ const ApprovalsPage: React.FC = () => {
     }
   };
 
+  const groupedApprovals = APPROVAL_LEVELS.map(level => ({
+    ...level,
+    approvals: approvals.filter(a => (a.currentapprovallevel || 1) === level.level)
+  }));
+
   return (
     <motion.div
       variants={containerVariants}
@@ -215,8 +464,8 @@ const ApprovalsPage: React.FC = () => {
       className="space-y-6"
     >
       <PageHeader
-        title="Pending Approvals"
-        description="Review and approve booking requests"
+        title="Approval Workflow"
+        description="Multi-level approval system for booking requests"
         actions={
           <div className="flex items-center gap-3">
             <Badge variant="warning" size="lg">
@@ -225,6 +474,31 @@ const ApprovalsPage: React.FC = () => {
           </div>
         }
       />
+
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-8">
+              {APPROVAL_LEVELS.map((level) => {
+                const count = approvals.filter(a => (a.currentapprovallevel || 1) === level.level).length;
+                return (
+                  <div key={level.level} className="flex items-center gap-2">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${
+                      count > 0 ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-400'
+                    }`}>
+                      {count}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium text-white">{level.name}</p>
+                      <p className="text-xs text-slate-400">Level {level.level}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
@@ -238,7 +512,7 @@ const ApprovalsPage: React.FC = () => {
               title="All caught up!"
               description="There are no pending approvals at the moment"
               action={
-                <Button onClick={() => navigate('/bookings')} variant="outline">
+                <Button onClick={() => navigate('/admin/bookings')} variant="outline">
                   View All Bookings
                 </Button>
               }
@@ -246,20 +520,45 @@ const ApprovalsPage: React.FC = () => {
           </CardContent>
         </Card>
       ) : (
-        <motion.div
-          variants={containerVariants}
-          className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
-        >
-          {approvals.map((approval) => (
-            <ApprovalCard
-              key={approval.bookingid}
-              approval={approval}
-              onApprove={() => handleApprove(approval.bookingid)}
-              onReject={() => handleReject(approval.bookingid)}
-            />
+        <div className="space-y-8">
+          {groupedApprovals.filter(g => g.approvals.length > 0).map((group) => (
+            <div key={group.level}>
+              <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                <span className="w-8 h-8 rounded-full bg-amber-500 flex items-center justify-center text-sm">
+                  {group.level}
+                </span>
+                {group.name} 
+                <Badge variant="neutral" size="sm">{group.approvals.length}</Badge>
+              </h3>
+              <motion.div
+                variants={containerVariants}
+                className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+              >
+                {group.approvals.map((approval) => (
+                  <ApprovalCard
+                    key={approval.bookingid}
+                    approval={approval}
+                    onApprove={() => handleApprove(approval.bookingid)}
+                    onReject={() => handleReject(approval.bookingid)}
+                    onViewHistory={() => handleViewHistory(approval)}
+                  />
+                ))}
+              </motion.div>
+            </div>
           ))}
-        </motion.div>
+        </div>
       )}
+
+      <AnimatePresence>
+        {selectedBooking && (
+          <ApprovalHistoryModal
+            booking={selectedBooking}
+            history={approvalHistory}
+            isLoading={historyLoading}
+            onClose={() => setSelectedBooking(null)}
+          />
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };
