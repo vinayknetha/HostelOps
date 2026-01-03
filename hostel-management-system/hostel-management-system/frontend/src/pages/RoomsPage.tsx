@@ -381,6 +381,10 @@ const RoomsPage: React.FC = () => {
     });
   }, [rooms, selectedHostel, searchQuery, statusFilter]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, statusFilter, selectedHostel]);
+
   const paginatedRooms = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredRooms.slice(start, start + pageSize);

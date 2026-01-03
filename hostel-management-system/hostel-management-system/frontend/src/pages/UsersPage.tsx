@@ -187,6 +187,10 @@ const UsersPage: React.FC = () => {
     });
   }, [users, searchQuery, roleFilter, statusFilter]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, roleFilter, statusFilter]);
+
   const paginatedUsers = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredUsers.slice(start, start + pageSize);

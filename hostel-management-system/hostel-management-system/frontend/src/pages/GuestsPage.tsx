@@ -337,6 +337,10 @@ const GuestsPage: React.FC = () => {
     );
   }, [guests, searchQuery]);
 
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery]);
+
   const paginatedGuests = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
     return filteredGuests.slice(start, start + pageSize);
