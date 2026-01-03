@@ -690,12 +690,47 @@ const PublicBookingPage: React.FC = () => {
             >
               <div className="lg:col-span-2 space-y-6">
                 <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
-                  <h3 className="text-lg font-semibold text-white mb-6 flex items-center gap-2">
-                    <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                    Primary Guest Details
-                  </h3>
+                  <div className="flex items-center justify-between mb-6">
+                    <h3 className="text-lg font-semibold text-white flex items-center gap-2">
+                      <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                      </svg>
+                      Primary Guest Details
+                    </h3>
+                    {import.meta.env.DEV && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setGuestDetails({
+                            fullName: 'Dr. Rajesh Kumar',
+                            email: 'rajesh.kumar@iitb.ac.in',
+                            phoneCountryCode: '+91',
+                            phoneNumber: '9876543210',
+                            idProofType: 'Aadhaar Card',
+                            idProofNumber: '1234 5678 9012',
+                            address: '123 Academic Block, IIT Bombay, Mumbai 400076',
+                            organization: 'IIT Bombay',
+                            designation: 'Associate Professor',
+                          });
+                          setBookingDetails({
+                            purpose: 'Conference/Seminar',
+                            department: 'Computer Science',
+                            invitedBy: 'Prof. Anand Sharma',
+                            invitedByDesignation: 'Professor, CSE Department',
+                            invitedByContact: '9845123456',
+                            numberOfGuests: 1,
+                            specialRequests: 'Vegetarian meals preferred',
+                          });
+                        }}
+                        className="px-3 py-1.5 text-xs bg-purple-600 hover:bg-purple-500 text-white rounded-lg transition-colors flex items-center gap-1.5"
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
+                        </svg>
+                        Demo Fill
+                      </button>
+                    )}
+                  </div>
 
                   <div className="grid sm:grid-cols-2 gap-4">
                     <div className="sm:col-span-2">
