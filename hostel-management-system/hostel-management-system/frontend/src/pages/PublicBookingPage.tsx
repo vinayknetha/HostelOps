@@ -290,28 +290,39 @@ const PublicBookingPage: React.FC = () => {
     return Object.keys(newErrors).length === 0;
   };
 
+  const [bookingNumber, setBookingNumber] = useState<string>('');
+
   const handleSubmitBooking = async () => {
     if (!validateStep2()) return;
 
     setIsSubmitting(true);
     
     try {
-      await new Promise(resolve => setTimeout(resolve, 1500));
-      
-      console.log('Booking submitted:', {
-        hostel: hostels.find(h => h.hostelid === selectedHostel),
-        roomType: selectedRoom,
-        checkIn: checkInDate,
-        checkOut: checkOutDate,
-        nights,
-        totalPrice,
-        guestDetails,
-        bookingDetails,
+      const response = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hostelId: selectedHostel,
+          roomTypeId: selectedRoomType,
+          checkInDate,
+          checkOutDate,
+          guestDetails,
+          bookingDetails,
+          totalAmount: totalPrice,
+          nights,
+        }),
       });
       
+      if (!response.ok) {
+        throw new Error('Failed to submit booking');
+      }
+      
+      const result = await response.json();
+      setBookingNumber(result.bookingNumber || '');
       setSubmitSuccess(true);
     } catch (error) {
       console.error('Error submitting booking:', error);
+      alert('Failed to submit booking. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -345,6 +356,7 @@ const PublicBookingPage: React.FC = () => {
     });
     setSubmitSuccess(false);
     setErrors({});
+    setBookingNumber('');
   };
 
   if (submitSuccess) {
@@ -368,7 +380,7 @@ const PublicBookingPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-3 text-sm">
               <div>
                 <span className="text-slate-500">Booking Reference</span>
-                <p className="text-white font-mono">BK{Date.now().toString().slice(-8)}</p>
+                <p className="text-white font-mono">{bookingNumber}</p>
               </div>
               <div>
                 <span className="text-slate-500">Guest House</span>

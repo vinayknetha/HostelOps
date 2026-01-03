@@ -142,6 +142,124 @@ app.get('/api/rooms/stats', async (req, res) => {
   }
 });
 
+app.post('/api/bookings', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    
+    const {
+      hostelId,
+      roomTypeId,
+      checkInDate,
+      checkOutDate,
+      guestDetails,
+      bookingDetails,
+      totalAmount,
+      nights,
+    } = req.body;
+    
+    const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
+    const tenantId = tenantResult.rows[0]?.tenantid;
+    
+    const defaultUserResult = await client.query(
+      "SELECT userid FROM users WHERE email = 'admin@nitc.ac.in' LIMIT 1"
+    );
+    const defaultUserId = defaultUserResult.rows[0]?.userid;
+    
+    const nameParts = guestDetails.fullName.trim().split(' ');
+    const firstName = nameParts[0] || '';
+    const lastName = nameParts.slice(1).join(' ') || '';
+    const fullPhone = `${guestDetails.phoneCountryCode} ${guestDetails.phoneNumber}`;
+    
+    const guestResult = await client.query(
+      `INSERT INTO guests (
+        guestid, tenantid, firstname, lastname, email, phone, 
+        idprooftype, idproofnumber, address, organization, designation, createdat
+      ) VALUES (
+        gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW()
+      ) RETURNING guestid`,
+      [
+        tenantId,
+        firstName,
+        lastName,
+        guestDetails.email,
+        fullPhone,
+        guestDetails.idProofType,
+        guestDetails.idProofNumber,
+        guestDetails.address || null,
+        guestDetails.organization || null,
+        guestDetails.designation || null,
+      ]
+    );
+    const guestId = guestResult.rows[0].guestid;
+    
+    const bookingNumber = `BK${Date.now().toString(36).toUpperCase()}`;
+    
+    const bookingResult = await client.query(
+      `INSERT INTO bookings (
+        bookingid, tenantid, bookingnumber, bookingtype, guestid,
+        bookedbyuserid, invitedbyuserid, invitedbydepartment,
+        checkindate, checkoutdate, purpose, numberofguests,
+        specialrequests, status, totalamount, paymentstatus, createdat
+      ) VALUES (
+        gen_random_uuid(), $1, $2, 'Guest', $3, $4, $4, $5,
+        $6, $7, $8, $9, $10, 'Pending', $11, 'Pending', NOW()
+      ) RETURNING bookingid, bookingnumber`,
+      [
+        tenantId,
+        bookingNumber,
+        guestId,
+        defaultUserId,
+        bookingDetails.department,
+        checkInDate,
+        checkOutDate,
+        bookingDetails.purpose,
+        bookingDetails.numberOfGuests || 1,
+        `Invited by: ${bookingDetails.invitedBy}${bookingDetails.invitedByDesignation ? ' (' + bookingDetails.invitedByDesignation + ')' : ''}${bookingDetails.specialRequests ? '. ' + bookingDetails.specialRequests : ''}`,
+        totalAmount || 0,
+      ]
+    );
+    
+    const bookingId = bookingResult.rows[0].bookingid;
+    const returnedBookingNumber = bookingResult.rows[0].bookingnumber;
+    
+    const roomResult = await client.query(
+      `SELECT roomid FROM rooms 
+       WHERE hostelid = $1 AND roomtypeid = $2 AND status = 'Available' 
+       LIMIT 1`,
+      [hostelId, roomTypeId]
+    );
+    
+    if (roomResult.rows.length > 0) {
+      const roomId = roomResult.rows[0].roomid;
+      await client.query(
+        `INSERT INTO bookingrooms (
+          bookingroomid, bookingid, roomid, checkindate, checkoutdate,
+          tariff, status, createdat
+        ) VALUES (
+          gen_random_uuid(), $1, $2, $3, $4, $5, 'Reserved', NOW()
+        )`,
+        [bookingId, roomId, checkInDate, checkOutDate, totalAmount / (nights || 1)]
+      );
+    }
+    
+    await client.query('COMMIT');
+    
+    res.json({
+      success: true,
+      bookingId,
+      bookingNumber: returnedBookingNumber,
+      message: 'Booking request submitted successfully',
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error creating booking:', error);
+    res.status(500).json({ error: 'Failed to create booking' });
+  } finally {
+    client.release();
+  }
+});
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`API Server running on port ${PORT}`);
 });
