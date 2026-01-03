@@ -23,7 +23,8 @@ interface RoomType {
 interface GuestDetails {
   fullName: string;
   email: string;
-  phone: string;
+  phoneCountryCode: string;
+  phoneNumber: string;
   idProofType: string;
   idProofNumber: string;
   address: string;
@@ -80,6 +81,26 @@ const ID_PROOF_TYPES = [
   'Government ID',
 ];
 
+const COUNTRY_CODES = [
+  { code: '+91', country: 'IND', name: 'India' },
+  { code: '+1', country: 'USA', name: 'United States' },
+  { code: '+1', country: 'CAN', name: 'Canada' },
+  { code: '+44', country: 'GBR', name: 'United Kingdom' },
+  { code: '+61', country: 'AUS', name: 'Australia' },
+  { code: '+49', country: 'DEU', name: 'Germany' },
+  { code: '+33', country: 'FRA', name: 'France' },
+  { code: '+81', country: 'JPN', name: 'Japan' },
+  { code: '+86', country: 'CHN', name: 'China' },
+  { code: '+65', country: 'SGP', name: 'Singapore' },
+  { code: '+971', country: 'UAE', name: 'UAE' },
+  { code: '+966', country: 'SAU', name: 'Saudi Arabia' },
+  { code: '+974', country: 'QAT', name: 'Qatar' },
+  { code: '+60', country: 'MYS', name: 'Malaysia' },
+  { code: '+94', country: 'LKA', name: 'Sri Lanka' },
+  { code: '+977', country: 'NPL', name: 'Nepal' },
+  { code: '+880', country: 'BGD', name: 'Bangladesh' },
+];
+
 const PublicBookingPage: React.FC = () => {
   const [currentStep, setCurrentStep] = useState(1);
   const [hostels, setHostels] = useState<Hostel[]>([]);
@@ -96,7 +117,8 @@ const PublicBookingPage: React.FC = () => {
   const [guestDetails, setGuestDetails] = useState<GuestDetails>({
     fullName: '',
     email: '',
-    phone: '',
+    phoneCountryCode: '+91',
+    phoneNumber: '',
     idProofType: '',
     idProofNumber: '',
     address: '',
@@ -234,14 +256,10 @@ const PublicBookingPage: React.FC = () => {
       newErrors.email = 'Please enter a valid email address';
     }
     
-    if (!guestDetails.phone.trim()) {
-      newErrors.phone = 'Phone number is required';
-    } else {
-      const phonePattern = /^\+\d{1,3}\s?\d{10}$/;
-      const cleanPhone = guestDetails.phone.replace(/[\s\-\(\)]/g, '');
-      if (!phonePattern.test(cleanPhone)) {
-        newErrors.phone = 'Enter country code + 10 digits (e.g., +91 9876543210)';
-      }
+    if (!guestDetails.phoneNumber.trim()) {
+      newErrors.phoneNumber = 'Phone number is required';
+    } else if (!/^\d{10}$/.test(guestDetails.phoneNumber)) {
+      newErrors.phoneNumber = 'Please enter exactly 10 digits';
     }
     
     if (!guestDetails.idProofType) {
@@ -308,7 +326,8 @@ const PublicBookingPage: React.FC = () => {
     setGuestDetails({
       fullName: '',
       email: '',
-      phone: '',
+      phoneCountryCode: '+91',
+      phoneNumber: '',
       idProofType: '',
       idProofNumber: '',
       address: '',
@@ -705,14 +724,33 @@ const PublicBookingPage: React.FC = () => {
 
                     <div>
                       <label className="block text-sm text-slate-400 mb-2">Phone Number *</label>
-                      <input
-                        type="tel"
-                        value={guestDetails.phone}
-                        onChange={(e) => setGuestDetails({ ...guestDetails, phone: e.target.value })}
-                        placeholder="+91 9876543210"
-                        className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.phone ? 'border-red-500' : 'border-slate-700'} text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors`}
-                      />
-                      {errors.phone && <p className="text-red-400 text-xs mt-1">{errors.phone}</p>}
+                      <div className="flex gap-2">
+                        <select
+                          value={guestDetails.phoneCountryCode}
+                          onChange={(e) => setGuestDetails({ ...guestDetails, phoneCountryCode: e.target.value })}
+                          className="w-28 sm:w-32 px-2 py-3 rounded-xl bg-slate-900/50 border border-slate-700 text-white focus:outline-none focus:border-amber-500 transition-colors text-sm"
+                        >
+                          {COUNTRY_CODES.map((c, idx) => (
+                            <option key={`${c.code}-${c.country}-${idx}`} value={c.code}>
+                              {c.code} {c.country}
+                            </option>
+                          ))}
+                        </select>
+                        <input
+                          type="tel"
+                          inputMode="numeric"
+                          pattern="[0-9]*"
+                          maxLength={10}
+                          value={guestDetails.phoneNumber}
+                          onChange={(e) => {
+                            const value = e.target.value.replace(/\D/g, '');
+                            setGuestDetails({ ...guestDetails, phoneNumber: value });
+                          }}
+                          placeholder="9876543210"
+                          className={`flex-1 px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.phoneNumber ? 'border-red-500' : 'border-slate-700'} text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors`}
+                        />
+                      </div>
+                      {errors.phoneNumber && <p className="text-red-400 text-xs mt-1">{errors.phoneNumber}</p>}
                     </div>
 
                     <div>
