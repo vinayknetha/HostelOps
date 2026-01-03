@@ -248,7 +248,7 @@ app.get('/api/approvals', async (req, res) => {
         g.phone as guest_phone,
         g.organization as guest_organization,
         h.hostelname,
-        u.displayname as invitedby_name,
+        CONCAT(u.firstname, ' ', u.lastname) as invitedby_name,
         u.email as invitedby_email
       FROM bookings b
       LEFT JOIN guests g ON b.guestid = g.guestid
@@ -563,11 +563,11 @@ app.post('/api/bookings', async (req, res) => {
       await client.query(
         `INSERT INTO bookingrooms (
           bookingroomid, bookingid, roomid, checkindate, checkoutdate,
-          tariff, status, createdat
+          dailyrate, totalamount, status, createdat
         ) VALUES (
-          gen_random_uuid(), $1, $2, $3, $4, $5, 'Reserved', NOW()
+          gen_random_uuid(), $1, $2, $3, $4, $5, $6, 'Reserved', NOW()
         )`,
-        [bookingId, roomId, checkInDate, checkOutDate, totalAmount / (nights || 1)]
+        [bookingId, roomId, checkInDate, checkOutDate, totalAmount / (nights || 1), totalAmount]
       );
     }
     
