@@ -180,7 +180,7 @@ app.get('/api/bookings', async (req, res) => {
 app.get('/api/guests/:id/bookings', async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT 
+      SELECT DISTINCT ON (b.bookingid)
         b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
         b.purpose, b.totalamount, b.paymentstatus, b.createdat,
         h.hostelname
@@ -189,7 +189,7 @@ app.get('/api/guests/:id/bookings', async (req, res) => {
       LEFT JOIN rooms r ON br.roomid = r.roomid
       LEFT JOIN hostels h ON r.hostelid = h.hostelid
       WHERE b.guestid = $1
-      ORDER BY b.createdat DESC
+      ORDER BY b.bookingid, b.createdat DESC
     `, [req.params.id]);
     res.json(result.rows);
   } catch (error) {
