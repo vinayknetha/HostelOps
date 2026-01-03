@@ -88,7 +88,56 @@ const GuestCard: React.FC<{ guest: Guest; onClick: () => void }> = ({ guest, onC
   );
 };
 
+interface GuestBooking {
+  bookingid: string;
+  bookingnumber: string;
+  status: string;
+  checkindate: string;
+  checkoutdate: string;
+  purpose: string;
+  totalamount: number;
+  paymentstatus: string;
+  hostelname: string;
+  createdat: string;
+}
+
+const formatBookingDate = (dateString: string) => {
+  if (!dateString) return '-';
+  return new Date(dateString).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+};
+
+const formatCurrency = (amount: number) => {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(amount || 0);
+};
+
 const GuestDetailsModal: React.FC<{ guest: Guest | null; onClose: () => void }> = ({ guest, onClose }) => {
+  const [showBookings, setShowBookings] = useState(false);
+  const [bookings, setBookings] = useState<GuestBooking[]>([]);
+  const [loadingBookings, setLoadingBookings] = useState(false);
+
+  const loadBookings = async () => {
+    if (!guest) return;
+    setLoadingBookings(true);
+    try {
+      const response = await fetch(`/api/guests/${guest.guestid}/bookings`);
+      const data = await response.json();
+      setBookings(data);
+      setShowBookings(true);
+    } catch (error) {
+      console.error('Failed to load bookings:', error);
+    } finally {
+      setLoadingBookings(false);
+    }
+  };
+
   if (!guest) return null;
   const fullName = `${guest.firstname || ''} ${guest.lastname || ''}`.trim() || 'Guest';
 
@@ -97,7 +146,7 @@ const GuestDetailsModal: React.FC<{ guest: Guest | null; onClose: () => void }> 
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-auto"
+        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-2xl w-full max-h-[90vh] overflow-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-6 border-b border-neutral-200 dark:border-neutral-700">
@@ -159,10 +208,87 @@ const GuestDetailsModal: React.FC<{ guest: Guest | null; onClose: () => void }> 
           
           <div>
             <h3 className="text-sm font-medium text-neutral-500 mb-3">Booking History</h3>
-            <div className="bg-neutral-100 dark:bg-neutral-700/50 rounded-lg p-4 text-center">
-              <p className="text-2xl font-bold text-neutral-900 dark:text-white">{guest.total_bookings || 0}</p>
-              <p className="text-sm text-neutral-500">Total Bookings</p>
-            </div>
+            {!showBookings ? (
+              <button
+                onClick={loadBookings}
+                disabled={loadingBookings || (guest.total_bookings || 0) === 0}
+                className={`w-full bg-neutral-100 dark:bg-neutral-700/50 rounded-lg p-4 text-center transition-colors ${
+                  (guest.total_bookings || 0) > 0 ? 'hover:bg-neutral-200 dark:hover:bg-neutral-600/50 cursor-pointer' : 'cursor-default'
+                }`}
+              >
+                {loadingBookings ? (
+                  <Spinner size="sm" />
+                ) : (
+                  <>
+                    <p className="text-2xl font-bold text-neutral-900 dark:text-white">{guest.total_bookings || 0}</p>
+                    <p className="text-sm text-neutral-500">Total Bookings</p>
+                    {(guest.total_bookings || 0) > 0 && (
+                      <p className="text-xs text-amber-500 mt-2">Click to view details</p>
+                    )}
+                  </>
+                )}
+              </button>
+            ) : (
+              <div className="space-y-3">
+                <button
+                  onClick={() => setShowBookings(false)}
+                  className="text-sm text-amber-500 hover:text-amber-400 flex items-center gap-1"
+                >
+                  <Icons.ChevronLeft className="w-4 h-4" />
+                  Back to summary
+                </button>
+                
+                {bookings.length === 0 ? (
+                  <p className="text-center text-neutral-500 py-4">No bookings found</p>
+                ) : (
+                  <div className="space-y-3 max-h-64 overflow-y-auto">
+                    {bookings.map((booking) => (
+                      <div
+                        key={booking.bookingid}
+                        className="bg-neutral-100 dark:bg-neutral-700/50 rounded-lg p-4"
+                      >
+                        <div className="flex items-start justify-between mb-2">
+                          <div>
+                            <p className="font-medium text-neutral-900 dark:text-white">
+                              {booking.bookingnumber}
+                            </p>
+                            <p className="text-sm text-neutral-500">
+                              {booking.hostelname || 'Guest House'}
+                            </p>
+                          </div>
+                          <span className={`px-2 py-1 rounded text-xs font-medium ${
+                            booking.status === 'Confirmed' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
+                            booking.status === 'Pending' ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400' :
+                            booking.status === 'Completed' ? 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400' :
+                            'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300'
+                          }`}>
+                            {booking.status}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2 text-sm">
+                          <div>
+                            <p className="text-neutral-500">Check-in</p>
+                            <p className="text-neutral-900 dark:text-white">{formatBookingDate(booking.checkindate)}</p>
+                          </div>
+                          <div>
+                            <p className="text-neutral-500">Check-out</p>
+                            <p className="text-neutral-900 dark:text-white">{formatBookingDate(booking.checkoutdate)}</p>
+                          </div>
+                          <div>
+                            <p className="text-neutral-500">Purpose</p>
+                            <p className="text-neutral-900 dark:text-white">{booking.purpose}</p>
+                          </div>
+                          <div>
+                            <p className="text-neutral-500">Amount</p>
+                            <p className="text-neutral-900 dark:text-white">{formatCurrency(booking.totalamount)}</p>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </motion.div>
