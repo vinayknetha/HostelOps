@@ -123,6 +123,11 @@ const GuestDetailsModal: React.FC<{ guest: Guest | null; onClose: () => void }> 
   const [bookings, setBookings] = useState<GuestBooking[]>([]);
   const [loadingBookings, setLoadingBookings] = useState(false);
 
+  useEffect(() => {
+    setShowBookings(false);
+    setBookings([]);
+  }, [guest?.guestid]);
+
   const loadBookings = async () => {
     if (!guest) return;
     setLoadingBookings(true);
