@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 
 interface Hostel {
   hostelid: string;
@@ -20,15 +20,99 @@ interface RoomType {
   amenities?: string[];
 }
 
+interface GuestDetails {
+  fullName: string;
+  email: string;
+  phone: string;
+  idProofType: string;
+  idProofNumber: string;
+  address: string;
+  organization: string;
+  designation: string;
+}
+
+interface BookingDetails {
+  purpose: string;
+  department: string;
+  invitedBy: string;
+  invitedByDesignation: string;
+  invitedByContact: string;
+  specialRequests: string;
+  numberOfGuests: number;
+}
+
+const VISIT_PURPOSES = [
+  'Conference/Seminar',
+  'Official Visit',
+  'Interview',
+  'Examination',
+  'Research Collaboration',
+  'Guest Lecture',
+  'Convocation',
+  'Alumni Visit',
+  'Family Visit (Staff)',
+  'Other',
+];
+
+const DEPARTMENTS = [
+  'Computer Science & Engineering',
+  'Electrical Engineering',
+  'Electronics & Communication',
+  'Mechanical Engineering',
+  'Civil Engineering',
+  'Chemical Engineering',
+  'Architecture',
+  'Mathematics',
+  'Physics',
+  'Chemistry',
+  'Management Studies',
+  'Biotechnology',
+  'External Organization',
+  'Other',
+];
+
+const ID_PROOF_TYPES = [
+  'Aadhar Card',
+  'Passport',
+  'Driving License',
+  'Voter ID',
+  'PAN Card',
+  'Government ID',
+];
+
 const PublicBookingPage: React.FC = () => {
+  const [currentStep, setCurrentStep] = useState(1);
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
   const [selectedHostel, setSelectedHostel] = useState<string | null>(null);
   const [selectedRoomType, setSelectedRoomType] = useState<string | null>(null);
   const [checkInDate, setCheckInDate] = useState('');
   const [checkOutDate, setCheckOutDate] = useState('');
-  const [guests, setGuests] = useState(1);
   const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+
+  const [guestDetails, setGuestDetails] = useState<GuestDetails>({
+    fullName: '',
+    email: '',
+    phone: '',
+    idProofType: '',
+    idProofNumber: '',
+    address: '',
+    organization: '',
+    designation: '',
+  });
+
+  const [bookingDetails, setBookingDetails] = useState<BookingDetails>({
+    purpose: '',
+    department: '',
+    invitedBy: '',
+    invitedByDesignation: '',
+    invitedByContact: '',
+    specialRequests: '',
+    numberOfGuests: 1,
+  });
 
   useEffect(() => {
     fetchData();
@@ -85,6 +169,12 @@ const PublicBookingPage: React.FC = () => {
     return date.toISOString().split('T')[0];
   };
 
+  const formatDisplayDate = (dateStr: string) => {
+    if (!dateStr) return '---';
+    const date = new Date(dateStr);
+    return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+
   const isDateSelected = (date: Date) => {
     const dateStr = formatDate(date);
     return dateStr === checkInDate || dateStr === checkOutDate;
@@ -121,10 +211,143 @@ const PublicBookingPage: React.FC = () => {
 
   const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+  const canProceedToStep2 = selectedHostel && selectedRoomType && checkInDate && checkOutDate;
+
+  const validateStep2 = () => {
+    const newErrors: Record<string, string> = {};
+
+    if (!guestDetails.fullName.trim()) newErrors.fullName = 'Full name is required';
+    if (!guestDetails.email.trim()) newErrors.email = 'Email is required';
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestDetails.email)) newErrors.email = 'Invalid email format';
+    if (!guestDetails.phone.trim()) newErrors.phone = 'Phone number is required';
+    else if (!/^[6-9]\d{9}$/.test(guestDetails.phone)) newErrors.phone = 'Invalid phone number';
+    if (!guestDetails.idProofType) newErrors.idProofType = 'ID proof type is required';
+    if (!guestDetails.idProofNumber.trim()) newErrors.idProofNumber = 'ID proof number is required';
+    
+    if (!bookingDetails.purpose) newErrors.purpose = 'Purpose of visit is required';
+    if (!bookingDetails.department) newErrors.department = 'Department is required';
+    if (!bookingDetails.invitedBy.trim()) newErrors.invitedBy = 'Invited By is mandatory';
+    
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleSubmitBooking = async () => {
+    if (!validateStep2()) return;
+
+    setIsSubmitting(true);
+    
+    try {
+      await new Promise(resolve => setTimeout(resolve, 1500));
+      
+      console.log('Booking submitted:', {
+        hostel: hostels.find(h => h.hostelid === selectedHostel),
+        roomType: selectedRoom,
+        checkIn: checkInDate,
+        checkOut: checkOutDate,
+        nights,
+        totalPrice,
+        guestDetails,
+        bookingDetails,
+      });
+      
+      setSubmitSuccess(true);
+    } catch (error) {
+      console.error('Error submitting booking:', error);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const resetBooking = () => {
+    setCurrentStep(1);
+    setSelectedHostel(null);
+    setSelectedRoomType(null);
+    setCheckInDate('');
+    setCheckOutDate('');
+    setGuestDetails({
+      fullName: '',
+      email: '',
+      phone: '',
+      idProofType: '',
+      idProofNumber: '',
+      address: '',
+      organization: '',
+      designation: '',
+    });
+    setBookingDetails({
+      purpose: '',
+      department: '',
+      invitedBy: '',
+      invitedByDesignation: '',
+      invitedByContact: '',
+      specialRequests: '',
+      numberOfGuests: 1,
+    });
+    setSubmitSuccess(false);
+    setErrors({});
+  };
+
+  if (submitSuccess) {
+    return (
+      <div className="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-6">
+        <motion.div 
+          initial={{ scale: 0.8, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className="bg-slate-800/50 backdrop-blur rounded-3xl border border-slate-700/50 p-8 max-w-lg w-full text-center"
+        >
+          <div className="w-20 h-20 bg-emerald-500/20 rounded-full flex items-center justify-center mx-auto mb-6">
+            <svg className="w-10 h-10 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <h2 className="text-2xl font-bold text-white mb-3">Booking Request Submitted!</h2>
+          <p className="text-slate-400 mb-6">
+            Your booking request has been submitted successfully. You will receive a confirmation email at <span className="text-amber-500">{guestDetails.email}</span> once your booking is approved.
+          </p>
+          <div className="bg-slate-900/50 rounded-xl p-4 mb-6 text-left">
+            <div className="grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <span className="text-slate-500">Booking Reference</span>
+                <p className="text-white font-mono">BK{Date.now().toString().slice(-8)}</p>
+              </div>
+              <div>
+                <span className="text-slate-500">Guest House</span>
+                <p className="text-white">{hostels.find(h => h.hostelid === selectedHostel)?.hostelname}</p>
+              </div>
+              <div>
+                <span className="text-slate-500">Check-in</span>
+                <p className="text-white">{formatDisplayDate(checkInDate)}</p>
+              </div>
+              <div>
+                <span className="text-slate-500">Check-out</span>
+                <p className="text-white">{formatDisplayDate(checkOutDate)}</p>
+              </div>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <button
+              onClick={resetBooking}
+              className="flex-1 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 text-white font-medium transition-colors"
+            >
+              New Booking
+            </button>
+            <Link
+              to="/"
+              className="flex-1 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 font-bold text-center transition-all hover:shadow-lg hover:shadow-amber-500/30"
+            >
+              Back to Home
+            </Link>
+          </div>
+        </motion.div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900">
       <header className="sticky top-0 z-50 bg-slate-900/80 backdrop-blur-xl border-b border-slate-700/50">
-        <div className="max-w-7xl mx-auto px-6 py-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
           <div className="flex items-center justify-between">
             <Link to="/" className="flex items-center gap-3">
               <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
@@ -132,7 +355,7 @@ const PublicBookingPage: React.FC = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                 </svg>
               </div>
-              <div>
+              <div className="hidden sm:block">
                 <h1 className="text-xl font-bold text-white">NITC Hostels</h1>
                 <p className="text-xs text-slate-400">Guest Booking Portal</p>
               </div>
@@ -141,288 +364,589 @@ const PublicBookingPage: React.FC = () => {
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
               </svg>
-              Sign In
+              <span className="hidden sm:inline">Sign In</span>
             </Link>
           </div>
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-6 py-8">
-        <div className="text-center mb-10">
-          <h2 className="text-3xl md:text-4xl font-bold text-white mb-3">Book Your Stay</h2>
-          <p className="text-slate-400 max-w-2xl mx-auto">Browse available accommodations at NIT Calicut guest facilities and book your room online.</p>
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8">
+        <div className="text-center mb-8">
+          <h2 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white mb-3">Book Your Stay</h2>
+          <p className="text-slate-400 max-w-2xl mx-auto text-sm sm:text-base">Browse available accommodations at NIT Calicut guest facilities and book your room online.</p>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-8">
-          <div className="lg:col-span-2 space-y-6">
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-6"
+        <div className="flex items-center justify-center gap-4 mb-8">
+          <div className={`flex items-center gap-2 ${currentStep >= 1 ? 'text-amber-500' : 'text-slate-500'}`}>
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${currentStep >= 1 ? 'bg-amber-500 text-slate-900' : 'bg-slate-700 text-slate-400'}`}>1</div>
+            <span className="hidden sm:inline font-medium">Select Room</span>
+          </div>
+          <div className={`w-12 sm:w-24 h-0.5 ${currentStep >= 2 ? 'bg-amber-500' : 'bg-slate-700'}`} />
+          <div className={`flex items-center gap-2 ${currentStep >= 2 ? 'text-amber-500' : 'text-slate-500'}`}>
+            <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${currentStep >= 2 ? 'bg-amber-500 text-slate-900' : 'bg-slate-700 text-slate-400'}`}>2</div>
+            <span className="hidden sm:inline font-medium">Guest Details</span>
+          </div>
+        </div>
+
+        <AnimatePresence mode="wait">
+          {currentStep === 1 && (
+            <motion.div
+              key="step1"
+              initial={{ opacity: 0, x: -20 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: 20 }}
+              className="grid lg:grid-cols-3 gap-6 lg:gap-8"
             >
-              <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-                <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                </svg>
-                Select Dates
-              </h3>
-
-              <div className="bg-slate-900/50 rounded-xl p-4">
-                <div className="flex items-center justify-between mb-4">
-                  <button
-                    onClick={() => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1))}
-                    className="p-2 hover:bg-slate-700 rounded-lg transition-colors text-slate-400 hover:text-white"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+              <div className="lg:col-span-2 space-y-6">
+                <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
+                  <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                     </svg>
-                  </button>
-                  <span className="text-white font-medium">
-                    {monthNames[currentMonth.getMonth()]} {currentMonth.getFullYear()}
-                  </span>
-                  <button
-                    onClick={() => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1))}
-                    className="p-2 hover:bg-slate-700 rounded-lg transition-colors text-slate-400 hover:text-white"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-                    </svg>
-                  </button>
-                </div>
+                    Select Dates
+                  </h3>
 
-                <div className="grid grid-cols-7 gap-1 mb-2">
-                  {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
-                    <div key={day} className="text-center text-xs text-slate-500 py-2">{day}</div>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-7 gap-1">
-                  {getDaysInMonth(currentMonth).map((date, idx) => (
-                    <div key={idx} className="aspect-square">
-                      {date ? (
-                        <button
-                          onClick={() => handleDateClick(date)}
-                          disabled={date < new Date(new Date().setHours(0, 0, 0, 0))}
-                          className={`w-full h-full rounded-lg text-sm transition-all ${
-                            isDateSelected(date)
-                              ? 'bg-amber-500 text-slate-900 font-bold'
-                              : isDateInRange(date)
-                              ? 'bg-amber-500/30 text-amber-400'
-                              : date < new Date(new Date().setHours(0, 0, 0, 0))
-                              ? 'text-slate-600 cursor-not-allowed'
-                              : 'text-slate-300 hover:bg-slate-700'
-                          }`}
-                        >
-                          {date.getDate()}
-                        </button>
-                      ) : null}
-                    </div>
-                  ))}
-                </div>
-
-                {(checkInDate || checkOutDate) && (
-                  <div className="mt-4 flex items-center justify-center gap-4 text-sm">
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-400">Check-in:</span>
-                      <span className="text-amber-500 font-medium">{checkInDate || '---'}</span>
-                    </div>
-                    <svg className="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                    </svg>
-                    <div className="flex items-center gap-2">
-                      <span className="text-slate-400">Check-out:</span>
-                      <span className="text-amber-500 font-medium">{checkOutDate || '---'}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-6"
-            >
-              <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-                <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                </svg>
-                Select Guest House
-              </h3>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                {guestHostels.length > 0 ? guestHostels.map(hostel => (
-                  <button
-                    key={hostel.hostelid}
-                    onClick={() => setSelectedHostel(hostel.hostelid)}
-                    className={`p-4 rounded-xl text-left transition-all ${
-                      selectedHostel === hostel.hostelid
-                        ? 'bg-amber-500/20 border-2 border-amber-500'
-                        : 'bg-slate-900/50 border-2 border-transparent hover:border-slate-600'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <h4 className="font-semibold text-white">{hostel.hostelname}</h4>
-                        <p className="text-sm text-slate-400">{hostel.hostelcode}</p>
-                      </div>
-                      <span className="text-xs px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-400">
-                        {hostel.totalrooms} rooms
+                  <div className="bg-slate-900/50 rounded-xl p-3 sm:p-4">
+                    <div className="flex items-center justify-between mb-4">
+                      <button
+                        onClick={() => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1))}
+                        className="p-2 hover:bg-slate-700 rounded-lg transition-colors text-slate-400 hover:text-white"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                        </svg>
+                      </button>
+                      <span className="text-white font-medium">
+                        {monthNames[currentMonth.getMonth()]} {currentMonth.getFullYear()}
                       </span>
+                      <button
+                        onClick={() => setCurrentMonth(new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1))}
+                        className="p-2 hover:bg-slate-700 rounded-lg transition-colors text-slate-400 hover:text-white"
+                      >
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                      </button>
                     </div>
-                  </button>
-                )) : (
-                  <div className="col-span-2 text-center py-8 text-slate-500">
-                    <svg className="w-12 h-12 mx-auto mb-3 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                    </svg>
-                    Loading guest houses...
-                  </div>
-                )}
-              </div>
-            </motion.div>
 
-            <motion.div 
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-6"
-            >
-              <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-                <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
-                </svg>
-                Select Room Type
-              </h3>
+                    <div className="grid grid-cols-7 gap-1 mb-2">
+                      {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(day => (
+                        <div key={day} className="text-center text-xs text-slate-500 py-2">{day}</div>
+                      ))}
+                    </div>
 
-              <div className="space-y-4">
-                {roomTypes.filter(r => r.typename.toLowerCase().includes('guest')).map(room => (
-                  <button
-                    key={room.roomtypeid}
-                    onClick={() => setSelectedRoomType(room.roomtypeid)}
-                    className={`w-full p-5 rounded-xl text-left transition-all ${
-                      selectedRoomType === room.roomtypeid
-                        ? 'bg-amber-500/20 border-2 border-amber-500'
-                        : 'bg-slate-900/50 border-2 border-transparent hover:border-slate-600'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="flex-1">
-                        <h4 className="font-semibold text-white text-lg">{room.typename}</h4>
-                        <p className="text-sm text-slate-400 mt-1">{room.description}</p>
-                        <div className="flex items-center gap-4 mt-3">
-                          <span className="text-xs flex items-center gap-1 text-slate-500">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                            </svg>
-                            Up to {room.maxoccupancy} guests
-                          </span>
-                          <span className="text-xs flex items-center gap-1 text-slate-500">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                            </svg>
-                            AC, WiFi, TV
-                          </span>
+                    <div className="grid grid-cols-7 gap-1">
+                      {getDaysInMonth(currentMonth).map((date, idx) => (
+                        <div key={idx} className="aspect-square">
+                          {date ? (
+                            <button
+                              onClick={() => handleDateClick(date)}
+                              disabled={date < new Date(new Date().setHours(0, 0, 0, 0))}
+                              className={`w-full h-full rounded-lg text-sm transition-all ${
+                                isDateSelected(date)
+                                  ? 'bg-amber-500 text-slate-900 font-bold'
+                                  : isDateInRange(date)
+                                  ? 'bg-amber-500/30 text-amber-400'
+                                  : date < new Date(new Date().setHours(0, 0, 0, 0))
+                                  ? 'text-slate-600 cursor-not-allowed'
+                                  : 'text-slate-300 hover:bg-slate-700'
+                              }`}
+                            >
+                              {date.getDate()}
+                            </button>
+                          ) : null}
+                        </div>
+                      ))}
+                    </div>
+
+                    {(checkInDate || checkOutDate) && (
+                      <div className="mt-4 flex flex-col sm:flex-row items-center justify-center gap-2 sm:gap-4 text-sm">
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-400">Check-in:</span>
+                          <span className="text-amber-500 font-medium">{formatDisplayDate(checkInDate)}</span>
+                        </div>
+                        <svg className="w-4 h-4 text-slate-600 hidden sm:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                        </svg>
+                        <div className="flex items-center gap-2">
+                          <span className="text-slate-400">Check-out:</span>
+                          <span className="text-amber-500 font-medium">{formatDisplayDate(checkOutDate)}</span>
                         </div>
                       </div>
-                      <div className="text-right">
-                        <div className="text-2xl font-bold text-amber-500">₹{room.defaulttariff}</div>
-                        <div className="text-xs text-slate-500">per night</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
+                  <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                    </svg>
+                    Select Guest House
+                  </h3>
+
+                  <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
+                    {guestHostels.length > 0 ? guestHostels.map(hostel => (
+                      <button
+                        key={hostel.hostelid}
+                        onClick={() => setSelectedHostel(hostel.hostelid)}
+                        className={`p-4 rounded-xl text-left transition-all ${
+                          selectedHostel === hostel.hostelid
+                            ? 'bg-amber-500/20 border-2 border-amber-500'
+                            : 'bg-slate-900/50 border-2 border-transparent hover:border-slate-600'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between">
+                          <div>
+                            <h4 className="font-semibold text-white">{hostel.hostelname}</h4>
+                            <p className="text-sm text-slate-400">{hostel.hostelcode}</p>
+                          </div>
+                          <span className="text-xs px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-400">
+                            {hostel.totalrooms} rooms
+                          </span>
+                        </div>
+                      </button>
+                    )) : (
+                      <div className="col-span-2 text-center py-8 text-slate-500">
+                        Loading guest houses...
                       </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
+                  <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+                    </svg>
+                    Select Room Type
+                  </h3>
+
+                  <div className="space-y-3 sm:space-y-4">
+                    {roomTypes.filter(r => r.typename.toLowerCase().includes('guest')).map(room => (
+                      <button
+                        key={room.roomtypeid}
+                        onClick={() => setSelectedRoomType(room.roomtypeid)}
+                        className={`w-full p-4 sm:p-5 rounded-xl text-left transition-all ${
+                          selectedRoomType === room.roomtypeid
+                            ? 'bg-amber-500/20 border-2 border-amber-500'
+                            : 'bg-slate-900/50 border-2 border-transparent hover:border-slate-600'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                          <div className="flex-1">
+                            <h4 className="font-semibold text-white text-lg">{room.typename}</h4>
+                            <p className="text-sm text-slate-400 mt-1">{room.description}</p>
+                            <div className="flex items-center gap-4 mt-3">
+                              <span className="text-xs flex items-center gap-1 text-slate-500">
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                                </svg>
+                                Up to {room.maxoccupancy} guests
+                              </span>
+                              <span className="text-xs flex items-center gap-1 text-slate-500">
+                                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                                </svg>
+                                AC, WiFi, TV
+                              </span>
+                            </div>
+                          </div>
+                          <div className="text-left sm:text-right">
+                            <div className="text-2xl font-bold text-amber-500">₹{room.defaulttariff}</div>
+                            <div className="text-xs text-slate-500">per night</div>
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="lg:col-span-1">
+                <div className="sticky top-24 bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
+                  <h3 className="text-lg font-semibold text-white mb-6">Booking Summary</h3>
+
+                  <div className="space-y-4 mb-6">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-400">Guest House</span>
+                      <span className="text-white font-medium text-right">
+                        {selectedHostel ? hostels.find(h => h.hostelid === selectedHostel)?.hostelname || '---' : '---'}
+                      </span>
                     </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-400">Room Type</span>
+                      <span className="text-white font-medium text-right">{selectedRoom?.typename || '---'}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-400">Check-in</span>
+                      <span className="text-white font-medium">{formatDisplayDate(checkInDate)}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-400">Check-out</span>
+                      <span className="text-white font-medium">{formatDisplayDate(checkOutDate)}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-slate-400">Duration</span>
+                      <span className="text-white font-medium">{nights > 0 ? `${nights} night${nights > 1 ? 's' : ''}` : '---'}</span>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-slate-700 pt-4 mb-6">
+                    {selectedRoom && nights > 0 && (
+                      <div className="flex justify-between text-sm mb-2">
+                        <span className="text-slate-400">₹{selectedRoom.defaulttariff} x {nights} nights</span>
+                        <span className="text-white">₹{totalPrice}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between text-lg font-bold">
+                      <span className="text-white">Total</span>
+                      <span className="text-amber-500">₹{totalPrice > 0 ? totalPrice.toLocaleString('en-IN') : '---'}</span>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => setCurrentStep(2)}
+                    disabled={!canProceedToStep2}
+                    className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${
+                      canProceedToStep2
+                        ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 hover:shadow-lg hover:shadow-amber-500/30 hover:-translate-y-0.5'
+                        : 'bg-slate-700 text-slate-500 cursor-not-allowed'
+                    }`}
+                  >
+                    Continue to Guest Details
                   </button>
-                ))}
+                </div>
               </div>
             </motion.div>
-          </div>
+          )}
 
-          <div className="lg:col-span-1">
-            <motion.div 
+          {currentStep === 2 && (
+            <motion.div
+              key="step2"
               initial={{ opacity: 0, x: 20 }}
               animate={{ opacity: 1, x: 0 }}
-              className="sticky top-24 bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-6"
+              exit={{ opacity: 0, x: -20 }}
+              className="grid lg:grid-cols-3 gap-6 lg:gap-8"
             >
-              <h3 className="text-lg font-semibold text-white mb-6">Booking Summary</h3>
+              <div className="lg:col-span-2 space-y-6">
+                <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
+                  <h3 className="text-lg font-semibold text-white mb-6 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                    Primary Guest Details
+                  </h3>
 
-              <div className="space-y-4 mb-6">
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-400">Guest House</span>
-                  <span className="text-white font-medium">
-                    {selectedHostel ? hostels.find(h => h.hostelid === selectedHostel)?.hostelname || '---' : '---'}
-                  </span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-400">Room Type</span>
-                  <span className="text-white font-medium">{selectedRoom?.typename || '---'}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-400">Check-in</span>
-                  <span className="text-white font-medium">{checkInDate || '---'}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-400">Check-out</span>
-                  <span className="text-white font-medium">{checkOutDate || '---'}</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-slate-400">Duration</span>
-                  <span className="text-white font-medium">{nights > 0 ? `${nights} night${nights > 1 ? 's' : ''}` : '---'}</span>
-                </div>
-                
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-slate-400">Guests</span>
-                  <div className="flex items-center gap-3">
-                    <button
-                      onClick={() => setGuests(Math.max(1, guests - 1))}
-                      className="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition-colors"
-                    >
-                      -
-                    </button>
-                    <span className="text-white font-medium w-6 text-center">{guests}</span>
-                    <button
-                      onClick={() => setGuests(Math.min(selectedRoom?.maxoccupancy || 4, guests + 1))}
-                      className="w-8 h-8 rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition-colors"
-                    >
-                      +
-                    </button>
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="sm:col-span-2">
+                      <label className="block text-sm text-slate-400 mb-2">Full Name *</label>
+                      <input
+                        type="text"
+                        value={guestDetails.fullName}
+                        onChange={(e) => setGuestDetails({ ...guestDetails, fullName: e.target.value })}
+                        placeholder="Enter your full name"
+                        className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.fullName ? 'border-red-500' : 'border-slate-700'} text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors`}
+                      />
+                      {errors.fullName && <p className="text-red-400 text-xs mt-1">{errors.fullName}</p>}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">Email Address *</label>
+                      <input
+                        type="email"
+                        value={guestDetails.email}
+                        onChange={(e) => setGuestDetails({ ...guestDetails, email: e.target.value })}
+                        placeholder="your.email@example.com"
+                        className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.email ? 'border-red-500' : 'border-slate-700'} text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors`}
+                      />
+                      {errors.email && <p className="text-red-400 text-xs mt-1">{errors.email}</p>}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">Phone Number *</label>
+                      <input
+                        type="tel"
+                        value={guestDetails.phone}
+                        onChange={(e) => setGuestDetails({ ...guestDetails, phone: e.target.value })}
+                        placeholder="10-digit mobile number"
+                        className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.phone ? 'border-red-500' : 'border-slate-700'} text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors`}
+                      />
+                      {errors.phone && <p className="text-red-400 text-xs mt-1">{errors.phone}</p>}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">ID Proof Type *</label>
+                      <select
+                        value={guestDetails.idProofType}
+                        onChange={(e) => setGuestDetails({ ...guestDetails, idProofType: e.target.value })}
+                        className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.idProofType ? 'border-red-500' : 'border-slate-700'} text-white focus:outline-none focus:border-amber-500 transition-colors`}
+                      >
+                        <option value="">Select ID proof</option>
+                        {ID_PROOF_TYPES.map(type => (
+                          <option key={type} value={type}>{type}</option>
+                        ))}
+                      </select>
+                      {errors.idProofType && <p className="text-red-400 text-xs mt-1">{errors.idProofType}</p>}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">ID Proof Number *</label>
+                      <input
+                        type="text"
+                        value={guestDetails.idProofNumber}
+                        onChange={(e) => setGuestDetails({ ...guestDetails, idProofNumber: e.target.value })}
+                        placeholder="Enter ID number"
+                        className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.idProofNumber ? 'border-red-500' : 'border-slate-700'} text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors`}
+                      />
+                      {errors.idProofNumber && <p className="text-red-400 text-xs mt-1">{errors.idProofNumber}</p>}
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-sm text-slate-400 mb-2">Address</label>
+                      <textarea
+                        value={guestDetails.address}
+                        onChange={(e) => setGuestDetails({ ...guestDetails, address: e.target.value })}
+                        placeholder="Your residential address"
+                        rows={2}
+                        className="w-full px-4 py-3 rounded-xl bg-slate-900/50 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors resize-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">Organization / Institution</label>
+                      <input
+                        type="text"
+                        value={guestDetails.organization}
+                        onChange={(e) => setGuestDetails({ ...guestDetails, organization: e.target.value })}
+                        placeholder="Your organization"
+                        className="w-full px-4 py-3 rounded-xl bg-slate-900/50 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">Designation</label>
+                      <input
+                        type="text"
+                        value={guestDetails.designation}
+                        onChange={(e) => setGuestDetails({ ...guestDetails, designation: e.target.value })}
+                        placeholder="Your designation"
+                        className="w-full px-4 py-3 rounded-xl bg-slate-900/50 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                      />
+                    </div>
                   </div>
+                </div>
+
+                <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
+                  <h3 className="text-lg font-semibold text-white mb-6 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+                    </svg>
+                    Visit Details
+                  </h3>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">Purpose of Visit *</label>
+                      <select
+                        value={bookingDetails.purpose}
+                        onChange={(e) => setBookingDetails({ ...bookingDetails, purpose: e.target.value })}
+                        className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.purpose ? 'border-red-500' : 'border-slate-700'} text-white focus:outline-none focus:border-amber-500 transition-colors`}
+                      >
+                        <option value="">Select purpose</option>
+                        {VISIT_PURPOSES.map(purpose => (
+                          <option key={purpose} value={purpose}>{purpose}</option>
+                        ))}
+                      </select>
+                      {errors.purpose && <p className="text-red-400 text-xs mt-1">{errors.purpose}</p>}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">Related Department *</label>
+                      <select
+                        value={bookingDetails.department}
+                        onChange={(e) => setBookingDetails({ ...bookingDetails, department: e.target.value })}
+                        className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.department ? 'border-red-500' : 'border-slate-700'} text-white focus:outline-none focus:border-amber-500 transition-colors`}
+                      >
+                        <option value="">Select department</option>
+                        {DEPARTMENTS.map(dept => (
+                          <option key={dept} value={dept}>{dept}</option>
+                        ))}
+                      </select>
+                      {errors.department && <p className="text-red-400 text-xs mt-1">{errors.department}</p>}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">Number of Guests</label>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setBookingDetails({ ...bookingDetails, numberOfGuests: Math.max(1, bookingDetails.numberOfGuests - 1) })}
+                          className="w-10 h-10 rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition-colors flex items-center justify-center"
+                        >
+                          -
+                        </button>
+                        <span className="text-white font-medium w-8 text-center">{bookingDetails.numberOfGuests}</span>
+                        <button
+                          type="button"
+                          onClick={() => setBookingDetails({ ...bookingDetails, numberOfGuests: Math.min(selectedRoom?.maxoccupancy || 4, bookingDetails.numberOfGuests + 1) })}
+                          className="w-10 h-10 rounded-lg bg-slate-700 hover:bg-slate-600 text-white transition-colors flex items-center justify-center"
+                        >
+                          +
+                        </button>
+                        <span className="text-xs text-slate-500">Max: {selectedRoom?.maxoccupancy || 4}</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-r from-amber-500/10 to-orange-500/10 backdrop-blur rounded-2xl border-2 border-amber-500/50 p-4 sm:p-6">
+                  <h3 className="text-lg font-semibold text-white mb-2 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    Invited By (Required)
+                  </h3>
+                  <p className="text-sm text-slate-400 mb-4">Faculty or department representative who has invited you to NITC</p>
+
+                  <div className="grid sm:grid-cols-2 gap-4">
+                    <div className="sm:col-span-2">
+                      <label className="block text-sm text-slate-400 mb-2">Faculty / Department Name *</label>
+                      <input
+                        type="text"
+                        value={bookingDetails.invitedBy}
+                        onChange={(e) => setBookingDetails({ ...bookingDetails, invitedBy: e.target.value })}
+                        placeholder="e.g., Dr. John Doe / Department of Computer Science"
+                        className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.invitedBy ? 'border-red-500' : 'border-slate-700'} text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors`}
+                      />
+                      {errors.invitedBy && <p className="text-red-400 text-xs mt-1">{errors.invitedBy}</p>}
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">Designation of Host</label>
+                      <input
+                        type="text"
+                        value={bookingDetails.invitedByDesignation}
+                        onChange={(e) => setBookingDetails({ ...bookingDetails, invitedByDesignation: e.target.value })}
+                        placeholder="e.g., Professor, HoD"
+                        className="w-full px-4 py-3 rounded-xl bg-slate-900/50 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-sm text-slate-400 mb-2">Host Contact</label>
+                      <input
+                        type="text"
+                        value={bookingDetails.invitedByContact}
+                        onChange={(e) => setBookingDetails({ ...bookingDetails, invitedByContact: e.target.value })}
+                        placeholder="Email or phone"
+                        className="w-full px-4 py-3 rounded-xl bg-slate-900/50 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
+                  <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                    <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+                    </svg>
+                    Special Requests
+                  </h3>
+
+                  <textarea
+                    value={bookingDetails.specialRequests}
+                    onChange={(e) => setBookingDetails({ ...bookingDetails, specialRequests: e.target.value })}
+                    placeholder="Any special requirements or requests (dietary needs, accessibility, etc.)"
+                    rows={3}
+                    className="w-full px-4 py-3 rounded-xl bg-slate-900/50 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors resize-none"
+                  />
                 </div>
               </div>
 
-              <div className="border-t border-slate-700 pt-4 mb-6">
-                {selectedRoom && nights > 0 && (
-                  <div className="flex justify-between text-sm mb-2">
-                    <span className="text-slate-400">₹{selectedRoom.defaulttariff} x {nights} nights</span>
-                    <span className="text-white">₹{totalPrice}</span>
+              <div className="lg:col-span-1">
+                <div className="sticky top-24 bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
+                  <h3 className="text-lg font-semibold text-white mb-6">Booking Summary</h3>
+
+                  <div className="space-y-3 mb-6 text-sm">
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Guest House</span>
+                      <span className="text-white font-medium text-right max-w-[60%]">
+                        {hostels.find(h => h.hostelid === selectedHostel)?.hostelname}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Room Type</span>
+                      <span className="text-white font-medium text-right max-w-[60%]">{selectedRoom?.typename}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Check-in</span>
+                      <span className="text-white font-medium">{formatDisplayDate(checkInDate)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Check-out</span>
+                      <span className="text-white font-medium">{formatDisplayDate(checkOutDate)}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Duration</span>
+                      <span className="text-white font-medium">{nights} night{nights > 1 ? 's' : ''}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-slate-400">Guests</span>
+                      <span className="text-white font-medium">{bookingDetails.numberOfGuests}</span>
+                    </div>
                   </div>
-                )}
-                <div className="flex justify-between text-lg font-bold">
-                  <span className="text-white">Total</span>
-                  <span className="text-amber-500">₹{totalPrice > 0 ? totalPrice : '---'}</span>
+
+                  <div className="border-t border-slate-700 pt-4 mb-6">
+                    <div className="flex justify-between text-sm mb-2">
+                      <span className="text-slate-400">₹{selectedRoom?.defaulttariff} x {nights} nights</span>
+                      <span className="text-white">₹{totalPrice.toLocaleString('en-IN')}</span>
+                    </div>
+                    <div className="flex justify-between text-lg font-bold">
+                      <span className="text-white">Total</span>
+                      <span className="text-amber-500">₹{totalPrice.toLocaleString('en-IN')}</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <button
+                      onClick={handleSubmitBooking}
+                      disabled={isSubmitting}
+                      className="w-full py-4 rounded-xl font-bold text-lg transition-all bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 hover:shadow-lg hover:shadow-amber-500/30 hover:-translate-y-0.5 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                    >
+                      {isSubmitting ? (
+                        <>
+                          <svg className="animate-spin w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+                          </svg>
+                          Submitting...
+                        </>
+                      ) : (
+                        'Submit Booking Request'
+                      )}
+                    </button>
+
+                    <button
+                      onClick={() => setCurrentStep(1)}
+                      className="w-full py-3 rounded-xl font-medium text-slate-300 bg-slate-700/50 hover:bg-slate-700 transition-colors"
+                    >
+                      Back to Room Selection
+                    </button>
+                  </div>
+
+                  <p className="text-xs text-slate-500 text-center mt-4">
+                    Your booking will be reviewed and confirmed by the hostel administration.
+                  </p>
                 </div>
               </div>
-
-              <button
-                disabled={!selectedHostel || !selectedRoomType || !checkInDate || !checkOutDate}
-                className={`w-full py-4 rounded-xl font-bold text-lg transition-all ${
-                  selectedHostel && selectedRoomType && checkInDate && checkOutDate
-                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 hover:shadow-lg hover:shadow-amber-500/30 hover:-translate-y-0.5'
-                    : 'bg-slate-700 text-slate-500 cursor-not-allowed'
-                }`}
-              >
-                Proceed to Book
-              </button>
-
-              <p className="text-xs text-slate-500 text-center mt-4">
-                You'll need to sign in to complete your booking
-              </p>
             </motion.div>
-          </div>
-        </div>
+          )}
+        </AnimatePresence>
       </main>
 
       <footer className="border-t border-slate-800 mt-16 py-8">
-        <div className="max-w-7xl mx-auto px-6 text-center text-slate-500 text-sm">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 text-center text-slate-500 text-sm">
           <p>National Institute of Technology Calicut - Guest Accommodation Services</p>
           <p className="mt-2">For inquiries, contact: guesthouse@nitc.ac.in | +91-495-2286-XXX</p>
         </div>
