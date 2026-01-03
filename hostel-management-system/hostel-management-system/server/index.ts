@@ -142,6 +142,173 @@ app.get('/api/rooms/stats', async (req, res) => {
   }
 });
 
+app.get('/api/bookings', async (req, res) => {
+  try {
+    const { status } = req.query;
+    let query = `
+      SELECT 
+        b.*,
+        g.firstname as guest_firstname,
+        g.lastname as guest_lastname,
+        g.email as guest_email,
+        g.phone as guest_phone,
+        h.hostelname,
+        h.hostelcode
+      FROM bookings b
+      LEFT JOIN guests g ON b.guestid = g.guestid
+      LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+      LEFT JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+    `;
+    const params: string[] = [];
+    
+    if (status && status !== 'all') {
+      params.push(status as string);
+      query += ` WHERE b.status = $${params.length}`;
+    }
+    
+    query += ' ORDER BY b.createdat DESC';
+    
+    const result = await pool.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching bookings:', error);
+    res.status(500).json({ error: 'Failed to fetch bookings' });
+  }
+});
+
+app.get('/api/guests', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT g.*, 
+        (SELECT COUNT(*) FROM bookings b WHERE b.guestid = g.guestid) as total_bookings
+      FROM guests g 
+      ORDER BY g.createdat DESC
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching guests:', error);
+    res.status(500).json({ error: 'Failed to fetch guests' });
+  }
+});
+
+app.get('/api/users', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT u.userid, u.email, u.firstname, u.lastname, u.phone, u.isactive, u.createdat,
+        array_agg(r.rolename) as roles
+      FROM users u
+      LEFT JOIN userroles ur ON u.userid = ur.userid
+      LEFT JOIN roles r ON ur.roleid = r.roleid
+      GROUP BY u.userid
+      ORDER BY u.createdat DESC
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching users:', error);
+    res.status(500).json({ error: 'Failed to fetch users' });
+  }
+});
+
+app.get('/api/approvals', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        b.*,
+        g.firstname as guest_firstname,
+        g.lastname as guest_lastname,
+        g.email as guest_email,
+        h.hostelname
+      FROM bookings b
+      LEFT JOIN guests g ON b.guestid = g.guestid
+      LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+      LEFT JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      WHERE b.status = 'Pending'
+      ORDER BY b.createdat DESC
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching approvals:', error);
+    res.status(500).json({ error: 'Failed to fetch approvals' });
+  }
+});
+
+app.get('/api/dashboard/stats', async (req, res) => {
+  try {
+    const [bookings, rooms, guests, revenue] = await Promise.all([
+      pool.query(`
+        SELECT 
+          COUNT(*) as total,
+          COUNT(*) FILTER (WHERE status = 'Pending') as pending,
+          COUNT(*) FILTER (WHERE status = 'Confirmed') as confirmed,
+          COUNT(*) FILTER (WHERE status = 'Checked In') as checked_in,
+          COUNT(*) FILTER (WHERE status = 'Completed') as completed
+        FROM bookings
+      `),
+      pool.query(`
+        SELECT 
+          COUNT(*) as total,
+          COUNT(*) FILTER (WHERE status = 'Available') as available,
+          COUNT(*) FILTER (WHERE status = 'Occupied') as occupied
+        FROM rooms WHERE isactive = true
+      `),
+      pool.query('SELECT COUNT(*) as total FROM guests'),
+      pool.query('SELECT COALESCE(SUM(paidamount), 0) as total FROM bookings')
+    ]);
+    
+    res.json({
+      bookings: bookings.rows[0],
+      rooms: rooms.rows[0],
+      guests: guests.rows[0],
+      revenue: revenue.rows[0]
+    });
+  } catch (error) {
+    console.error('Error fetching dashboard stats:', error);
+    res.status(500).json({ error: 'Failed to fetch dashboard stats' });
+  }
+});
+
+app.get('/api/dashboard/recent-bookings', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate, 
+        b.totalamount, b.createdat,
+        g.firstname as guest_firstname, g.lastname as guest_lastname,
+        h.hostelname
+      FROM bookings b
+      LEFT JOIN guests g ON b.guestid = g.guestid
+      LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+      LEFT JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      ORDER BY b.createdat DESC
+      LIMIT 10
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching recent bookings:', error);
+    res.status(500).json({ error: 'Failed to fetch recent bookings' });
+  }
+});
+
+app.patch('/api/bookings/:id/status', async (req, res) => {
+  try {
+    const { status } = req.body;
+    const result = await pool.query(
+      'UPDATE bookings SET status = $1, updatedat = NOW() WHERE bookingid = $2 RETURNING *',
+      [status, req.params.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error updating booking status:', error);
+    res.status(500).json({ error: 'Failed to update booking status' });
+  }
+});
+
 app.post('/api/bookings', async (req, res) => {
   const client = await pool.connect();
   try {
