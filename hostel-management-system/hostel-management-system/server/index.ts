@@ -231,6 +231,12 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
+const APPROVAL_LEVELS = [
+  { level: 1, name: 'Inviting Staff' },
+  { level: 2, name: 'Reporting Authority' },
+  { level: 3, name: 'Hostel Administration' }
+];
+
 app.get('/api/approvals', async (req, res) => {
   try {
     const result = await pool.query(`
@@ -239,19 +245,153 @@ app.get('/api/approvals', async (req, res) => {
         g.firstname as guest_firstname,
         g.lastname as guest_lastname,
         g.email as guest_email,
-        h.hostelname
+        g.phone as guest_phone,
+        g.organization as guest_organization,
+        h.hostelname,
+        u.displayname as invitedby_name,
+        u.email as invitedby_email
       FROM bookings b
       LEFT JOIN guests g ON b.guestid = g.guestid
       LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
       LEFT JOIN rooms r ON br.roomid = r.roomid
       LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      LEFT JOIN users u ON b.invitedbyuserid = u.userid
       WHERE b.status = 'Pending'
-      ORDER BY b.createdat DESC
+      ORDER BY b.currentapprovallevel ASC, b.createdat DESC
     `);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching approvals:', error);
     res.status(500).json({ error: 'Failed to fetch approvals' });
+  }
+});
+
+app.get('/api/bookings/:id/approval-history', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT * FROM approvalhistory 
+      WHERE bookingid = $1 
+      ORDER BY approvallevel ASC, createdat ASC
+    `, [req.params.id]);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching approval history:', error);
+    res.status(500).json({ error: 'Failed to fetch approval history' });
+  }
+});
+
+app.post('/api/bookings/:id/approve', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    
+    const { approverId, approverName, comments } = req.body;
+    const bookingId = req.params.id;
+    
+    const bookingResult = await client.query(
+      'SELECT * FROM bookings WHERE bookingid = $1',
+      [bookingId]
+    );
+    
+    if (bookingResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    
+    const booking = bookingResult.rows[0];
+    const currentLevel = booking.currentapprovallevel || 1;
+    const levelInfo = APPROVAL_LEVELS.find(l => l.level === currentLevel) || APPROVAL_LEVELS[0];
+    
+    await client.query(`
+      INSERT INTO approvalhistory (bookingid, approvallevel, approverlevelname, approveruserid, approvername, action, comments)
+      VALUES ($1, $2, $3, $4, $5, 'Approved', $6)
+    `, [bookingId, currentLevel, levelInfo.name, approverId || null, approverName || 'System', comments || null]);
+    
+    let newStatus = booking.status;
+    let newLevel = currentLevel + 1;
+    
+    if (currentLevel >= 3) {
+      newStatus = 'Confirmed';
+      newLevel = 3;
+    }
+    
+    await client.query(`
+      UPDATE bookings 
+      SET currentapprovallevel = $1, 
+          status = $2, 
+          approvedat = CASE WHEN $2 = 'Confirmed' THEN NOW() ELSE approvedat END,
+          updatedat = NOW()
+      WHERE bookingid = $3
+    `, [newLevel, newStatus, bookingId]);
+    
+    await client.query('COMMIT');
+    
+    const updatedBooking = await pool.query('SELECT * FROM bookings WHERE bookingid = $1', [bookingId]);
+    res.json({ 
+      booking: updatedBooking.rows[0],
+      message: newStatus === 'Confirmed' 
+        ? 'Booking fully approved' 
+        : `Approved at level ${currentLevel}. Pending level ${newLevel} approval.`,
+      fullyApproved: newStatus === 'Confirmed'
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error approving booking:', error);
+    res.status(500).json({ error: 'Failed to approve booking' });
+  } finally {
+    client.release();
+  }
+});
+
+app.post('/api/bookings/:id/reject', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    
+    const { approverId, approverName, comments } = req.body;
+    const bookingId = req.params.id;
+    
+    const bookingResult = await client.query(
+      'SELECT * FROM bookings WHERE bookingid = $1',
+      [bookingId]
+    );
+    
+    if (bookingResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    
+    const booking = bookingResult.rows[0];
+    const currentLevel = booking.currentapprovallevel || 1;
+    const levelInfo = APPROVAL_LEVELS.find(l => l.level === currentLevel) || APPROVAL_LEVELS[0];
+    
+    await client.query(`
+      INSERT INTO approvalhistory (bookingid, approvallevel, approverlevelname, approveruserid, approvername, action, comments)
+      VALUES ($1, $2, $3, $4, $5, 'Rejected', $6)
+    `, [bookingId, currentLevel, levelInfo.name, approverId || null, approverName || 'System', comments || null]);
+    
+    await client.query(`
+      UPDATE bookings 
+      SET status = 'Rejected', 
+          cancellationreason = $1,
+          cancelledat = NOW(),
+          updatedat = NOW()
+      WHERE bookingid = $2
+    `, [comments || 'Rejected during approval process', bookingId]);
+    
+    await client.query('COMMIT');
+    
+    const updatedBooking = await pool.query('SELECT * FROM bookings WHERE bookingid = $1', [bookingId]);
+    res.json({ 
+      booking: updatedBooking.rows[0],
+      message: 'Booking rejected'
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error rejecting booking:', error);
+    res.status(500).json({ error: 'Failed to reject booking' });
+  } finally {
+    client.release();
   }
 });
 
