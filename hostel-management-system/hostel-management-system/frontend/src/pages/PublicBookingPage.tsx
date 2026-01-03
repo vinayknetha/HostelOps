@@ -216,17 +216,50 @@ const PublicBookingPage: React.FC = () => {
   const validateStep2 = () => {
     const newErrors: Record<string, string> = {};
 
-    if (!guestDetails.fullName.trim()) newErrors.fullName = 'Full name is required';
-    if (!guestDetails.email.trim()) newErrors.email = 'Email is required';
-    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestDetails.email)) newErrors.email = 'Invalid email format';
-    if (!guestDetails.phone.trim()) newErrors.phone = 'Phone number is required';
-    else if (!/^[6-9]\d{9}$/.test(guestDetails.phone)) newErrors.phone = 'Invalid phone number';
-    if (!guestDetails.idProofType) newErrors.idProofType = 'ID proof type is required';
-    if (!guestDetails.idProofNumber.trim()) newErrors.idProofNumber = 'ID proof number is required';
+    if (!guestDetails.fullName.trim()) {
+      newErrors.fullName = 'Full name is required';
+    } else if (guestDetails.fullName.trim().length < 2) {
+      newErrors.fullName = 'Name must be at least 2 characters';
+    }
     
-    if (!bookingDetails.purpose) newErrors.purpose = 'Purpose of visit is required';
-    if (!bookingDetails.department) newErrors.department = 'Department is required';
-    if (!bookingDetails.invitedBy.trim()) newErrors.invitedBy = 'Invited By is mandatory';
+    if (!guestDetails.email.trim()) {
+      newErrors.email = 'Email is required';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guestDetails.email)) {
+      newErrors.email = 'Please enter a valid email address';
+    }
+    
+    if (!guestDetails.phone.trim()) {
+      newErrors.phone = 'Phone number is required';
+    } else {
+      const digitsOnly = guestDetails.phone.replace(/[\s\-\(\)\+]/g, '');
+      if (digitsOnly.length < 10 || digitsOnly.length > 15 || !/^\d+$/.test(digitsOnly)) {
+        newErrors.phone = 'Please enter a valid phone number (10-15 digits)';
+      }
+    }
+    
+    if (!guestDetails.idProofType) {
+      newErrors.idProofType = 'Please select an ID proof type';
+    }
+    
+    if (!guestDetails.idProofNumber.trim()) {
+      newErrors.idProofNumber = 'ID proof number is required';
+    } else if (guestDetails.idProofNumber.trim().length < 4) {
+      newErrors.idProofNumber = 'Please enter a valid ID number';
+    }
+    
+    if (!bookingDetails.purpose) {
+      newErrors.purpose = 'Please select the purpose of your visit';
+    }
+    
+    if (!bookingDetails.department) {
+      newErrors.department = 'Please select the related department';
+    }
+    
+    if (!bookingDetails.invitedBy.trim()) {
+      newErrors.invitedBy = 'Invited By is mandatory - please enter faculty/department name';
+    } else if (bookingDetails.invitedBy.trim().length < 3) {
+      newErrors.invitedBy = 'Please enter a valid faculty or department name';
+    }
     
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
