@@ -1010,6 +1010,8 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
   const [isLoading, setIsLoading] = useState(true);
   const [addingLevel, setAddingLevel] = useState<number | null>(null);
   const [selectedUserId, setSelectedUserId] = useState<string>('');
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [showDropdown, setShowDropdown] = useState<boolean>(false);
 
   useEffect(() => {
     if (hostelId) {
@@ -1054,6 +1056,8 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
         fetchApprovers();
         setAddingLevel(null);
         setSelectedUserId('');
+        setSearchQuery('');
+        setShowDropdown(false);
       } else {
         const error = await response.json();
         alert(error.error || 'Failed to add approver');
@@ -1166,28 +1170,92 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
               )}
               
               {isAdding ? (
-                <div className="flex items-center gap-2 p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg">
-                  <select
-                    value={selectedUserId}
-                    onChange={(e) => setSelectedUserId(e.target.value)}
-                    className="flex-1 px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-sm"
-                  >
-                    <option value="">Select a user...</option>
-                    {availableUsers
-                      .filter(u => !levelApprovers.some(a => a.userid === u.userid))
-                      .map((user) => (
-                        <option key={user.userid} value={user.userid}>
-                          {user.fullname} ({user.email})
-                        </option>
-                      ))
-                    }
-                  </select>
-                  <Button size="sm" onClick={() => handleAddApprover(levelInfo.level)}>
-                    Add
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => { setAddingLevel(null); setSelectedUserId(''); }}>
-                    Cancel
-                  </Button>
+                <div className="p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg">
+                  <div className="relative mb-2">
+                    <div className="relative">
+                      <Icons.Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+                      <input
+                        type="text"
+                        placeholder="Search by name or email..."
+                        value={searchQuery}
+                        onChange={(e) => {
+                          setSearchQuery(e.target.value);
+                          setShowDropdown(true);
+                          setSelectedUserId('');
+                        }}
+                        onFocus={() => setShowDropdown(true)}
+                        className="w-full pl-10 pr-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                      />
+                    </div>
+                    
+                    {showDropdown && (
+                      <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg shadow-lg max-h-48 overflow-y-auto">
+                        {availableUsers
+                          .filter(u => !levelApprovers.some(a => a.userid === u.userid))
+                          .filter(u => 
+                            searchQuery === '' ||
+                            u.fullname.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            u.email.toLowerCase().includes(searchQuery.toLowerCase())
+                          )
+                          .map((user) => (
+                            <button
+                              key={user.userid}
+                              type="button"
+                              onClick={() => {
+                                setSelectedUserId(user.userid);
+                                setSearchQuery(user.fullname);
+                                setShowDropdown(false);
+                              }}
+                              className={`w-full px-3 py-2 text-left hover:bg-primary-50 dark:hover:bg-primary-900/30 flex items-center gap-3 ${
+                                selectedUserId === user.userid ? 'bg-primary-100 dark:bg-primary-900/50' : ''
+                              }`}
+                            >
+                              <Avatar name={user.fullname} size="sm" />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-sm font-medium text-neutral-900 dark:text-white truncate">{user.fullname}</p>
+                                <p className="text-xs text-neutral-500 truncate">{user.email}</p>
+                              </div>
+                            </button>
+                          ))
+                        }
+                        {availableUsers
+                          .filter(u => !levelApprovers.some(a => a.userid === u.userid))
+                          .filter(u => 
+                            searchQuery === '' ||
+                            u.fullname.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                            u.email.toLowerCase().includes(searchQuery.toLowerCase())
+                          ).length === 0 && (
+                          <div className="px-3 py-4 text-center text-sm text-neutral-500">
+                            No users found
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  
+                  <div className="flex items-center gap-2">
+                    <Button 
+                      size="sm" 
+                      onClick={() => handleAddApprover(levelInfo.level)}
+                      disabled={!selectedUserId}
+                      className="flex-1"
+                    >
+                      <Icons.Plus className="w-4 h-4 mr-1" />
+                      Add Approver
+                    </Button>
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={() => { 
+                        setAddingLevel(null); 
+                        setSelectedUserId(''); 
+                        setSearchQuery('');
+                        setShowDropdown(false);
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
                 </div>
               ) : (
                 <Button
