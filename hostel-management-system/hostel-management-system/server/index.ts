@@ -743,7 +743,7 @@ app.post('/api/auth/login', async (req, res) => {
       [user.userid]
     );
 
-    const roles = rolesResult.rows.map(r => r.rolename);
+    const roles = rolesResult.rows.map(r => r.rolename.toUpperCase().replace(/\s+/g, '_'));
 
     const userData = {
       id: user.userid,
