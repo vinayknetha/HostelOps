@@ -216,7 +216,7 @@ app.get('/api/guests', async (req, res) => {
 app.get('/api/users', async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT u.userid, u.email, u.firstname, u.lastname, u.phone, u.department, u.designation, u.isactive, u.createdat,
+      SELECT u.userid, u.email, u.firstname, u.lastname, u.phone, u.department, u.designation, u.isactive, u.createdat, u.hostelid,
         array_agg(r.rolename) as roles
       FROM users u
       LEFT JOIN userroles ur ON u.userid = ur.userid
@@ -231,9 +231,38 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
+app.post('/api/users', async (req, res) => {
+  try {
+    const { email, firstname, lastname, phone, department, designation, hostelid, password } = req.body;
+    
+    if (!email || !firstname) {
+      return res.status(400).json({ error: 'Email and First Name are required' });
+    }
+    
+    const existingUser = await pool.query('SELECT userid FROM users WHERE email = $1', [email]);
+    if (existingUser.rows.length > 0) {
+      return res.status(400).json({ error: 'A user with this email already exists' });
+    }
+    
+    const tenantResult = await pool.query('SELECT tenantid FROM tenants LIMIT 1');
+    const tenantId = tenantResult.rows[0]?.tenantid;
+    
+    const result = await pool.query(`
+      INSERT INTO users (tenantid, email, passwordhash, firstname, lastname, phone, department, designation, hostelid, isactive, createdat, updatedat)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, NOW(), NOW())
+      RETURNING *
+    `, [tenantId, email, password || 'User@123', firstname, lastname || '', phone || '', department || '', designation || '', hostelid || null]);
+    
+    res.status(201).json(result.rows[0]);
+  } catch (error) {
+    console.error('Error creating user:', error);
+    res.status(500).json({ error: 'Failed to create user' });
+  }
+});
+
 app.put('/api/users/:id', async (req, res) => {
   try {
-    const { firstname, lastname, phone, department, designation, isactive } = req.body;
+    const { firstname, lastname, phone, department, designation, isactive, hostelid } = req.body;
     const result = await pool.query(`
       UPDATE users 
       SET firstname = COALESCE($1, firstname),
@@ -242,10 +271,11 @@ app.put('/api/users/:id', async (req, res) => {
           department = COALESCE($4, department),
           designation = COALESCE($5, designation),
           isactive = COALESCE($6, isactive),
+          hostelid = COALESCE($7, hostelid),
           updatedat = NOW()
-      WHERE userid = $7
+      WHERE userid = $8
       RETURNING *
-    `, [firstname, lastname, phone, department, designation, isactive, req.params.id]);
+    `, [firstname, lastname, phone, department, designation, isactive, hostelid || null, req.params.id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
