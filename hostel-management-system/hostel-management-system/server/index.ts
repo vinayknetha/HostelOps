@@ -1297,6 +1297,31 @@ app.post('/api/payment/:token/process', async (req, res) => {
   }
 });
 
+// Demo bookings endpoint for testing
+app.get('/api/public/demo-bookings', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        b.bookingnumber,
+        g.email as guestemail,
+        g.firstname || ' ' || g.lastname as guestname,
+        b.status,
+        h.hostelname
+      FROM bookings b
+      JOIN guests g ON b.guestid = g.guestid
+      LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+      LEFT JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      ORDER BY b.createdat DESC
+      LIMIT 5
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching demo bookings:', error);
+    res.status(500).json({ error: 'Failed to fetch demo bookings' });
+  }
+});
+
 // Public booking status endpoint - no authentication required
 app.get('/api/public/booking-status', async (req, res) => {
   try {
