@@ -636,6 +636,8 @@ app.post('/api/bookings', async (req, res) => {
       );
     }
     
+    await createNotificationsForBooking(client, bookingId, returnedBookingNumber, hostelId, `${firstName} ${lastName}`.trim());
+    
     await client.query('COMMIT');
     
     res.json({
@@ -717,6 +719,103 @@ app.post('/api/auth/login', async (req, res) => {
     res.status(500).json({ error: 'Login failed' });
   }
 });
+
+app.get('/api/notifications', async (req, res) => {
+  try {
+    const userId = req.query.userId as string;
+    if (!userId) {
+      return res.status(400).json({ error: 'User ID is required' });
+    }
+    
+    const result = await pool.query(`
+      SELECT 
+        n.notificationid as id,
+        n.subject as title,
+        n.body as message,
+        n.referencetype as type,
+        n.referenceid as bookingid,
+        n.readat,
+        n.createdat,
+        b.bookingnumber
+      FROM notifications n
+      LEFT JOIN bookings b ON n.referenceid = b.bookingid
+      WHERE n.recipientuserid = $1
+      ORDER BY n.createdat DESC
+      LIMIT 20
+    `, [userId]);
+    
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching notifications:', error);
+    res.status(500).json({ error: 'Failed to fetch notifications' });
+  }
+});
+
+app.patch('/api/notifications/:id/read', async (req, res) => {
+  try {
+    await pool.query(
+      'UPDATE notifications SET readat = NOW() WHERE notificationid = $1',
+      [req.params.id]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error marking notification as read:', error);
+    res.status(500).json({ error: 'Failed to mark notification as read' });
+  }
+});
+
+app.patch('/api/notifications/mark-all-read', async (req, res) => {
+  try {
+    const { userId } = req.body;
+    await pool.query(
+      'UPDATE notifications SET readat = NOW() WHERE recipientuserid = $1 AND readat IS NULL',
+      [userId]
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error marking all notifications as read:', error);
+    res.status(500).json({ error: 'Failed to mark all notifications as read' });
+  }
+});
+
+async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string) {
+  try {
+    const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
+    const tenantId = tenantResult.rows[0]?.tenantid;
+    
+    const usersResult = await client.query(`
+      SELECT u.userid, r.rolename
+      FROM users u
+      JOIN userroles ur ON u.userid = ur.userid
+      JOIN roles r ON ur.roleid = r.roleid
+      WHERE u.hostelid = $1 
+        AND u.isactive = true
+        AND r.rolename IN ('Hostel Admin', 'Warden', 'Caretaker', 'Super Admin')
+    `, [hostelId]);
+    
+    for (const user of usersResult.rows) {
+      await client.query(`
+        INSERT INTO notifications (
+          notificationid, tenantid, channel, recipientuserid, 
+          subject, body, referencetype, referenceid, status, createdat
+        ) VALUES (
+          gen_random_uuid(), $1, 'in-app', $2,
+          $3, $4, 'booking', $5, 'sent', NOW()
+        )
+      `, [
+        tenantId,
+        user.userid,
+        'New booking approval required',
+        `Booking ${bookingNumber} for ${guestName} needs your review.`,
+        bookingId
+      ]);
+    }
+    
+    console.log(`Created ${usersResult.rows.length} notifications for booking ${bookingNumber}`);
+  } catch (error) {
+    console.error('Error creating notifications:', error);
+  }
+}
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`API Server running on port ${PORT}`);

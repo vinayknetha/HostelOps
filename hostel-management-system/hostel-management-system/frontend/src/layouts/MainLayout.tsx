@@ -208,13 +208,72 @@ const Sidebar: React.FC = () => {
   );
 };
 
-// Header Component
+interface NotificationItem {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  bookingid: string;
+  readat: string | null;
+  createdat: string;
+  bookingnumber: string;
+}
+
 const Header: React.FC = () => {
   const navigate = useNavigate();
   const { user, logout } = useAuthStore();
   const { sidebarCollapsed, setTheme, theme } = useUIStore();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [loadingNotifications, setLoadingNotifications] = useState(false);
+
+  const fetchNotifications = async () => {
+    if (!user?.id) return;
+    setLoadingNotifications(true);
+    try {
+      const res = await fetch(`/api/notifications?userId=${user.id}`);
+      if (res.ok) {
+        const data = await res.json();
+        setNotifications(data);
+      }
+    } catch (error) {
+      console.error('Error fetching notifications:', error);
+    } finally {
+      setLoadingNotifications(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 30000);
+    return () => clearInterval(interval);
+  }, [user?.id]);
+
+  const unreadCount = notifications.filter(n => !n.readat).length;
+
+  const markAsRead = async (id: string) => {
+    try {
+      await fetch(`/api/notifications/${id}/read`, { method: 'PATCH' });
+      setNotifications(prev => prev.map(n => n.id === id ? { ...n, readat: new Date().toISOString() } : n));
+    } catch (error) {
+      console.error('Error marking notification as read:', error);
+    }
+  };
+
+  const formatTimeAgo = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins} min ago`;
+    const diffHours = Math.floor(diffMins / 60);
+    if (diffHours < 24) return `${diffHours} hour${diffHours > 1 ? 's' : ''} ago`;
+    const diffDays = Math.floor(diffHours / 24);
+    return `${diffDays} day${diffDays > 1 ? 's' : ''} ago`;
+  };
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -244,7 +303,11 @@ const Header: React.FC = () => {
               icon={
                 <div className="relative">
                   <Icons.Bell className="w-5 h-5" />
-                  <span className="absolute -top-1 -right-1 w-2 h-2 bg-error-500 rounded-full" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-1 -right-1 w-4 h-4 bg-error-500 rounded-full flex items-center justify-center text-[10px] text-white font-bold">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
                 </div>
               }
               aria-label="Notifications"
@@ -258,30 +321,77 @@ const Header: React.FC = () => {
                   exit={{ opacity: 0, y: 10 }}
                   className="absolute right-0 mt-2 w-80 bg-white dark:bg-neutral-800 rounded-xl shadow-xl border border-neutral-200 dark:border-neutral-700 overflow-hidden"
                 >
-                  <div className="p-4 border-b border-neutral-200 dark:border-neutral-700">
+                  <div className="p-4 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
                     <h3 className="font-semibold">Notifications</h3>
+                    {unreadCount > 0 && (
+                      <span className="text-xs text-primary-600">{unreadCount} unread</span>
+                    )}
                   </div>
                   <div className="max-h-80 overflow-y-auto">
-                    {[1, 2, 3].map((i) => (
-                      <div key={i} className="p-4 hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer border-b border-neutral-100 dark:border-neutral-700/50 last:border-0">
-                        <div className="flex gap-3">
-                          <div className="w-8 h-8 bg-primary-100 dark:bg-primary-900/30 rounded-full flex items-center justify-center">
-                            <Icons.CalendarCheck className="w-4 h-4 text-primary-600" />
-                          </div>
-                          <div className="flex-1">
-                            <p className="text-sm font-medium">New booking approval</p>
-                            <p className="text-xs text-neutral-500 mt-0.5">BK-20241205-0001 needs review</p>
-                            <p className="text-xs text-neutral-400 mt-1">5 min ago</p>
+                    {loadingNotifications ? (
+                      <div className="p-8 text-center text-neutral-500">Loading...</div>
+                    ) : notifications.length === 0 ? (
+                      <div className="p-8 text-center text-neutral-500">
+                        <Icons.Bell className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                        <p className="text-sm">No notifications yet</p>
+                      </div>
+                    ) : (
+                      notifications.map((notification) => (
+                        <div 
+                          key={notification.id} 
+                          onClick={() => {
+                            if (!notification.readat) markAsRead(notification.id);
+                            if (notification.type === 'booking') navigate('/approvals');
+                            setShowNotifications(false);
+                          }}
+                          className={cn(
+                            "p-4 hover:bg-neutral-50 dark:hover:bg-neutral-700/50 cursor-pointer border-b border-neutral-100 dark:border-neutral-700/50 last:border-0",
+                            !notification.readat && "bg-primary-50/50 dark:bg-primary-900/10"
+                          )}
+                        >
+                          <div className="flex gap-3">
+                            <div className={cn(
+                              "w-8 h-8 rounded-full flex items-center justify-center",
+                              !notification.readat 
+                                ? "bg-primary-100 dark:bg-primary-900/30" 
+                                : "bg-neutral-100 dark:bg-neutral-700"
+                            )}>
+                              <Icons.CalendarCheck className={cn(
+                                "w-4 h-4",
+                                !notification.readat ? "text-primary-600" : "text-neutral-500"
+                              )} />
+                            </div>
+                            <div className="flex-1">
+                              <p className={cn(
+                                "text-sm",
+                                !notification.readat ? "font-semibold" : "font-medium"
+                              )}>{notification.title}</p>
+                              <p className="text-xs text-neutral-500 mt-0.5">{notification.message}</p>
+                              <p className="text-xs text-neutral-400 mt-1">{formatTimeAgo(notification.createdat)}</p>
+                            </div>
+                            {!notification.readat && (
+                              <div className="w-2 h-2 bg-primary-500 rounded-full mt-2" />
+                            )}
                           </div>
                         </div>
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
-                  <div className="p-3 border-t border-neutral-200 dark:border-neutral-700">
-                    <Button variant="ghost" size="sm" className="w-full">
-                      View all notifications
-                    </Button>
-                  </div>
+                  {notifications.length > 0 && (
+                    <div className="p-3 border-t border-neutral-200 dark:border-neutral-700">
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        className="w-full"
+                        onClick={() => {
+                          navigate('/approvals');
+                          setShowNotifications(false);
+                        }}
+                      >
+                        View all notifications
+                      </Button>
+                    </div>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
