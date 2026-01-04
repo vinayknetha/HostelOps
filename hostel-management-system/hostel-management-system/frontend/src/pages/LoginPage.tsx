@@ -242,7 +242,7 @@ const LoginPage: React.FC = () => {
             <div className="grid grid-cols-3 gap-3">
               {[
                 { role: 'Staff', email: 'guesthouse@nitc.ac.in', icon: Icons.Briefcase, color: 'bg-blue-500' },
-                { role: 'Warden (Role)', email: 'lintu@nitc.ac.in', icon: Icons.CheckCircle, color: 'bg-amber-500' },
+                { role: 'Warden', email: 'lintu@nitc.ac.in', icon: Icons.CheckCircle, color: 'bg-amber-500' },
                 { role: 'Admin', email: 'admin@nitc.ac.in', icon: Icons.Shield, color: 'bg-red-500' },
               ].map((item) => (
                 <button
