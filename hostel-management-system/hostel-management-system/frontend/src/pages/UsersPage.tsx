@@ -159,6 +159,11 @@ const UserDetailsModal: React.FC<{
   );
 };
 
+interface Hostel {
+  hostelid: string;
+  hostelname: string;
+}
+
 const EditUserModal: React.FC<{
   user: ExtendedUserDto | null;
   onClose: () => void;
@@ -170,10 +175,43 @@ const EditUserModal: React.FC<{
     phone: user?.phone || '',
     department: user?.department || '',
     designation: user?.designation || '',
+    hostelid: (user as any)?.hostelid || '',
   });
   const [isSaving, setIsSaving] = useState(false);
+  const [hostels, setHostels] = useState<Hostel[]>([]);
+  const [hostelSearch, setHostelSearch] = useState('');
+  const [showHostelDropdown, setShowHostelDropdown] = useState(false);
+
+  useEffect(() => {
+    const fetchHostels = async () => {
+      try {
+        const response = await fetch('/api/hostels');
+        const data = await response.json();
+        setHostels(data);
+        if ((user as any)?.hostelid) {
+          const currentHostel = data.find((h: Hostel) => h.hostelid === (user as any).hostelid);
+          if (currentHostel) {
+            setHostelSearch(currentHostel.hostelname);
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch hostels:', error);
+      }
+    };
+    fetchHostels();
+  }, [user]);
+
+  const filteredHostels = hostels.filter(h => 
+    h.hostelname.toLowerCase().includes(hostelSearch.toLowerCase())
+  );
 
   if (!user) return null;
+
+  const handleSelectHostel = (hostel: Hostel) => {
+    setFormData({ ...formData, hostelid: hostel.hostelid });
+    setHostelSearch(hostel.hostelname);
+    setShowHostelDropdown(false);
+  };
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -203,7 +241,7 @@ const EditUserModal: React.FC<{
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-lg w-full"
+        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-6 border-b border-neutral-200 dark:border-neutral-700">
@@ -262,6 +300,48 @@ const EditUserModal: React.FC<{
               onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
               className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
             />
+          </div>
+          <div className="relative">
+            <label className="block text-sm font-medium mb-1">Assigned Hostel</label>
+            <div className="relative">
+              <input
+                type="text"
+                value={hostelSearch}
+                onChange={(e) => {
+                  setHostelSearch(e.target.value);
+                  setShowHostelDropdown(true);
+                  if (!e.target.value) {
+                    setFormData({ ...formData, hostelid: '' });
+                  }
+                }}
+                onFocus={() => setShowHostelDropdown(true)}
+                placeholder="Search hostel..."
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+              />
+              <Icons.ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+            </div>
+            {showHostelDropdown && filteredHostels.length > 0 && (
+              <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg shadow-lg max-h-48 overflow-auto">
+                {filteredHostels.map((hostel) => (
+                  <button
+                    key={hostel.hostelid}
+                    type="button"
+                    onClick={() => handleSelectHostel(hostel)}
+                    className={cn(
+                      "w-full px-3 py-2 text-left hover:bg-neutral-100 dark:hover:bg-neutral-600 text-sm",
+                      formData.hostelid === hostel.hostelid && "bg-primary-50 dark:bg-primary-900/20"
+                    )}
+                  >
+                    {hostel.hostelname}
+                  </button>
+                ))}
+              </div>
+            )}
+            {showHostelDropdown && filteredHostels.length === 0 && hostelSearch && (
+              <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg shadow-lg p-3 text-sm text-neutral-500">
+                No hostels found
+              </div>
+            )}
           </div>
         </div>
         
