@@ -412,10 +412,22 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
     const currentLevel = booking.currentapprovallevel || 1;
     const levelInfo = APPROVAL_LEVELS.find(l => l.level === currentLevel) || APPROVAL_LEVELS[0];
     
+    // Get the levelid from approvallevels table
+    const levelResult = await client.query(
+      'SELECT levelid FROM approvallevels WHERE levelorder = $1 LIMIT 1',
+      [currentLevel]
+    );
+    const levelId = levelResult.rows[0]?.levelid;
+    
+    if (!levelId) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Approval level not configured' });
+    }
+    
     await client.query(`
-      INSERT INTO approvalhistory (approvalid, bookingid, levelorder, approveruserid, action, comments, actionat)
-      VALUES (gen_random_uuid(), $1, $2, $3, 'Approved', $4, NOW())
-    `, [bookingId, currentLevel, approverId || null, comments || null]);
+      INSERT INTO approvalhistory (approvalid, bookingid, levelid, levelorder, approveruserid, action, comments, actionat)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, 'Approved', $5, NOW())
+    `, [bookingId, levelId, currentLevel, approverId, comments || null]);
     
     let newStatus = booking.status;
     let newLevel = currentLevel + 1;
@@ -516,10 +528,22 @@ app.post('/api/bookings/:id/reject', async (req, res) => {
     const currentLevel = booking.currentapprovallevel || 1;
     const levelInfo = APPROVAL_LEVELS.find(l => l.level === currentLevel) || APPROVAL_LEVELS[0];
     
+    // Get the levelid from approvallevels table
+    const levelResult = await client.query(
+      'SELECT levelid FROM approvallevels WHERE levelorder = $1 LIMIT 1',
+      [currentLevel]
+    );
+    const levelId = levelResult.rows[0]?.levelid;
+    
+    if (!levelId) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Approval level not configured' });
+    }
+    
     await client.query(`
-      INSERT INTO approvalhistory (approvalid, bookingid, levelorder, approveruserid, action, comments, actionat)
-      VALUES (gen_random_uuid(), $1, $2, $3, 'Rejected', $4, NOW())
-    `, [bookingId, currentLevel, approverId || null, comments || null]);
+      INSERT INTO approvalhistory (approvalid, bookingid, levelid, levelorder, approveruserid, action, comments, actionat)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, 'Rejected', $5, NOW())
+    `, [bookingId, levelId, currentLevel, approverId, comments || null]);
     
     await client.query(`
       UPDATE bookings 
