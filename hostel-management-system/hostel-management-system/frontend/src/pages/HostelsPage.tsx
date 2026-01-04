@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
-  Card, CardContent, Button, PageHeader, Spinner, Badge, Icons
+  Card, CardContent, Button, PageHeader, Spinner, Badge, Icons, Avatar
 } from '../components/ui';
 import type { HostelDetails, HostelFloor, HostelContact, HostelAmenity, HostelNotice } from '../types/hostel';
 
@@ -545,6 +545,7 @@ interface HostelDetailModalProps {
 const HostelDetailModal: React.FC<HostelDetailModalProps> = ({ hostel, activeTab, setActiveTab, onClose, onEdit }) => {
   const tabs = [
     { id: 'overview', label: 'Overview', icon: <Icons.Home className="w-4 h-4" /> },
+    { id: 'approvers', label: 'Approvers', icon: <Icons.CheckCircle className="w-4 h-4" /> },
     { id: 'floors', label: 'Floors & Rooms', icon: <Icons.Building className="w-4 h-4" /> },
     { id: 'contacts', label: 'Contacts', icon: <Icons.Users className="w-4 h-4" /> },
     { id: 'amenities', label: 'Amenities', icon: <Icons.Star className="w-4 h-4" /> },
@@ -642,6 +643,7 @@ const HostelDetailModal: React.FC<HostelDetailModalProps> = ({ hostel, activeTab
 
         <div className="flex-1 overflow-y-auto p-6">
           {activeTab === 'overview' && <OverviewTab hostel={hostel} />}
+          {activeTab === 'approvers' && <ApproversTab hostelId={hostel.hostelId} />}
           {activeTab === 'floors' && <FloorsTab floors={hostel.floors} />}
           {activeTab === 'contacts' && <ContactsTab contacts={hostel.contacts} />}
           {activeTab === 'amenities' && <AmenitiesTab amenities={hostel.amenities} />}
@@ -974,6 +976,235 @@ const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
         ))}
       </div>
     </>
+  );
+};
+
+interface Approver {
+  approverid: string;
+  hostelid: string;
+  userid: string;
+  approvallevel: number;
+  firstname: string;
+  lastname: string;
+  email: string;
+  fullname: string;
+}
+
+interface AvailableUser {
+  userid: string;
+  firstname: string;
+  lastname: string;
+  email: string;
+  fullname: string;
+}
+
+const APPROVAL_LEVEL_NAMES = [
+  { level: 1, name: 'Inviting Staff', description: 'First level - Staff who invite guests' },
+  { level: 2, name: 'Reporting Authority', description: 'Second level - Department heads or supervisors' },
+  { level: 3, name: 'Hostel Administration', description: 'Final level - Hostel admin approval' },
+];
+
+const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
+  const [approvers, setApprovers] = useState<Approver[]>([]);
+  const [availableUsers, setAvailableUsers] = useState<AvailableUser[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [addingLevel, setAddingLevel] = useState<number | null>(null);
+  const [selectedUserId, setSelectedUserId] = useState<string>('');
+
+  useEffect(() => {
+    if (hostelId) {
+      fetchApprovers();
+      fetchAvailableUsers();
+    }
+  }, [hostelId]);
+
+  const fetchApprovers = async () => {
+    try {
+      const response = await fetch(`/api/hostels/${hostelId}/approvers`);
+      const data = await response.json();
+      setApprovers(data);
+    } catch (error) {
+      console.error('Failed to fetch approvers:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const fetchAvailableUsers = async () => {
+    try {
+      const response = await fetch('/api/users/available-approvers');
+      const data = await response.json();
+      setAvailableUsers(data);
+    } catch (error) {
+      console.error('Failed to fetch available users:', error);
+    }
+  };
+
+  const handleAddApprover = async (level: number) => {
+    if (!selectedUserId) return;
+    
+    try {
+      const response = await fetch(`/api/hostels/${hostelId}/approvers`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: selectedUserId, approvalLevel: level }),
+      });
+      
+      if (response.ok) {
+        fetchApprovers();
+        setAddingLevel(null);
+        setSelectedUserId('');
+      } else {
+        const error = await response.json();
+        alert(error.error || 'Failed to add approver');
+      }
+    } catch (error) {
+      console.error('Failed to add approver:', error);
+    }
+  };
+
+  const handleRemoveApprover = async (approverId: string) => {
+    if (!confirm('Are you sure you want to remove this approver?')) return;
+    
+    try {
+      const response = await fetch(`/api/hostels/${hostelId}/approvers/${approverId}`, {
+        method: 'DELETE',
+      });
+      
+      if (response.ok) {
+        fetchApprovers();
+      } else {
+        const error = await response.json();
+        alert(error.error || 'Failed to remove approver');
+      }
+    } catch (error) {
+      console.error('Failed to remove approver:', error);
+    }
+  };
+
+  const getApproversByLevel = (level: number) => {
+    return approvers.filter(a => a.approvallevel === level);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="text-center mb-6">
+        <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-2">Approval Workflow</h3>
+        <p className="text-sm text-neutral-500">Configure approvers for each level of the booking approval process</p>
+      </div>
+
+      {APPROVAL_LEVEL_NAMES.map((levelInfo) => {
+        const levelApprovers = getApproversByLevel(levelInfo.level);
+        const isAdding = addingLevel === levelInfo.level;
+        
+        return (
+          <Card key={levelInfo.level} className="overflow-hidden">
+            <div className={`px-4 py-3 border-b border-neutral-200 dark:border-neutral-700 ${
+              levelInfo.level === 1 ? 'bg-blue-50 dark:bg-blue-900/20' :
+              levelInfo.level === 2 ? 'bg-amber-50 dark:bg-amber-900/20' :
+              'bg-emerald-50 dark:bg-emerald-900/20'
+            }`}>
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white font-bold ${
+                    levelInfo.level === 1 ? 'bg-blue-500' :
+                    levelInfo.level === 2 ? 'bg-amber-500' :
+                    'bg-emerald-500'
+                  }`}>
+                    {levelInfo.level}
+                  </div>
+                  <div>
+                    <h4 className="font-semibold text-neutral-900 dark:text-white">{levelInfo.name}</h4>
+                    <p className="text-xs text-neutral-500">{levelInfo.description}</p>
+                  </div>
+                </div>
+                <Badge variant={levelApprovers.length > 0 ? 'success' : 'error'} size="sm">
+                  {levelApprovers.length} {levelApprovers.length === 1 ? 'Approver' : 'Approvers'}
+                </Badge>
+              </div>
+            </div>
+            
+            <CardContent className="p-4">
+              {levelApprovers.length === 0 ? (
+                <div className="text-center py-4 text-neutral-500">
+                  <Icons.User className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                  <p className="text-sm">No approvers assigned</p>
+                </div>
+              ) : (
+                <div className="space-y-2 mb-4">
+                  {levelApprovers.map((approver) => (
+                    <div 
+                      key={approver.approverid}
+                      className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-neutral-800 rounded-lg"
+                    >
+                      <div className="flex items-center gap-3">
+                        <Avatar name={approver.fullname} size="sm" />
+                        <div>
+                          <p className="font-medium text-neutral-900 dark:text-white">{approver.fullname}</p>
+                          <p className="text-xs text-neutral-500">{approver.email}</p>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                        onClick={() => handleRemoveApprover(approver.approverid)}
+                      >
+                        <Icons.Trash className="w-4 h-4" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              {isAdding ? (
+                <div className="flex items-center gap-2 p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg">
+                  <select
+                    value={selectedUserId}
+                    onChange={(e) => setSelectedUserId(e.target.value)}
+                    className="flex-1 px-3 py-2 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg text-sm"
+                  >
+                    <option value="">Select a user...</option>
+                    {availableUsers
+                      .filter(u => !levelApprovers.some(a => a.userid === u.userid))
+                      .map((user) => (
+                        <option key={user.userid} value={user.userid}>
+                          {user.fullname} ({user.email})
+                        </option>
+                      ))
+                    }
+                  </select>
+                  <Button size="sm" onClick={() => handleAddApprover(levelInfo.level)}>
+                    Add
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => { setAddingLevel(null); setSelectedUserId(''); }}>
+                    Cancel
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="w-full"
+                  onClick={() => setAddingLevel(levelInfo.level)}
+                >
+                  <Icons.Plus className="w-4 h-4 mr-2" />
+                  Add Approver
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
   );
 };
 
