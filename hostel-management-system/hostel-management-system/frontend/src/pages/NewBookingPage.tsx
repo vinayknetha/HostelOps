@@ -47,7 +47,28 @@ const NewBookingPage: React.FC = () => {
     numberOfGuests: 1,
     purpose: '',
     specialRequests: '',
+    invitedBy: '',
+    invitedByDepartment: '',
+    invitedByDesignation: '',
+    invitedByContact: '',
   });
+
+  const departments = [
+    'Computer Science & Engineering',
+    'Electrical Engineering',
+    'Electronics & Communication',
+    'Mechanical Engineering',
+    'Civil Engineering',
+    'Chemical Engineering',
+    'Architecture',
+    'Mathematics',
+    'Physics',
+    'Chemistry',
+    'Management Studies',
+    'Biotechnology',
+    'External Organization',
+    'Other',
+  ];
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
     const { name, value } = e.target;
@@ -257,6 +278,67 @@ const NewBookingPage: React.FC = () => {
                 </CardContent>
               </Card>
             </motion.div>
+
+            <motion.div variants={itemVariants}>
+              <Card className="border-amber-200 dark:border-amber-800">
+                <CardHeader>
+                  <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+                    <Icons.UserCheck className="w-5 h-5 text-amber-600" />
+                    Invited By (Mandatory)
+                  </h3>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl p-3 mb-4">
+                    <p className="text-sm text-amber-700 dark:text-amber-400">
+                      All guest bookings require an inviting faculty/staff member from NITC. This information is mandatory for approval.
+                    </p>
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <Input
+                      label="Faculty/Staff Name"
+                      name="invitedBy"
+                      value={formData.invitedBy}
+                      onChange={handleChange}
+                      placeholder="Name of inviting faculty/staff"
+                      required
+                    />
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1.5">
+                        Department
+                      </label>
+                      <select
+                        name="invitedByDepartment"
+                        value={formData.invitedByDepartment}
+                        onChange={handleChange}
+                        required
+                        className="w-full px-4 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+                      >
+                        <option value="">Select department</option>
+                        {departments.map(dept => (
+                          <option key={dept} value={dept}>{dept}</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid md:grid-cols-2 gap-4">
+                    <Input
+                      label="Designation"
+                      name="invitedByDesignation"
+                      value={formData.invitedByDesignation}
+                      onChange={handleChange}
+                      placeholder="e.g., Professor, Associate Professor"
+                    />
+                    <Input
+                      label="Contact Number"
+                      name="invitedByContact"
+                      value={formData.invitedByContact}
+                      onChange={handleChange}
+                      placeholder="Phone number"
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
           </div>
 
           <div className="space-y-6">
@@ -314,7 +396,7 @@ const NewBookingPage: React.FC = () => {
                       variant="primary"
                       className="w-full"
                       isLoading={isSubmitting}
-                      disabled={!selectedRoomType || nights <= 0}
+                      disabled={!selectedRoomType || nights <= 0 || !formData.invitedBy || !formData.invitedByDepartment}
                     >
                       Create Booking
                     </Button>
