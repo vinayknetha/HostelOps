@@ -716,7 +716,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const userResult = await pool.query(
-      `SELECT u.userid, u.email, u.firstname, u.lastname, u.displayname, u.phone, 
+      `SELECT u.userid, u.email, u.firstname, u.lastname, u.phone, 
               u.department, u.designation, u.isactive, u.hostelid,
               h.hostelname
        FROM users u
@@ -750,7 +750,7 @@ app.post('/api/auth/login', async (req, res) => {
       email: user.email,
       firstName: user.firstname,
       lastName: user.lastname,
-      displayName: user.displayname || `${user.firstname || ''} ${user.lastname || ''}`.trim(),
+      displayName: `${user.firstname || ''} ${user.lastname || ''}`.trim(),
       phone: user.phone,
       department: user.department,
       designation: user.designation,
