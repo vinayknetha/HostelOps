@@ -532,7 +532,7 @@ const ApprovalsPage: React.FC = () => {
               </h3>
               <motion.div
                 variants={containerVariants}
-                className="grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+                className="flex flex-col gap-6"
               >
                 {group.approvals.map((approval) => (
                   <ApprovalCard
