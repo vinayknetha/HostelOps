@@ -636,7 +636,17 @@ app.post('/api/bookings', async (req, res) => {
       );
     }
     
-    await createNotificationsForBooking(client, bookingId, returnedBookingNumber, hostelId, `${firstName} ${lastName}`.trim());
+    await createNotificationsForBooking(
+      client, 
+      bookingId, 
+      returnedBookingNumber, 
+      hostelId, 
+      `${firstName} ${lastName}`.trim(),
+      bookingDetails.purpose || '',
+      checkInDate,
+      checkOutDate,
+      guestDetails.organization || ''
+    );
     
     await client.query('COMMIT');
     
@@ -732,10 +742,11 @@ app.get('/api/notifications', async (req, res) => {
         n.notificationid as id,
         n.subject as title,
         n.body as message,
-        n.referencetype as type,
+        LOWER(n.referencetype) as type,
         n.referenceid as bookingid,
         n.readat,
         n.createdat,
+        n.status,
         b.bookingnumber
       FROM notifications n
       LEFT JOIN bookings b ON n.referenceid = b.bookingid
@@ -778,13 +789,18 @@ app.patch('/api/notifications/mark-all-read', async (req, res) => {
   }
 });
 
-async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string) {
+async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string, purpose: string = '', checkInDate: string = '', checkOutDate: string = '', organization: string = '') {
   try {
     const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
     const tenantId = tenantResult.rows[0]?.tenantid;
     
+    const templateResult = await client.query(
+      "SELECT * FROM notificationtemplates WHERE templatecode = 'APPROVAL_REQUIRED' AND isactive = true LIMIT 1"
+    );
+    const template = templateResult.rows[0];
+    
     const usersResult = await client.query(`
-      SELECT u.userid, r.rolename
+      SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, r.rolename
       FROM users u
       JOIN userroles ur ON u.userid = ur.userid
       JOIN roles r ON ur.roleid = r.roleid
@@ -794,19 +810,35 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
     `, [hostelId]);
     
     for (const user of usersResult.rows) {
+      let subject = template?.subject || 'Approval Required - Booking {{BookingNumber}}';
+      let body = template?.body || 'A new booking {{BookingNumber}} for {{GuestName}} requires your approval.';
+      
+      const approverName = `${user.firstname || ''} ${user.lastname || ''}`.trim();
+      subject = subject.replace(/\{\{BookingNumber\}\}/g, bookingNumber);
+      body = body
+        .replace(/\{\{BookingNumber\}\}/g, bookingNumber)
+        .replace(/\{\{GuestName\}\}/g, guestName)
+        .replace(/\{\{ApproverName\}\}/g, approverName)
+        .replace(/\{\{Purpose\}\}/g, purpose || 'Not specified')
+        .replace(/\{\{Organization\}\}/g, organization || 'Not specified')
+        .replace(/\{\{CheckInDate\}\}/g, checkInDate ? new Date(checkInDate).toLocaleDateString() : '')
+        .replace(/\{\{CheckOutDate\}\}/g, checkOutDate ? new Date(checkOutDate).toLocaleDateString() : '');
+      
       await client.query(`
         INSERT INTO notifications (
-          notificationid, tenantid, channel, recipientuserid, 
+          notificationid, tenantid, templateid, channel, recipientuserid, recipientemail,
           subject, body, referencetype, referenceid, status, createdat
         ) VALUES (
-          gen_random_uuid(), $1, 'in-app', $2,
-          $3, $4, 'booking', $5, 'sent', NOW()
+          gen_random_uuid(), $1, $2, 'InApp', $3, $4,
+          $5, $6, 'Booking', $7, 'Sent', NOW()
         )
       `, [
         tenantId,
+        template?.templateid || null,
         user.userid,
-        'New booking approval required',
-        `Booking ${bookingNumber} for ${guestName} needs your review.`,
+        user.email,
+        subject,
+        body,
         bookingId
       ]);
     }
