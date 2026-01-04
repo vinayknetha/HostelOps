@@ -4,9 +4,13 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { Pool } from 'pg';
 import { registerObjectStorageRoutes } from './replit_integrations/object_storage';
+import multer from 'multer';
+import * as XLSX from 'xlsx';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+const upload = multer({ storage: multer.memoryStorage() });
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '5000', 10);
@@ -27,6 +31,60 @@ const pool = new Pool({
 });
 
 registerObjectStorageRoutes(app);
+
+app.get('/api/excel-template', (req, res) => {
+  const wb = XLSX.utils.book_new();
+  const wsData = [
+    ['Name', 'Email', 'Phone', 'ID Type', 'ID Number'],
+    ['Prof. John Doe', 'john.doe@example.com', '+91 9876543210', 'Aadhaar', '1234 5678 9012'],
+    ['Dr. Jane Smith', 'jane.smith@example.com', '+91 9876543211', 'Passport', 'A12345678'],
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  ws['!cols'] = [{ wch: 25 }, { wch: 30 }, { wch: 18 }, { wch: 15 }, { wch: 20 }];
+  XLSX.utils.book_append_sheet(wb, ws, 'Guest List');
+  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+  res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  res.setHeader('Content-Disposition', 'attachment; filename="guest_list_template.xlsx"');
+  res.send(buffer);
+});
+
+app.post('/api/parse-excel', upload.single('file'), (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    const workbook = XLSX.read(req.file.buffer, { type: 'buffer' });
+    const sheetName = workbook.SheetNames[0];
+    const sheet = workbook.Sheets[sheetName];
+    const jsonData = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+
+    if (jsonData.length === 0) {
+      return res.status(400).json({ error: 'Excel file is empty' });
+    }
+
+    const guests = jsonData.map((row: any) => {
+      const name = row['Name'] || row['name'] || row['Full Name'] || row['Guest Name'] || '';
+      const email = row['Email'] || row['email'] || row['E-mail'] || '';
+      const phone = row['Phone'] || row['phone'] || row['Mobile'] || row['Contact'] || '';
+      const idType = row['ID Type'] || row['Id Type'] || row['ID Proof Type'] || 'Aadhaar';
+      const idNumber = row['ID Number'] || row['Id Number'] || row['ID Proof Number'] || '';
+
+      return { name, email, phone, idType, idNumber };
+    }).filter((g: any) => g.name && g.email);
+
+    if (guests.length === 0) {
+      return res.status(400).json({ 
+        error: 'No valid guest data found. Ensure columns: Name, Email, Phone, ID Type, ID Number' 
+      });
+    }
+
+    res.json({ guests, count: guests.length });
+  } catch (error) {
+    console.error('Error parsing Excel file:', error);
+    res.status(500).json({ error: 'Failed to parse Excel file' });
+  }
+});
 
 app.get('/api/hostels', async (req, res) => {
   try {

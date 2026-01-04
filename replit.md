@@ -86,6 +86,14 @@ The frontend runs on port 5000 with Vite dev server.
 |-----------|-------|--------|-------------|
 | BKM-COMPLETE-001 | Prof. Ramesh Sharma (ramesh.sharma@iisc.ac.in) | Confirmed | Full workflow complete: 3 approvals, room A-001, payment completed |
 
+## Department Booking Portal
+The Bulk Booking feature allows departments to submit bulk guest accommodation requests:
+- **Department Selection**: Choose from 16 NITC departments
+- **Event Types**: Conference, Seminar, Workshop, FDP, Industry Visit, Research Collaboration, etc.
+- **Excel Upload**: Upload guest lists in Excel format (Name, Email, Phone, ID Type, ID Number columns)
+- **Template Download**: Download pre-formatted Excel template for guest data
+- **Multiple Guests**: Add/remove guests manually or import from Excel
+
 ## Object Storage Integration
 - Uses Replit Object Storage with presigned URL upload flow
 - Gallery images are uploaded directly to cloud storage

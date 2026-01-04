@@ -142,12 +142,51 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
   const [checkOut, setCheckOut] = useState('');
   const [purpose, setPurpose] = useState('');
   const [invitedBy, setInvitedBy] = useState('');
+  const [department, setDepartment] = useState('');
+  const [eventType, setEventType] = useState('');
+  const [eventName, setEventName] = useState('');
   const [guests, setGuests] = useState<BulkGuest[]>([
     { id: 1, name: '', email: '', phone: '', idType: 'Aadhaar', idNumber: '' }
   ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [hostels, setHostels] = useState<HostelBasic[]>([]);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isParsingFile, setIsParsingFile] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const departments = [
+    'Computer Science & Engineering',
+    'Electronics & Communication',
+    'Electrical Engineering',
+    'Mechanical Engineering',
+    'Civil Engineering',
+    'Chemical Engineering',
+    'Biotechnology',
+    'Physics',
+    'Chemistry',
+    'Mathematics',
+    'Architecture',
+    'Management Studies',
+    'Humanities',
+    'Training & Placement',
+    'Administration',
+    'Other'
+  ];
+
+  const eventTypes = [
+    'Conference',
+    'Seminar',
+    'Workshop',
+    'Faculty Development Program',
+    'Industry Visit',
+    'Research Collaboration',
+    'Academic Meeting',
+    'Cultural Event',
+    'Sports Event',
+    'Alumni Meet',
+    'Other'
+  ];
 
   useEffect(() => {
     const fetchHostels = async () => {
@@ -165,6 +204,57 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
       fetchHostels();
     }
   }, [isOpen]);
+
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadError(null);
+    setIsParsingFile(true);
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    try {
+      const response = await fetch('/api/parse-excel', {
+        method: 'POST',
+        body: formData
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        if (data.guests && data.guests.length > 0) {
+          setGuests(data.guests.map((g: any, idx: number) => ({
+            id: Date.now() + idx,
+            name: g.name || '',
+            email: g.email || '',
+            phone: g.phone || '',
+            idType: g.idType || 'Aadhaar',
+            idNumber: g.idNumber || ''
+          })));
+        } else {
+          setUploadError('No valid guest data found in the file');
+        }
+      } else {
+        const errorData = await response.json();
+        setUploadError(errorData.error || 'Failed to parse Excel file');
+      }
+    } catch (err) {
+      setUploadError('Failed to upload and parse file');
+    } finally {
+      setIsParsingFile(false);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+    }
+  };
+
+  const downloadTemplate = () => {
+    const link = document.createElement('a');
+    link.href = '/api/excel-template';
+    link.download = 'guest_list_template.xlsx';
+    link.click();
+  };
 
   const addGuest = () => {
     setGuests([...guests, { 
@@ -199,8 +289,11 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
           hostelId,
           checkIn,
           checkOut,
-          purpose,
+          purpose: `${eventType}: ${eventName}${purpose ? ' - ' + purpose : ''}`,
           invitedBy,
+          department,
+          eventType,
+          eventName,
           guests
         })
       });
@@ -216,6 +309,9 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
           setCheckOut('');
           setPurpose('');
           setInvitedBy('');
+          setDepartment('');
+          setEventType('');
+          setEventName('');
         }, 2000);
       }
     } catch (err) {
@@ -265,7 +361,77 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
             </div>
           ) : (
             <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="bg-gradient-to-r from-blue-500/10 to-purple-500/10 border border-blue-500/20 rounded-xl p-4 mb-6">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 bg-blue-500/20 rounded-lg flex items-center justify-center">
+                    <svg className="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h3 className="text-white font-semibold">Department Booking Portal</h3>
+                    <p className="text-white/60 text-sm">Submit bulk accommodation requests for seminars, conferences, or events</p>
+                  </div>
+                </div>
+              </div>
+
               <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-white/70 text-sm font-medium mb-2">Department *</label>
+                  <select
+                    value={department}
+                    onChange={(e) => setDepartment(e.target.value)}
+                    required
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 focus:outline-none"
+                  >
+                    <option value="">Select your department</option>
+                    {departments.map(d => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-white/70 text-sm font-medium mb-2">Event Type *</label>
+                  <select
+                    value={eventType}
+                    onChange={(e) => setEventType(e.target.value)}
+                    required
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 focus:outline-none"
+                  >
+                    <option value="">Select event type</option>
+                    {eventTypes.map(e => (
+                      <option key={e} value={e}>{e}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-white/70 text-sm font-medium mb-2">Event/Program Name *</label>
+                  <input
+                    type="text"
+                    value={eventName}
+                    onChange={(e) => setEventName(e.target.value)}
+                    required
+                    placeholder="e.g., International Conference on AI 2026"
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-white/70 text-sm font-medium mb-2">Invited By (Faculty/Staff Name) *</label>
+                  <input
+                    type="text"
+                    value={invitedBy}
+                    onChange={(e) => setInvitedBy(e.target.value)}
+                    required
+                    placeholder="Name of the inviting faculty/staff"
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-3 gap-6">
                 <div>
                   <label className="block text-white/70 text-sm font-medium mb-2">Select Hostel *</label>
                   <select
@@ -280,20 +446,6 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
                     ))}
                   </select>
                 </div>
-                <div>
-                  <label className="block text-white/70 text-sm font-medium mb-2">Invited By (Staff Name) *</label>
-                  <input
-                    type="text"
-                    value={invitedBy}
-                    onChange={(e) => setInvitedBy(e.target.value)}
-                    required
-                    placeholder="Name of the inviting staff member"
-                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              <div className="grid md:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-white/70 text-sm font-medium mb-2">Check-in Date *</label>
                   <input
@@ -319,36 +471,67 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
               </div>
 
               <div>
-                <label className="block text-white/70 text-sm font-medium mb-2">Purpose of Visit *</label>
+                <label className="block text-white/70 text-sm font-medium mb-2">Additional Notes (Optional)</label>
                 <textarea
                   value={purpose}
                   onChange={(e) => setPurpose(e.target.value)}
-                  required
                   rows={2}
-                  placeholder="Describe the purpose of this visit (e.g., Conference, Workshop, Research Collaboration)"
+                  placeholder="Any special requirements or additional information..."
                   className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none resize-none"
                 />
               </div>
 
               <div className="border-t border-white/10 pt-6">
-                <div className="flex items-center justify-between mb-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
                   <h3 className="text-lg font-bold text-white flex items-center gap-2">
                     <svg className="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
                     </svg>
                     Guest Details ({guests.length})
                   </h3>
-                  <button
-                    type="button"
-                    onClick={addGuest}
-                    className="flex items-center gap-2 bg-purple-500/20 text-purple-400 px-4 py-2 rounded-lg hover:bg-purple-500/30 transition-colors text-sm font-medium"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                    </svg>
-                    Add Guest
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={downloadTemplate}
+                      className="flex items-center gap-2 bg-slate-700 text-white/80 px-3 py-2 rounded-lg hover:bg-slate-600 transition-colors text-sm"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                      </svg>
+                      Download Template
+                    </button>
+                    <label className="flex items-center gap-2 bg-green-500/20 text-green-400 px-3 py-2 rounded-lg hover:bg-green-500/30 transition-colors text-sm cursor-pointer">
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                      </svg>
+                      {isParsingFile ? 'Parsing...' : 'Upload Excel'}
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".xlsx,.xls,.csv"
+                        onChange={handleFileUpload}
+                        className="hidden"
+                        disabled={isParsingFile}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={addGuest}
+                      className="flex items-center gap-2 bg-purple-500/20 text-purple-400 px-3 py-2 rounded-lg hover:bg-purple-500/30 transition-colors text-sm font-medium"
+                    >
+                      <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                      </svg>
+                      Add Guest
+                    </button>
+                  </div>
                 </div>
+
+                {uploadError && (
+                  <div className="mb-4 p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-red-400 text-sm">
+                    {uploadError}
+                  </div>
+                )}
 
                 <div className="space-y-4">
                   {guests.map((guest, index) => (
