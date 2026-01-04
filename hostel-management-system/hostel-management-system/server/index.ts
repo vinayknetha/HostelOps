@@ -1340,7 +1340,6 @@ app.get('/api/public/booking-status', async (req, res) => {
       SELECT DISTINCT ON (b.bookingid)
         b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
         b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
-        b.paymentlink, b.receipturl,
         g.firstname as guest_firstname, g.lastname as guest_lastname,
         g.email as guest_email, g.phone as guest_phone,
         h.hostelname,
@@ -1356,7 +1355,6 @@ app.get('/api/public/booking-status', async (req, res) => {
         AND (b.bookingnumber = $2 OR b.bookingid::text = $2)
       GROUP BY b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
         b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
-        b.paymentlink, b.receipturl,
         g.firstname, g.lastname, g.email, g.phone, h.hostelname, u.firstname, u.lastname
     `, [email, bookingId]);
     
@@ -1366,18 +1364,18 @@ app.get('/api/public/booking-status', async (req, res) => {
     
     const booking = bookingResult.rows[0];
     
-    // Get approval workflow history
+    // Get approval history for this booking
     const approvalResult = await pool.query(`
       SELECT 
-        aw.approvallevel,
-        aw.status,
-        aw.remarks,
-        aw.approvedat,
+        ah.levelorder as approvallevel,
+        ah.action as status,
+        ah.comments as remarks,
+        ah.actionat as approvedat,
         u.firstname || ' ' || u.lastname as approvedby
-      FROM approvalworkflows aw
-      LEFT JOIN users u ON aw.approvedbyuserid = u.userid
-      WHERE aw.bookingid = $1
-      ORDER BY aw.approvallevel
+      FROM approvalhistory ah
+      LEFT JOIN users u ON ah.approveruserid = u.userid
+      WHERE ah.bookingid = $1
+      ORDER BY ah.levelorder
     `, [booking.bookingid]);
     
     // Build approval steps array
@@ -1389,12 +1387,14 @@ app.get('/api/public/booking-status', async (req, res) => {
       
       let stepStatus: string;
       if (approval) {
-        stepStatus = approval.status.toLowerCase();
+        stepStatus = approval.status?.toLowerCase() === 'approve' ? 'approved' : 
+                     approval.status?.toLowerCase() === 'reject' ? 'rejected' : 
+                     approval.status?.toLowerCase() || 'pending';
       } else {
         // Check if previous levels are approved
         const prevApproved = approvalResult.rows
           .filter(a => a.approvallevel < level)
-          .every(a => a.status.toLowerCase() === 'approved');
+          .every(a => a.status?.toLowerCase() === 'approve' || a.status?.toLowerCase() === 'approved');
         
         if (level === 1 && !approval) {
           stepStatus = 'pending';
@@ -1433,8 +1433,6 @@ app.get('/api/public/booking-status', async (req, res) => {
       invitedby: booking.invitedby || 'Staff',
       createdat: booking.createdat,
       approvalSteps,
-      paymentLink: booking.paymentlink,
-      receiptUrl: booking.receipturl,
     });
   } catch (error) {
     console.error('Error fetching public booking status:', error);
