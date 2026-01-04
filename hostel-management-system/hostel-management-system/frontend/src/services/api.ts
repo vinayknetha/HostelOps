@@ -52,6 +52,9 @@ export interface UserDto {
   designation?: string;
   profileImage?: string;
   roles: string[];
+  hostelId?: string;
+  hostelName?: string;
+  isActive?: boolean;
 }
 
 // Booking Types

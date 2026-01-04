@@ -23,9 +23,7 @@ const PublicBookingPage = lazy(() => import('./pages/PublicBookingPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-const ProfilePage = lazy(() => Promise.resolve({ 
-  default: () => <PlaceholderPage title="Profile" /> 
-}));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 
 // Query Client configuration
 const queryClient = new QueryClient({
