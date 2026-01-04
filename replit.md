@@ -78,6 +78,13 @@ The frontend runs on port 5000 with Vite dev server.
 | DELETE | /api/gallery/:imageId | Soft delete a gallery image |
 | POST | /api/uploads/request-url | Get presigned URL for file upload |
 | GET | /objects/:objectPath | Retrieve uploaded object |
+| GET | /api/public/booking-status | Public booking status lookup (email + bookingId) |
+| GET | /api/public/demo-bookings | Demo bookings for testing (dev only) |
+
+## Test Booking Data
+| Booking # | Guest | Status | Description |
+|-----------|-------|--------|-------------|
+| BKM-COMPLETE-001 | Prof. Ramesh Sharma (ramesh.sharma@iisc.ac.in) | Confirmed | Full workflow complete: 3 approvals, room A-001, payment completed |
 
 ## Object Storage Integration
 - Uses Replit Object Storage with presigned URL upload flow

@@ -1317,7 +1317,7 @@ app.get('/api/public/demo-bookings', async (req, res) => {
       LEFT JOIN rooms r ON br.roomid = r.roomid
       LEFT JOIN hostels h ON r.hostelid = h.hostelid
       ORDER BY b.createdat DESC
-      LIMIT 5
+      LIMIT 10
     `);
     res.json(result.rows);
   } catch (error) {
@@ -1363,6 +1363,27 @@ app.get('/api/public/booking-status', async (req, res) => {
     }
     
     const booking = bookingResult.rows[0];
+    
+    // Get payment details
+    const paymentResult = await pool.query(`
+      SELECT paymentnumber, amount, paymentmethod, gatewayname, gatewaypaymentid,
+             status, receiptnumber, receipturl, completedat
+      FROM payments
+      WHERE bookingid = $1
+      ORDER BY createdat DESC
+      LIMIT 1
+    `, [booking.bookingid]);
+    const payment = paymentResult.rows[0] || null;
+    
+    // Get room details
+    const roomResult = await pool.query(`
+      SELECT r.roomnumber, r.floornumber, rt.typename as roomtype, br.dailyrate, br.totalamount
+      FROM bookingrooms br
+      JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN roomtypes rt ON r.roomtypeid = rt.roomtypeid
+      WHERE br.bookingid = $1
+    `, [booking.bookingid]);
+    const rooms = roomResult.rows;
     
     // Get approval history for this booking
     const approvalResult = await pool.query(`
@@ -1433,6 +1454,24 @@ app.get('/api/public/booking-status', async (req, res) => {
       invitedby: booking.invitedby || 'Staff',
       createdat: booking.createdat,
       approvalSteps,
+      rooms: rooms.map(r => ({
+        roomnumber: r.roomnumber,
+        floor: r.floornumber,
+        roomtype: r.roomtype,
+        dailyrate: r.dailyrate,
+        totalamount: r.totalamount,
+      })),
+      payment: payment ? {
+        paymentnumber: payment.paymentnumber,
+        amount: payment.amount,
+        method: payment.paymentmethod,
+        gateway: payment.gatewayname,
+        transactionid: payment.gatewaypaymentid,
+        status: payment.status,
+        receiptnumber: payment.receiptnumber,
+        receipturl: payment.receipturl,
+        completedat: payment.completedat,
+      } : null,
     });
   } catch (error) {
     console.error('Error fetching public booking status:', error);

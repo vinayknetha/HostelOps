@@ -18,6 +18,26 @@ interface ApprovalStep {
   remarks?: string;
 }
 
+interface RoomInfo {
+  roomnumber: string;
+  floor: number;
+  roomtype: string;
+  dailyrate: number;
+  totalamount: number;
+}
+
+interface PaymentInfo {
+  paymentnumber: string;
+  amount: number;
+  method: string;
+  gateway: string;
+  transactionid: string;
+  status: string;
+  receiptnumber: string;
+  receipturl: string;
+  completedat: string;
+}
+
 interface BookingDetails {
   bookingid: string;
   bookingnumber: string;
@@ -36,8 +56,8 @@ interface BookingDetails {
   invitedby: string;
   createdat: string;
   approvalSteps: ApprovalStep[];
-  paymentLink?: string;
-  receiptUrl?: string;
+  rooms: RoomInfo[];
+  payment: PaymentInfo | null;
 }
 
 const BookingStatusPage: React.FC = () => {
@@ -422,19 +442,108 @@ const BookingStatusPage: React.FC = () => {
                       <p className="text-white/60 text-sm">Your booking has been confirmed. We look forward to hosting you!</p>
                     </div>
                   </div>
-                  {booking.receiptUrl && (
-                    <a
-                      href={booking.receiptUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-4 block w-full bg-green-500 text-white font-bold py-3 px-6 rounded-xl text-center hover:bg-green-600 transition-colors"
-                    >
-                      Download Receipt
-                    </a>
-                  )}
                 </div>
               )}
             </div>
+
+            {booking.rooms && booking.rooms.length > 0 && (
+              <div className="bg-white/5 backdrop-blur-lg rounded-2xl border border-white/10 p-8">
+                <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
+                  <svg className="w-6 h-6 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                  </svg>
+                  Room Assignment
+                </h3>
+                <div className="space-y-4">
+                  {booking.rooms.map((room, idx) => (
+                    <div key={idx} className="bg-white/5 rounded-xl p-4 border border-white/10">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="text-white font-semibold text-lg">Room {room.roomnumber}</p>
+                          <p className="text-white/60 text-sm">Floor {room.floor} | {room.roomtype}</p>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-white/50 text-sm">Daily Rate</p>
+                          <p className="text-white font-medium">Rs. {room.dailyrate?.toLocaleString() || '-'}</p>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {booking.payment && (
+              <div className="bg-white/5 backdrop-blur-lg rounded-2xl border border-white/10 p-8">
+                <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
+                  <svg className="w-6 h-6 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
+                  </svg>
+                  Payment Details
+                </h3>
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                    <span className="text-white/60">Payment Number</span>
+                    <span className="text-white font-medium">{booking.payment.paymentnumber}</span>
+                  </div>
+                  <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                    <span className="text-white/60">Amount Paid</span>
+                    <span className="text-green-400 font-bold text-lg">Rs. {booking.payment.amount?.toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                    <span className="text-white/60">Payment Method</span>
+                    <span className="text-white">{booking.payment.method} {booking.payment.gateway && `(${booking.payment.gateway})`}</span>
+                  </div>
+                  {booking.payment.transactionid && (
+                    <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                      <span className="text-white/60">Transaction ID</span>
+                      <span className="text-white font-mono text-sm">{booking.payment.transactionid}</span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between pb-4 border-b border-white/10">
+                    <span className="text-white/60">Status</span>
+                    <span className={`font-medium ${booking.payment.status === 'Completed' ? 'text-green-400' : 'text-amber-400'}`}>
+                      {booking.payment.status}
+                    </span>
+                  </div>
+                  {booking.payment.completedat && (
+                    <div className="flex items-center justify-between">
+                      <span className="text-white/60">Completed On</span>
+                      <span className="text-white">{formatDateTime(booking.payment.completedat)}</span>
+                    </div>
+                  )}
+                </div>
+                
+                {booking.payment.receiptnumber && (
+                  <div className="mt-6 p-4 bg-green-500/10 border border-green-500/30 rounded-xl">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <svg className="w-5 h-5 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <div>
+                          <p className="text-green-400 font-medium">Receipt #{booking.payment.receiptnumber}</p>
+                          <p className="text-white/60 text-sm">Payment receipt is available for download</p>
+                        </div>
+                      </div>
+                      {booking.payment.receipturl && (
+                        <a
+                          href={booking.payment.receipturl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-2 bg-green-500 text-white font-medium py-2 px-4 rounded-lg hover:bg-green-600 transition-colors"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                          </svg>
+                          Download
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
 
             <p className="text-center text-white/40 text-sm">
               Booking submitted on {formatDateTime(booking.createdat)}
