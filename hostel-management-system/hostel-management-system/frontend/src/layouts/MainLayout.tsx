@@ -314,14 +314,14 @@ const Header: React.FC = () => {
                       className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700"
                     >
                       <Icons.User className="w-4 h-4" />
-                      Profile
+                      User Profile
                     </Link>
                     <Link
                       to="/settings"
                       className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700"
                     >
                       <Icons.Settings className="w-4 h-4" />
-                      Settings
+                      User Settings
                     </Link>
                     <hr className="my-2 border-neutral-200 dark:border-neutral-700" />
                     <button
