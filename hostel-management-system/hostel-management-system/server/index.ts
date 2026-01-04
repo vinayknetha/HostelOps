@@ -1297,8 +1297,12 @@ app.post('/api/payment/:token/process', async (req, res) => {
   }
 });
 
-// Demo bookings endpoint for testing
+// Demo bookings endpoint for testing - DEVELOPMENT ONLY
 app.get('/api/public/demo-bookings', async (req, res) => {
+  if (process.env.NODE_ENV === 'production') {
+    return res.status(404).json({ error: 'Not available' });
+  }
+  
   try {
     const result = await pool.query(`
       SELECT 
