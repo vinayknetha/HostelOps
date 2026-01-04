@@ -317,7 +317,7 @@ const Header: React.FC = () => {
                       User Profile
                     </Link>
                     <Link
-                      to="/settings"
+                      to="/user-settings"
                       className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-700"
                     >
                       <Icons.Settings className="w-4 h-4" />
