@@ -183,6 +183,9 @@ const Navbar: React.FC = () => {
               {item}
             </button>
           ))}
+          <Link to="/booking-status" className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm tracking-wide">
+            View Booking
+          </Link>
           <Link to="/login" className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm tracking-wide">
             Login
           </Link>
@@ -218,6 +221,9 @@ const Navbar: React.FC = () => {
               {item}
             </button>
           ))}
+          <Link to="/booking-status" className="block w-full text-left text-white/80 hover:text-amber-400 py-2 font-medium">
+            View Booking
+          </Link>
           <Link to="/login" className="block w-full text-left text-white/80 hover:text-amber-400 py-2 font-medium">
             Login
           </Link>

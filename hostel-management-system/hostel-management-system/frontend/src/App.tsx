@@ -20,6 +20,7 @@ const GuestsPage = lazy(() => import('./pages/GuestsPage'));
 const HostelsPage = lazy(() => import('./pages/HostelsPage'));
 const HostelEditPage = lazy(() => import('./pages/HostelEditPage'));
 const PublicBookingPage = lazy(() => import('./pages/PublicBookingPage'));
+const BookingStatusPage = lazy(() => import('./pages/BookingStatusPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -135,6 +136,7 @@ const App: React.FC = () => {
               {/* Public routes */}
               <Route path="/" element={<LandingPage />} />
               <Route path="/newbooking" element={<PublicBookingPage />} />
+              <Route path="/booking-status" element={<BookingStatusPage />} />
               <Route
                 path="/login"
                 element={
