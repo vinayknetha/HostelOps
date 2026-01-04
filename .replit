@@ -38,27 +38,24 @@ outputType = "webview"
 name = "API Server"
 author = "agent"
 
-[[workflows.workflow.tasks]]
-task = "shell.exec"
-args = "cd hostel-management-system/hostel-management-system/server && npm run dev"
-waitForPort = 3001
-
 [workflows.workflow.metadata]
 outputType = "console"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "cd hostel-management-system/hostel-management-system/server && PORT=3001 npm run dev"
+waitForPort = 3001
 
 [[ports]]
 localPort = 3001
 externalPort = 3001
 
 [[ports]]
-localPort = 5000
-externalPort = 80
-
-[[ports]]
 localPort = 5001
 externalPort = 3000
 
 [deployment]
-deploymentTarget = "static"
-build = ["npm", "run", "build"]
+deploymentTarget = "autoscale"
+build = ["bash", "-c", "cd hostel-management-system/hostel-management-system/frontend && npm run build"]
 publicDir = "hostel-management-system/hostel-management-system/frontend/dist"
+run = ["bash", "-c", "cd hostel-management-system/hostel-management-system/server && npm run start"]
