@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn, Button, Avatar, Badge, IconButton, Icons } from '../components/ui';
@@ -17,15 +17,12 @@ const navigationItems = [
     icon: Icons.CalendarDays,
     path: '/bookings',
     roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER', 'STAFF', 'DEPT_HEAD'],
-    badge: 3,
   },
   {
     label: 'Approvals',
     icon: Icons.ClipboardCheck,
     path: '/approvals',
     roles: ['TENANT_ADMIN', 'HOSTEL_ADMIN', 'DEPT_HEAD'],
-    badge: 8,
-    badgeVariant: 'warning' as const,
   },
   {
     label: 'Rooms',
@@ -70,8 +67,50 @@ const Sidebar: React.FC = () => {
   const location = useLocation();
   const { user, hasAnyRole } = useAuthStore();
   const { sidebarCollapsed, toggleSidebarCollapsed } = useUIStore();
+  const [counts, setCounts] = useState<{
+    bookings: number;
+    pendingApprovals: number;
+    rooms: number;
+    guests: number;
+    hostels: number;
+  }>({ bookings: 0, pendingApprovals: 0, rooms: 0, guests: 0, hostels: 0 });
 
-  const filteredNavItems = navigationItems.filter(item => hasAnyRole(item.roles));
+  useEffect(() => {
+    const fetchCounts = async () => {
+      try {
+        const [bookingsRes, approvalsRes, roomsRes, guestsRes, hostelsRes] = await Promise.all([
+          fetch('/api/bookings').then(r => r.json()).catch(() => []),
+          fetch('/api/approvals').then(r => r.json()).catch(() => []),
+          fetch('/api/rooms').then(r => r.json()).catch(() => []),
+          fetch('/api/guests').then(r => r.json()).catch(() => []),
+          fetch('/api/hostels').then(r => r.json()).catch(() => []),
+        ]);
+        setCounts({
+          bookings: Array.isArray(bookingsRes) ? bookingsRes.length : 0,
+          pendingApprovals: Array.isArray(approvalsRes) ? approvalsRes.length : 0,
+          rooms: Array.isArray(roomsRes) ? roomsRes.length : 0,
+          guests: Array.isArray(guestsRes) ? guestsRes.length : 0,
+          hostels: Array.isArray(hostelsRes) ? hostelsRes.length : 0,
+        });
+      } catch (error) {
+        console.error('Error fetching counts:', error);
+      }
+    };
+    fetchCounts();
+    const interval = setInterval(fetchCounts, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const getNavItemsWithCounts = () => navigationItems.map(item => {
+    if (item.label === 'Bookings') return { ...item, badge: counts.bookings || undefined };
+    if (item.label === 'Approvals') return { ...item, badge: counts.pendingApprovals || undefined, badgeVariant: 'warning' as const };
+    if (item.label === 'Rooms') return { ...item, badge: counts.rooms || undefined };
+    if (item.label === 'Guests') return { ...item, badge: counts.guests || undefined };
+    if (item.label === 'Hostels') return { ...item, badge: counts.hostels || undefined };
+    return item;
+  });
+
+  const filteredNavItems = getNavItemsWithCounts().filter(item => hasAnyRole(item.roles));
 
   return (
     <aside
@@ -130,14 +169,14 @@ const Sidebar: React.FC = () => {
               {!sidebarCollapsed && (
                 <>
                   <span className="font-medium flex-1">{item.label}</span>
-                  {item.badge && (
-                    <Badge variant={item.badgeVariant || 'primary'} size="sm">
+                  {'badge' in item && item.badge && (
+                    <Badge variant={'badgeVariant' in item && item.badgeVariant ? item.badgeVariant : 'primary'} size="sm">
                       {item.badge}
                     </Badge>
                   )}
                 </>
               )}
-              {sidebarCollapsed && item.badge && (
+              {sidebarCollapsed && 'badge' in item && item.badge && (
                 <span className="absolute top-1 right-1 w-2 h-2 bg-primary-500 rounded-full" />
               )}
               {/* Tooltip for collapsed state */}
