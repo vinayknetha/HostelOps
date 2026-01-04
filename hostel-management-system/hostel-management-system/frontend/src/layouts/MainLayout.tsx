@@ -78,11 +78,15 @@ const Sidebar: React.FC = () => {
   useEffect(() => {
     const fetchCounts = async () => {
       try {
+        const isWarden = hasAnyRole(['WARDEN', 'CARETAKER']);
+        const hostelId = isWarden && user?.hostelId ? user.hostelId : null;
+        const hostelParam = hostelId ? `?hostelId=${hostelId}` : '';
+        
         const [bookingsRes, approvalsRes, roomsRes, guestsRes, hostelsRes] = await Promise.all([
-          fetch('/api/bookings').then(r => r.json()).catch(() => []),
+          fetch(`/api/bookings${hostelParam}`).then(r => r.json()).catch(() => []),
           fetch('/api/approvals').then(r => r.json()).catch(() => []),
-          fetch('/api/rooms').then(r => r.json()).catch(() => []),
-          fetch('/api/guests').then(r => r.json()).catch(() => []),
+          fetch(`/api/rooms${hostelParam}`).then(r => r.json()).catch(() => []),
+          fetch(`/api/guests${hostelParam}`).then(r => r.json()).catch(() => []),
           fetch('/api/hostels').then(r => r.json()).catch(() => []),
         ]);
         setCounts({
@@ -99,7 +103,7 @@ const Sidebar: React.FC = () => {
     fetchCounts();
     const interval = setInterval(fetchCounts, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [user?.hostelId, hasAnyRole]);
 
   const getNavItemsWithCounts = () => navigationItems.map(item => {
     if (item.label === 'Bookings') return { ...item, badge: counts.bookings || undefined };
