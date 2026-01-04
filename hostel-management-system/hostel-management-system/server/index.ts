@@ -1,10 +1,15 @@
 import express from 'express';
 import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { Pool } from 'pg';
 import { registerObjectStorageRoutes } from './replit_integrations/object_storage';
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
 const app = express();
-const PORT = 3001;
+const PORT = process.env.PORT || 5000;
 
 app.use(cors());
 app.use(express.json());
@@ -1138,6 +1143,17 @@ app.post('/api/payment/:token/process', async (req, res) => {
   }
 });
 
+// Serve static files from frontend build in production
+const frontendDistPath = path.join(__dirname, '../frontend/dist');
+app.use(express.static(frontendDistPath));
+
+// Handle client-side routing - serve index.html for all non-API routes
+app.get('*', (req, res) => {
+  if (!req.path.startsWith('/api') && !req.path.startsWith('/objects')) {
+    res.sendFile(path.join(frontendDistPath, 'index.html'));
+  }
+});
+
 app.listen(PORT, '0.0.0.0', () => {
-  console.log(`API Server running on port ${PORT}`);
+  console.log(`Server running on port ${PORT}`);
 });
