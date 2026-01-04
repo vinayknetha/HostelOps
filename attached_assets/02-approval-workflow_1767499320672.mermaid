@@ -1,0 +1,84 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#c9a227'}}}%%
+
+flowchart TB
+    subgraph APPROVAL["✅ MULTI-LEVEL APPROVAL WORKFLOW"]
+        direction TB
+        
+        START((📋 Booking<br/>Submitted))
+        
+        subgraph L1["🔵 LEVEL 1 - Inviting Staff"]
+            A1[Notification Sent<br/>to Inviting Staff]
+            A2[Review Booking<br/>Details]
+            A3{Approve?}
+            A4[Add Comments<br/>if any]
+        end
+        
+        subgraph L2["🟠 LEVEL 2 - Reporting Authority"]
+            B1[Escalate to<br/>Reporting Authority]
+            B2[Review Request<br/>+ L1 Comments]
+            B3{Approve?}
+            B4[Add Comments<br/>if any]
+        end
+        
+        subgraph L3["🟣 LEVEL 3 - Hostel Admin"]
+            C1[Final Review by<br/>Hostel Admin]
+            C2[Verify Room<br/>Availability]
+            C3{Approve?}
+            C4[Confirm Allocation]
+        end
+        
+        subgraph REJECT["❌ Rejection Flow"]
+            R1[Mark as Rejected]
+            R2[Record Rejection<br/>Reason]
+            R3[Notify Guest<br/>& Stakeholders]
+        end
+        
+        subgraph SUCCESS["✨ Approval Success"]
+            S1[Mark as Approved]
+            S2[Generate Payment<br/>Link]
+            S3[Send to Guest]
+            S4[Proceed to<br/>Payment]
+        end
+        
+        END1((🔴 Booking<br/>Rejected))
+        END2((🟢 Proceed to<br/>Payment))
+    end
+    
+    START --> A1
+    A1 --> A2
+    A2 --> A3
+    A3 -->|No| R1
+    A3 -->|Yes| A4
+    A4 --> B1
+    
+    B1 --> B2
+    B2 --> B3
+    B3 -->|No| R1
+    B3 -->|Yes| B4
+    B4 --> C1
+    
+    C1 --> C2
+    C2 --> C3
+    C3 -->|No| R1
+    C3 -->|Yes| C4
+    C4 --> S1
+    
+    R1 --> R2
+    R2 --> R3
+    R3 --> END1
+    
+    S1 --> S2
+    S2 --> S3
+    S3 --> S4
+    S4 --> END2
+
+    style START fill:#3b82f6,stroke:#2563eb
+    style END1 fill:#ef4444,stroke:#dc2626
+    style END2 fill:#22c55e,stroke:#16a34a
+    style R1 fill:#ef4444
+    style R2 fill:#ef4444
+    style R3 fill:#ef4444
+    style S1 fill:#22c55e
+    style S2 fill:#22c55e
+    style S3 fill:#22c55e
+    style S4 fill:#22c55e

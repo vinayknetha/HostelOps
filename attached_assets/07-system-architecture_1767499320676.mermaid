@@ -1,0 +1,75 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#c9a227'}}}%%
+
+flowchart TB
+    subgraph ARCH["🏗️ NITC HOSTEL MANAGEMENT SYSTEM - ARCHITECTURE"]
+        direction TB
+        
+        subgraph USERS["👥 USERS"]
+            U1[👤 Guest]
+            U2[👨‍🏫 Faculty/Staff]
+            U3[🏛️ Department]
+            U4[👨‍💼 Warden]
+            U5[⚙️ Admin]
+            U6[💰 Accounts]
+        end
+        
+        subgraph FRONTEND["🖥️ FRONTEND LAYER"]
+            direction LR
+            F1[📱 Static Website<br/>HTML5/CSS3/JS]
+            F2[🌐 Booking Portal<br/>React/Bootstrap]
+            F3[📊 Admin Dashboard<br/>React]
+            F4[📲 Mobile Interface<br/>Responsive]
+        end
+        
+        subgraph API["⚡ API GATEWAY"]
+            AG[.NET Core Web API<br/>RESTful Services<br/>JWT Authentication]
+        end
+        
+        subgraph SERVICES["⚙️ BACKEND SERVICES (.NET Core)"]
+            direction LR
+            S1[📋 Booking<br/>Service]
+            S2[✅ Approval<br/>Workflow]
+            S3[💳 Payment<br/>Service]
+            S4[🏨 Room<br/>Management]
+            S5[📧 Notification<br/>Service]
+            S6[📊 Report<br/>Engine]
+            S7[🔐 Auth<br/>Service]
+        end
+        
+        subgraph EXTERNAL["🌍 EXTERNAL INTEGRATIONS"]
+            direction LR
+            E1[💳 Payment Gateway<br/>UPI/Card/NetBanking]
+            E2[📱 SMS Gateway<br/>OTP & Alerts]
+            E3[📧 Email Service<br/>SMTP]
+        end
+        
+        subgraph DATA["🗄️ DATA LAYER"]
+            direction LR
+            DB[(MS SQL Server<br/>Database)]
+            CACHE[(Redis Cache<br/>Sessions)]
+            FILES[(File Storage<br/>Documents)]
+        end
+        
+        subgraph INFRA["☁️ INFRASTRUCTURE"]
+            direction LR
+            I1[🔒 SSL/TLS]
+            I2[📈 Logging]
+            I3[🔄 Load Balancer]
+            I4[💾 Backup]
+        end
+    end
+    
+    U1 & U2 & U3 & U4 & U5 & U6 --> FRONTEND
+    FRONTEND --> AG
+    AG --> SERVICES
+    SERVICES --> EXTERNAL
+    SERVICES --> DATA
+    DATA --> INFRA
+
+    style USERS fill:#3b82f6,stroke:#2563eb
+    style FRONTEND fill:#8b5cf6,stroke:#7c3aed
+    style API fill:#c9a227,stroke:#a8851d
+    style SERVICES fill:#22c55e,stroke:#16a34a
+    style EXTERNAL fill:#f59e0b,stroke:#d97706
+    style DATA fill:#ef4444,stroke:#dc2626
+    style INFRA fill:#06b6d4,stroke:#0891b2

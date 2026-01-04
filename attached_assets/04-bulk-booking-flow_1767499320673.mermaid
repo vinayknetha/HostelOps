@@ -1,0 +1,102 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#c9a227'}}}%%
+
+flowchart TD
+    subgraph BULK["📦 BULK BOOKING WORKFLOW - Programs & Events"]
+        direction TB
+        
+        START((🏛️ Department<br/>Initiates))
+        
+        subgraph REQUEST["📝 Request Submission"]
+            R1[Access Department<br/>Booking Portal]
+            R2[Enter Event Details<br/>• Event Name<br/>• Date Range<br/>• Guest Count]
+            R3[Upload Guest List<br/>Excel Format]
+            R4[Validate Excel Data<br/>Name, Contact, ID]
+        end
+        
+        subgraph VALIDATE["✔️ Validation"]
+            V1{Data<br/>Valid?}
+            V2[Show Validation<br/>Errors]
+            V3[Check Bulk Room<br/>Availability]
+            V4{Rooms<br/>Sufficient?}
+            V5[Suggest Alternative<br/>Dates/Partial]
+        end
+        
+        subgraph APPROVE["✅ Department Approval"]
+            A1[Route to Reporting<br/>Authority]
+            A2[Review Request<br/>& Guest List]
+            A3{Approve?}
+            A4[Record Rejection<br/>Reason]
+        end
+        
+        subgraph RESERVE["🏨 Room Reservation"]
+            RS1[Reserve Rooms<br/>in Bulk]
+            RS2[Auto-Assign Guests<br/>to Rooms]
+            RS3[Generate Allocation<br/>Summary]
+            RS4[Block Dates in<br/>Calendar]
+        end
+        
+        subgraph NOTIFY["📧 Notifications"]
+            N1[Notify Department<br/>Contact]
+            N2[Notify Caretaker<br/>/ Hostel Office]
+            N3[Send Guest List<br/>to Warden]
+        end
+        
+        subgraph SETTLE["💰 Settlement"]
+            S1[Generate Invoice<br/>for Department]
+            S2[Internal Settlement<br/>Dept → Hostel Office]
+            S3[Finance<br/>Reconciliation]
+        end
+        
+        subgraph REPORT["📊 Reporting"]
+            RP1[Generate Summary<br/>Report]
+            RP2[Accommodation<br/>Statistics]
+            RP3[Audit Trail<br/>Documentation]
+        end
+        
+        END1((❌ Request<br/>Failed))
+        END2((✅ Bulk Booking<br/>Complete))
+    end
+    
+    START --> R1
+    R1 --> R2
+    R2 --> R3
+    R3 --> R4
+    R4 --> V1
+    
+    V1 -->|No| V2
+    V2 --> R3
+    V1 -->|Yes| V3
+    V3 --> V4
+    V4 -->|No| V5
+    V5 --> END1
+    V4 -->|Yes| A1
+    
+    A1 --> A2
+    A2 --> A3
+    A3 -->|No| A4
+    A4 --> END1
+    A3 -->|Yes| RS1
+    
+    RS1 --> RS2
+    RS2 --> RS3
+    RS3 --> RS4
+    RS4 --> N1
+    
+    N1 --> N2
+    N2 --> N3
+    N3 --> S1
+    
+    S1 --> S2
+    S2 --> S3
+    S3 --> RP1
+    
+    RP1 --> RP2
+    RP2 --> RP3
+    RP3 --> END2
+
+    style START fill:#8b5cf6,stroke:#7c3aed
+    style END1 fill:#ef4444,stroke:#dc2626
+    style END2 fill:#22c55e,stroke:#16a34a
+    style V1 fill:#f59e0b,stroke:#d97706
+    style V4 fill:#f59e0b,stroke:#d97706
+    style A3 fill:#f59e0b,stroke:#d97706

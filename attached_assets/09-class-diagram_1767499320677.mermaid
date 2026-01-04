@@ -1,0 +1,190 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#c9a227'}}}%%
+
+classDiagram
+    direction TB
+    
+    class User {
+        +UUID userId
+        +String email
+        +String firstName
+        +String lastName
+        +String phone
+        +String department
+        +String designation
+        +UserRole role
+        +Boolean isActive
+        +login()
+        +logout()
+        +updateProfile()
+    }
+    
+    class Guest {
+        +UUID guestId
+        +String firstName
+        +String lastName
+        +String email
+        +String phone
+        +String idProofType
+        +String idProofNumber
+        +String organization
+        +Address address
+        +register()
+        +updateDetails()
+    }
+    
+    class Booking {
+        +UUID bookingId
+        +String bookingNumber
+        +BookingType type
+        +Date checkInDate
+        +Date checkOutDate
+        +String purpose
+        +BookingStatus status
+        +Decimal totalAmount
+        +PaymentStatus paymentStatus
+        +create()
+        +submit()
+        +cancel()
+        +checkIn()
+        +checkOut()
+    }
+    
+    class Room {
+        +UUID roomId
+        +String roomNumber
+        +Int floorNumber
+        +String blockName
+        +Int bedCount
+        +RoomStatus status
+        +JSON amenities
+        +checkAvailability()
+        +block()
+        +release()
+        +setMaintenance()
+    }
+    
+    class Hostel {
+        +UUID hostelId
+        +String hostelCode
+        +String hostelName
+        +HostelType type
+        +Int totalRooms
+        +Int totalBeds
+        +String address
+        +addRoom()
+        +getAvailableRooms()
+        +getOccupancyStats()
+    }
+    
+    class Payment {
+        +UUID paymentId
+        +String paymentNumber
+        +Decimal amount
+        +PaymentMethod method
+        +PaymentStatus status
+        +String transactionId
+        +DateTime paymentDate
+        +initiate()
+        +verify()
+        +refund()
+    }
+    
+    class Approval {
+        +UUID approvalId
+        +Int levelOrder
+        +ApprovalAction action
+        +String comments
+        +DateTime actionDate
+        +approve()
+        +reject()
+        +escalate()
+    }
+    
+    class RoomType {
+        +UUID roomTypeId
+        +String typeName
+        +Int maxOccupancy
+        +Decimal defaultTariff
+        +JSON amenities
+    }
+    
+    class Tariff {
+        +UUID tariffId
+        +String tariffName
+        +Decimal dailyRate
+        +Decimal weeklyRate
+        +Date validFrom
+        +Date validTo
+    }
+    
+    class Notification {
+        +UUID notificationId
+        +NotificationType type
+        +String recipient
+        +String subject
+        +String content
+        +NotificationStatus status
+        +send()
+        +retry()
+    }
+    
+    %% Enums
+    class BookingType {
+        <<enumeration>>
+        INDIVIDUAL
+        BULK
+        EVENT
+    }
+    
+    class BookingStatus {
+        <<enumeration>>
+        DRAFT
+        SUBMITTED
+        PENDING_APPROVAL
+        APPROVED
+        PAYMENT_PENDING
+        CONFIRMED
+        CHECKED_IN
+        CHECKED_OUT
+        CANCELLED
+        REJECTED
+    }
+    
+    class PaymentStatus {
+        <<enumeration>>
+        PENDING
+        PROCESSING
+        SUCCESS
+        FAILED
+        REFUNDED
+    }
+    
+    class RoomStatus {
+        <<enumeration>>
+        AVAILABLE
+        OCCUPIED
+        RESERVED
+        MAINTENANCE
+        BLOCKED
+    }
+    
+    %% Relationships
+    User "1" --> "*" Booking : invites
+    User "1" --> "*" Approval : approves
+    User "1" --> "0..1" Hostel : manages
+    
+    Guest "1" --> "*" Booking : makes
+    
+    Booking "*" --> "1" Guest : for
+    Booking "*" --> "*" Room : allocates
+    Booking "1" --> "*" Payment : has
+    Booking "1" --> "*" Approval : requires
+    
+    Room "*" --> "1" Hostel : belongs to
+    Room "*" --> "1" RoomType : is of type
+    
+    RoomType "1" --> "*" Tariff : has
+    
+    Booking ..> Notification : triggers
+    Payment ..> Notification : triggers
+    Approval ..> Notification : triggers
