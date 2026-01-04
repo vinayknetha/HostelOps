@@ -480,8 +480,8 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
     await client.query(`
       UPDATE bookings 
       SET currentapprovallevel = $1, 
-          status = $2, 
-          approvedat = CASE WHEN $2 = 'PaymentPending' THEN NOW() ELSE approvedat END,
+          status = $2::varchar, 
+          approvedat = CASE WHEN $2::varchar = 'PaymentPending' THEN NOW() ELSE approvedat END,
           updatedat = NOW()
       WHERE bookingid = $3
     `, [newLevel, newStatus, bookingId]);
