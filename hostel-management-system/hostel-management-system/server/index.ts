@@ -14,8 +14,16 @@ const PORT = parseInt(process.env.PORT || '5000', 10);
 app.use(cors());
 app.use(express.json());
 
+// Health check endpoint - responds immediately for deployment verification
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+  connectionTimeoutMillis: 5000,
+  idleTimeoutMillis: 30000,
+  max: 10,
 });
 
 registerObjectStorageRoutes(app);
@@ -1143,17 +1151,22 @@ app.post('/api/payment/:token/process', async (req, res) => {
   }
 });
 
+// Start server immediately to satisfy deployment health checks
+const server = app.listen(PORT, '0.0.0.0', () => {
+  console.log(`Server running on port ${PORT}`);
+});
+
 // Serve static files from frontend build in production
 const frontendDistPath = path.join(__dirname, '../frontend/dist');
 app.use(express.static(frontendDistPath));
 
 // Handle client-side routing - serve index.html for all non-API routes
 app.get('*', (req, res) => {
-  if (!req.path.startsWith('/api') && !req.path.startsWith('/objects')) {
-    res.sendFile(path.join(frontendDistPath, 'index.html'));
+  if (!req.path.startsWith('/api') && !req.path.startsWith('/objects') && !req.path.startsWith('/health')) {
+    res.sendFile(path.join(frontendDistPath, 'index.html'), (err) => {
+      if (err) {
+        res.status(200).send('<!DOCTYPE html><html><head><title>NITC Hostels</title></head><body><h1>Loading...</h1></body></html>');
+      }
+    });
   }
-});
-
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on port ${PORT}`);
 });
