@@ -95,6 +95,128 @@ app.delete('/api/gallery/:imageId', async (req, res) => {
   }
 });
 
+// Hostel Approvers API
+app.get('/api/hostels/:id/approvers', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        ha.approverid,
+        ha.hostelid,
+        ha.userid,
+        ha.approvallevel,
+        ha.isactive,
+        ha.createdat,
+        u.firstname,
+        u.lastname,
+        u.email,
+        CONCAT(u.firstname, ' ', u.lastname) as fullname
+      FROM hostelapprovers ha
+      JOIN users u ON ha.userid = u.userid
+      WHERE ha.hostelid = $1 AND ha.isactive = true
+      ORDER BY ha.approvallevel, u.firstname
+    `, [req.params.id]);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching hostel approvers:', error);
+    res.status(500).json({ error: 'Failed to fetch approvers' });
+  }
+});
+
+app.post('/api/hostels/:id/approvers', async (req, res) => {
+  try {
+    const { userId, approvalLevel } = req.body;
+    const hostelId = req.params.id;
+    
+    // Check if approver already exists
+    const existing = await pool.query(
+      'SELECT * FROM hostelapprovers WHERE hostelid = $1 AND userid = $2 AND approvallevel = $3 AND isactive = true',
+      [hostelId, userId, approvalLevel]
+    );
+    
+    if (existing.rows.length > 0) {
+      return res.status(400).json({ error: 'Approver already exists at this level' });
+    }
+    
+    const result = await pool.query(`
+      INSERT INTO hostelapprovers (hostelid, userid, approvallevel, isactive, createdat, updatedat)
+      VALUES ($1, $2, $3, true, NOW(), NOW())
+      RETURNING *
+    `, [hostelId, userId, approvalLevel]);
+    
+    // Fetch user details for response
+    const userResult = await pool.query(
+      'SELECT firstname, lastname, email FROM users WHERE userid = $1',
+      [userId]
+    );
+    
+    res.json({
+      ...result.rows[0],
+      ...userResult.rows[0],
+      fullname: `${userResult.rows[0].firstname} ${userResult.rows[0].lastname}`
+    });
+  } catch (error) {
+    console.error('Error adding hostel approver:', error);
+    res.status(500).json({ error: 'Failed to add approver' });
+  }
+});
+
+app.delete('/api/hostels/:id/approvers/:approverId', async (req, res) => {
+  try {
+    const { id: hostelId, approverId } = req.params;
+    
+    // Check how many active approvers remain at this level
+    const approverInfo = await pool.query(
+      'SELECT approvallevel FROM hostelapprovers WHERE approverid = $1',
+      [approverId]
+    );
+    
+    if (approverInfo.rows.length === 0) {
+      return res.status(404).json({ error: 'Approver not found' });
+    }
+    
+    const level = approverInfo.rows[0].approvallevel;
+    const countResult = await pool.query(
+      'SELECT COUNT(*) FROM hostelapprovers WHERE hostelid = $1 AND approvallevel = $2 AND isactive = true',
+      [hostelId, level]
+    );
+    
+    if (parseInt(countResult.rows[0].count) <= 1) {
+      return res.status(400).json({ error: 'Cannot remove the last approver at this level' });
+    }
+    
+    await pool.query(
+      'UPDATE hostelapprovers SET isactive = false, updatedat = NOW() WHERE approverid = $1',
+      [approverId]
+    );
+    
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error removing hostel approver:', error);
+    res.status(500).json({ error: 'Failed to remove approver' });
+  }
+});
+
+// Get available users for approver selection
+app.get('/api/users/available-approvers', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        u.userid,
+        u.firstname,
+        u.lastname,
+        u.email,
+        CONCAT(u.firstname, ' ', u.lastname) as fullname
+      FROM users u
+      WHERE u.isactive = true
+      ORDER BY u.firstname, u.lastname
+    `);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching available approvers:', error);
+    res.status(500).json({ error: 'Failed to fetch available approvers' });
+  }
+});
+
 app.get('/api/room-types', async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM roomtypes WHERE isactive = true ORDER BY defaulttariff');
