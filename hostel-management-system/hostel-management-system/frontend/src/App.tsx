@@ -23,6 +23,7 @@ const PublicBookingPage = lazy(() => import('./pages/PublicBookingPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const UserSettingsPage = lazy(() => import('./pages/UserSettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 
 // Query Client configuration
@@ -188,6 +189,7 @@ const App: React.FC = () => {
                   }
                 />
                 <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/user-settings" element={<UserSettingsPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
               </Route>
 
