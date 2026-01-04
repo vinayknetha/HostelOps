@@ -240,9 +240,8 @@ const LoginPage: React.FC = () => {
             <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3 text-center">
               Click a role to fill Demo Credentials
             </p>
-            <div className="grid grid-cols-4 gap-3">
+            <div className="grid grid-cols-3 gap-3">
               {[
-                { role: 'Guest', email: 'guest@nitc.ac.in', icon: Icons.User, color: 'bg-emerald-500' },
                 { role: 'Staff', email: 'staff@nitc.ac.in', icon: Icons.Briefcase, color: 'bg-blue-500' },
                 { role: 'Approver', email: 'warden.guesthouse@nitc.ac.in', icon: Icons.CheckCircle, color: 'bg-amber-500' },
                 { role: 'Admin', email: 'admin@nitc.ac.in', icon: Icons.Shield, color: 'bg-red-500' },
