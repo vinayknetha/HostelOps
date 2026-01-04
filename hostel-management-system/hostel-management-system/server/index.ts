@@ -1297,6 +1297,122 @@ app.post('/api/payment/:token/process', async (req, res) => {
   }
 });
 
+// Public booking status endpoint - no authentication required
+app.get('/api/public/booking-status', async (req, res) => {
+  try {
+    const { email, bookingId } = req.query;
+    
+    if (!email || !bookingId) {
+      return res.status(400).json({ error: 'Email and booking ID are required' });
+    }
+    
+    // Find booking by email and booking number or booking ID
+    const bookingResult = await pool.query(`
+      SELECT DISTINCT ON (b.bookingid)
+        b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
+        b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
+        b.paymentlink, b.receipturl,
+        g.firstname as guest_firstname, g.lastname as guest_lastname,
+        g.email as guest_email, g.phone as guest_phone,
+        h.hostelname,
+        u.firstname || ' ' || u.lastname as invitedby,
+        STRING_AGG(DISTINCT r.roomnumber, ', ') as roomnumbers
+      FROM bookings b
+      JOIN guests g ON b.guestid = g.guestid
+      LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+      LEFT JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      LEFT JOIN users u ON b.invitedbyuserid = u.userid
+      WHERE LOWER(g.email) = LOWER($1)
+        AND (b.bookingnumber = $2 OR b.bookingid::text = $2)
+      GROUP BY b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
+        b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
+        b.paymentlink, b.receipturl,
+        g.firstname, g.lastname, g.email, g.phone, h.hostelname, u.firstname, u.lastname
+    `, [email, bookingId]);
+    
+    if (bookingResult.rows.length === 0) {
+      return res.status(404).json({ error: 'No booking found with the provided email and booking ID' });
+    }
+    
+    const booking = bookingResult.rows[0];
+    
+    // Get approval workflow history
+    const approvalResult = await pool.query(`
+      SELECT 
+        aw.approvallevel,
+        aw.status,
+        aw.remarks,
+        aw.approvedat,
+        u.firstname || ' ' || u.lastname as approvedby
+      FROM approvalworkflows aw
+      LEFT JOIN users u ON aw.approvedbyuserid = u.userid
+      WHERE aw.bookingid = $1
+      ORDER BY aw.approvallevel
+    `, [booking.bookingid]);
+    
+    // Build approval steps array
+    const levelNames = ['Inviting Staff', 'Reporting Authority', 'Hostel Administration'];
+    const approvalSteps = [];
+    
+    for (let level = 1; level <= 3; level++) {
+      const approval = approvalResult.rows.find(a => a.approvallevel === level);
+      
+      let stepStatus: string;
+      if (approval) {
+        stepStatus = approval.status.toLowerCase();
+      } else {
+        // Check if previous levels are approved
+        const prevApproved = approvalResult.rows
+          .filter(a => a.approvallevel < level)
+          .every(a => a.status.toLowerCase() === 'approved');
+        
+        if (level === 1 && !approval) {
+          stepStatus = 'pending';
+        } else if (prevApproved && approvalResult.rows.length >= level - 1) {
+          stepStatus = 'pending';
+        } else {
+          stepStatus = 'waiting';
+        }
+      }
+      
+      approvalSteps.push({
+        level,
+        name: levelNames[level - 1],
+        status: stepStatus,
+        approvedBy: approval?.approvedby || undefined,
+        approvedAt: approval?.approvedat || undefined,
+        remarks: approval?.remarks || undefined,
+      });
+    }
+    
+    res.json({
+      bookingid: booking.bookingid,
+      bookingnumber: booking.bookingnumber,
+      guestname: `${booking.guest_firstname} ${booking.guest_lastname}`,
+      guestemail: booking.guest_email,
+      guestphone: booking.guest_phone,
+      hostelname: booking.hostelname || 'Not assigned',
+      roomnumbers: booking.roomnumbers,
+      checkindate: booking.checkindate,
+      checkoutdate: booking.checkoutdate,
+      numberofguests: booking.numberofguests,
+      totalamount: booking.totalamount,
+      status: booking.status,
+      paymentstatus: booking.paymentstatus,
+      purpose: booking.purpose,
+      invitedby: booking.invitedby || 'Staff',
+      createdat: booking.createdat,
+      approvalSteps,
+      paymentLink: booking.paymentlink,
+      receiptUrl: booking.receipturl,
+    });
+  } catch (error) {
+    console.error('Error fetching public booking status:', error);
+    res.status(500).json({ error: 'Failed to retrieve booking status' });
+  }
+});
+
 // Start server immediately to satisfy deployment health checks
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
