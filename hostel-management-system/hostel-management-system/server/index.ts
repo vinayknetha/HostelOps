@@ -374,17 +374,57 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
     
     let newStatus = booking.status;
     let newLevel = currentLevel + 1;
+    let paymentLink: string | null = null;
     
     if (currentLevel >= 3) {
-      newStatus = 'Confirmed';
+      newStatus = 'PaymentPending';
       newLevel = 3;
+      
+      const crypto = require('crypto');
+      const paymentToken = crypto.randomBytes(32).toString('hex');
+      paymentLink = `/pay/${paymentToken}`;
+      
+      await client.query(`
+        UPDATE bookings 
+        SET paymentlink = $1, 
+            paymenttoken = $2,
+            paymentlinkexpiry = NOW() + INTERVAL '48 hours'
+        WHERE bookingid = $3
+      `, [paymentLink, paymentToken, bookingId]);
+      
+      const guestResult = await client.query(
+        'SELECT g.email, g.firstname, g.lastname FROM guests g WHERE g.guestid = $1',
+        [booking.guestid]
+      );
+      const guest = guestResult.rows[0];
+      
+      if (guest) {
+        const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
+        const tenantId = tenantResult.rows[0]?.tenantid;
+        
+        await client.query(`
+          INSERT INTO notifications (
+            notificationid, tenantid, channel, recipientemail,
+            subject, body, referencetype, referenceid, status, createdat
+          ) VALUES (
+            gen_random_uuid(), $1, 'Email', $2,
+            $3, $4, 'Payment', $5, 'Pending', NOW()
+          )
+        `, [
+          tenantId,
+          guest.email,
+          `Payment Required - Booking ${booking.bookingnumber}`,
+          `Dear ${guest.firstname || 'Guest'},\n\nYour booking ${booking.bookingnumber} has been approved!\n\nPlease complete your payment within 48 hours to confirm your reservation.\n\nTotal Amount: Rs. ${booking.totalamount}\n\nPayment Link: ${paymentLink}\n\nBest regards,\nNIT Calicut Guest House`,
+          bookingId
+        ]);
+      }
     }
     
     await client.query(`
       UPDATE bookings 
       SET currentapprovallevel = $1, 
           status = $2, 
-          approvedat = CASE WHEN $2 = 'Confirmed' THEN NOW() ELSE approvedat END,
+          approvedat = CASE WHEN $2 = 'PaymentPending' THEN NOW() ELSE approvedat END,
           updatedat = NOW()
       WHERE bookingid = $3
     `, [newLevel, newStatus, bookingId]);
@@ -394,10 +434,11 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
     const updatedBooking = await pool.query('SELECT * FROM bookings WHERE bookingid = $1', [bookingId]);
     res.json({ 
       booking: updatedBooking.rows[0],
-      message: newStatus === 'Confirmed' 
-        ? 'Booking fully approved' 
+      message: newStatus === 'PaymentPending' 
+        ? 'Booking fully approved! Payment link sent to guest.' 
         : `Approved at level ${currentLevel}. Pending level ${newLevel} approval.`,
-      fullyApproved: newStatus === 'Confirmed'
+      fullyApproved: newStatus === 'PaymentPending',
+      paymentLink: paymentLink
     });
   } catch (error) {
     await client.query('ROLLBACK');
@@ -467,6 +508,7 @@ app.get('/api/dashboard/stats', async (req, res) => {
         SELECT 
           COUNT(*) as total,
           COUNT(*) FILTER (WHERE status = 'Pending') as pending,
+          COUNT(*) FILTER (WHERE status = 'PaymentPending') as payment_pending,
           COUNT(*) FILTER (WHERE status = 'Confirmed') as confirmed,
           COUNT(*) FILTER (WHERE status = 'Checked In') as checked_in,
           COUNT(*) FILTER (WHERE status = 'Completed') as completed
@@ -889,6 +931,120 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
     console.error('Error creating notifications:', error);
   }
 }
+
+app.get('/api/payment/:token', async (req, res) => {
+  try {
+    const { token } = req.params;
+    
+    if (!token || token.length !== 64) {
+      return res.status(400).json({ error: 'Invalid payment token' });
+    }
+    
+    const result = await pool.query(`
+      SELECT b.*, g.firstname, g.lastname, g.email, g.phone
+      FROM bookings b
+      LEFT JOIN guests g ON b.guestid = g.guestid
+      WHERE b.paymenttoken = $1 AND b.status = 'PaymentPending'
+    `, [token]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Payment link not found or expired' });
+    }
+    
+    const booking = result.rows[0];
+    
+    if (booking.paymentlinkexpiry && new Date(booking.paymentlinkexpiry) < new Date()) {
+      return res.status(410).json({ error: 'Payment link has expired' });
+    }
+    
+    res.json({
+      bookingNumber: booking.bookingnumber,
+      guestName: `${booking.firstname || ''} ${booking.lastname || ''}`.trim(),
+      email: booking.email,
+      checkInDate: booking.checkindate,
+      checkOutDate: booking.checkoutdate,
+      totalAmount: booking.totalamount,
+      paidAmount: booking.paidamount,
+      dueAmount: booking.totalamount - (booking.paidamount || 0),
+      expiresAt: booking.paymentlinkexpiry,
+    });
+  } catch (error) {
+    console.error('Error fetching payment details:', error);
+    res.status(500).json({ error: 'Failed to fetch payment details' });
+  }
+});
+
+app.post('/api/payment/:token/process', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    
+    const { token } = req.params;
+    const { paymentMethod, transactionId } = req.body;
+    
+    if (!token || token.length !== 64) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Invalid payment token' });
+    }
+    
+    const bookingResult = await client.query(`
+      SELECT * FROM bookings 
+      WHERE paymenttoken = $1 AND status = 'PaymentPending'
+    `, [token]);
+    
+    if (bookingResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Payment link not found or already processed' });
+    }
+    
+    const booking = bookingResult.rows[0];
+    
+    if (booking.paymentlinkexpiry && new Date(booking.paymentlinkexpiry) < new Date()) {
+      await client.query('ROLLBACK');
+      return res.status(410).json({ error: 'Payment link has expired' });
+    }
+    
+    const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
+    const tenantId = tenantResult.rows[0]?.tenantid;
+    
+    const paymentNumber = `PAY-${new Date().toISOString().slice(0,10).replace(/-/g, '')}-${String(Math.floor(Math.random() * 9999)).padStart(4, '0')}`;
+    
+    await client.query(`
+      INSERT INTO payments (
+        paymentid, tenantid, bookingid, paymentnumber, amount, paymentmethod, 
+        paymenttype, transactionid, status, createdat
+      ) VALUES (
+        gen_random_uuid(), $1, $2, $3, $4, $5, 'Full', $6, 'Completed', NOW()
+      )
+    `, [tenantId, booking.bookingid, paymentNumber, booking.totalamount, paymentMethod || 'Online', transactionId || paymentNumber]);
+    
+    await client.query(`
+      UPDATE bookings 
+      SET status = 'Confirmed', 
+          paidamount = totalamount,
+          paymentstatus = 'Completed',
+          paymentcompletedat = NOW(),
+          paymenttoken = NULL,
+          updatedat = NOW()
+      WHERE bookingid = $1
+    `, [booking.bookingid]);
+    
+    await client.query('COMMIT');
+    
+    res.json({
+      success: true,
+      message: 'Payment processed successfully. Your booking is now confirmed!',
+      paymentNumber,
+      bookingNumber: booking.bookingnumber,
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error processing payment:', error);
+    res.status(500).json({ error: 'Failed to process payment' });
+  } finally {
+    client.release();
+  }
+});
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`API Server running on port ${PORT}`);
