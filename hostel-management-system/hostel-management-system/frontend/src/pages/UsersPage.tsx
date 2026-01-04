@@ -5,6 +5,7 @@ import {
   PageHeader, Spinner, EmptyState, Pagination, cn, Icons
 } from '../components/ui';
 import { UserDto } from '../services/api';
+import toast from 'react-hot-toast';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -17,22 +18,12 @@ const itemVariants = {
 };
 
 interface ExtendedUserDto extends UserDto {
+  userid?: string;
   isActive: boolean;
+  isactive?: boolean;
   createdAt: string;
+  createdat?: string;
 }
-
-const mockUsers: ExtendedUserDto[] = [
-  { id: 1, email: 'admin@nitc.ac.in', firstName: 'System', lastName: 'Administrator', displayName: 'System Administrator', phone: '+91-9876543200', department: 'IT', designation: 'System Admin', roles: ['SuperAdmin'], isActive: true, createdAt: '2024-01-01' },
-  { id: 2, email: 'hostel.admin@nitc.ac.in', firstName: 'Hostel', lastName: 'Admin', displayName: 'Hostel Admin', phone: '+91-9876543201', department: 'Hostel Office', designation: 'Chief Warden', roles: ['HostelAdmin'], isActive: true, createdAt: '2024-01-15' },
-  { id: 3, email: 'manager@nitc.ac.in', firstName: 'Guest House', lastName: 'Manager', displayName: 'Guest House Manager', phone: '+91-9876543202', department: 'Guest House', designation: 'Manager', roles: ['Manager'], isActive: true, createdAt: '2024-02-01' },
-  { id: 4, email: 'staff1@nitc.ac.in', firstName: 'Ravi', lastName: 'Menon', displayName: 'Ravi Menon', phone: '+91-9876543203', department: 'Guest House', designation: 'Staff', roles: ['Staff'], isActive: true, createdAt: '2024-02-15' },
-  { id: 5, email: 'staff2@nitc.ac.in', firstName: 'Priya', lastName: 'Nair', displayName: 'Priya Nair', phone: '+91-9876543204', department: 'Guest House', designation: 'Staff', roles: ['Staff'], isActive: true, createdAt: '2024-03-01' },
-  { id: 6, email: 'faculty1@nitc.ac.in', firstName: 'Dr. Sanjay', lastName: 'Gupta', displayName: 'Dr. Sanjay Gupta', phone: '+91-9876543205', department: 'CSE', designation: 'Professor', roles: ['Faculty'], isActive: true, createdAt: '2024-03-10' },
-  { id: 7, email: 'faculty2@nitc.ac.in', firstName: 'Dr. Vijay', lastName: 'Raman', displayName: 'Dr. Vijay Raman', phone: '+91-9876543206', department: 'ECE', designation: 'Associate Professor', roles: ['Faculty'], isActive: true, createdAt: '2024-03-15' },
-  { id: 8, email: 'approver1@nitc.ac.in', firstName: 'Suresh', lastName: 'Kumar', displayName: 'Suresh Kumar', phone: '+91-9876543207', department: 'Administration', designation: 'Section Officer', roles: ['Approver'], isActive: true, createdAt: '2024-04-01' },
-  { id: 9, email: 'accounts@nitc.ac.in', firstName: 'Accounts', lastName: 'Officer', displayName: 'Accounts Officer', phone: '+91-9876543208', department: 'Accounts', designation: 'Accounts Officer', roles: ['AccountsOfficer'], isActive: true, createdAt: '2024-04-15' },
-  { id: 10, email: 'manoj.k@nitc.ac.in', firstName: 'Manoj', lastName: 'K', displayName: 'Manoj K', phone: '+91-9876543209', department: 'T&P', designation: 'Coordinator', roles: ['Faculty'], isActive: false, createdAt: '2024-05-01' },
-];
 
 const formatDate = (dateString: string) => {
   return new Date(dateString).toLocaleDateString('en-IN', {
@@ -52,8 +43,35 @@ const roleColors: Record<string, string> = {
   AccountsOfficer: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400',
 };
 
-const UserDetailsModal: React.FC<{ user: ExtendedUserDto | null; onClose: () => void }> = ({ user, onClose }) => {
+const UserDetailsModal: React.FC<{ 
+  user: ExtendedUserDto | null; 
+  onClose: () => void;
+  onEdit: (user: ExtendedUserDto) => void;
+  onRefresh: () => void;
+}> = ({ user, onClose, onEdit, onRefresh }) => {
   if (!user) return null;
+  const isActive = user.isActive ?? user.isactive ?? true;
+  const createdAt = user.createdAt || user.createdat || '';
+
+  const handleToggleStatus = async () => {
+    try {
+      const userId = user.userid || user.id;
+      const response = await fetch(`/api/users/${userId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isactive: !isActive }),
+      });
+      if (response.ok) {
+        toast.success(isActive ? 'User deactivated' : 'User activated');
+        onRefresh();
+        onClose();
+      } else {
+        toast.error('Failed to update user status');
+      }
+    } catch (error) {
+      toast.error('Failed to update user status');
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
@@ -70,7 +88,7 @@ const UserDetailsModal: React.FC<{ user: ExtendedUserDto | null; onClose: () => 
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-xl font-bold text-neutral-900 dark:text-white">{user.displayName}</h2>
-                  {user.isActive ? (
+                  {isActive ? (
                     <span className="px-2 py-0.5 bg-green-100 dark:bg-green-900/30 text-green-600 text-xs rounded-full">Active</span>
                   ) : (
                     <span className="px-2 py-0.5 bg-red-100 dark:bg-red-900/30 text-red-600 text-xs rounded-full">Inactive</span>
@@ -101,14 +119,14 @@ const UserDetailsModal: React.FC<{ user: ExtendedUserDto | null; onClose: () => 
             </div>
             <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
               <p className="text-xs text-neutral-500 mb-1">Joined</p>
-              <p className="font-medium text-sm">{formatDate(user.createdAt)}</p>
+              <p className="font-medium text-sm">{createdAt ? formatDate(createdAt) : 'N/A'}</p>
             </div>
           </div>
 
           <div>
             <h4 className="font-medium mb-2">Assigned Roles</h4>
             <div className="flex flex-wrap gap-2">
-              {user.roles.map((role) => (
+              {user.roles?.map((role) => (
                 <span key={role} className={cn('px-3 py-1 text-sm rounded-full font-medium', roleColors[role] || 'bg-neutral-100 text-neutral-700')}>
                   {role}
                 </span>
@@ -117,7 +135,7 @@ const UserDetailsModal: React.FC<{ user: ExtendedUserDto | null; onClose: () => 
           </div>
           
           <div className="flex gap-3 pt-4">
-            <Button variant="outline" className="flex-1">
+            <Button variant="outline" className="flex-1" onClick={() => onEdit(user)}>
               <Icons.Edit className="w-4 h-4 mr-2" />
               Edit User
             </Button>
@@ -125,12 +143,12 @@ const UserDetailsModal: React.FC<{ user: ExtendedUserDto | null; onClose: () => 
               <Icons.Key className="w-4 h-4 mr-2" />
               Reset Password
             </Button>
-            {user.isActive ? (
-              <Button variant="ghost" className="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20">
+            {isActive ? (
+              <Button variant="ghost" className="text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20" onClick={handleToggleStatus}>
                 <Icons.UserX className="w-4 h-4" />
               </Button>
             ) : (
-              <Button variant="ghost" className="text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20">
+              <Button variant="ghost" className="text-green-600 hover:bg-green-50 dark:hover:bg-green-900/20" onClick={handleToggleStatus}>
                 <Icons.UserCheck className="w-4 h-4" />
               </Button>
             )}
@@ -141,10 +159,128 @@ const UserDetailsModal: React.FC<{ user: ExtendedUserDto | null; onClose: () => 
   );
 };
 
+const EditUserModal: React.FC<{
+  user: ExtendedUserDto | null;
+  onClose: () => void;
+  onSave: () => void;
+}> = ({ user, onClose, onSave }) => {
+  const [formData, setFormData] = useState({
+    firstname: user?.firstName || '',
+    lastname: user?.lastName || '',
+    phone: user?.phone || '',
+    department: user?.department || '',
+    designation: user?.designation || '',
+  });
+  const [isSaving, setIsSaving] = useState(false);
+
+  if (!user) return null;
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      const userId = user.userid || user.id;
+      const response = await fetch(`/api/users/${userId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      });
+      if (response.ok) {
+        toast.success('User updated successfully');
+        onSave();
+        onClose();
+      } else {
+        toast.error('Failed to update user');
+      }
+    } catch (error) {
+      toast.error('Failed to update user');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-lg w-full"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="p-6 border-b border-neutral-200 dark:border-neutral-700">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold text-neutral-900 dark:text-white">Edit User</h2>
+            <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg">
+              <Icons.X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+        
+        <div className="p-6 space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">First Name</label>
+              <input
+                type="text"
+                value={formData.firstname}
+                onChange={(e) => setFormData({ ...formData, firstname: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Last Name</label>
+              <input
+                type="text"
+                value={formData.lastname}
+                onChange={(e) => setFormData({ ...formData, lastname: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Phone</label>
+            <input
+              type="text"
+              value={formData.phone}
+              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Department</label>
+            <input
+              type="text"
+              value={formData.department}
+              onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Designation</label>
+            <input
+              type="text"
+              value={formData.designation}
+              onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
+              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+            />
+          </div>
+        </div>
+        
+        <div className="p-6 border-t border-neutral-200 dark:border-neutral-700 flex gap-3 justify-end">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSave} disabled={isSaving}>
+            {isSaving ? 'Saving...' : 'Save Changes'}
+          </Button>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
 const UsersPage: React.FC = () => {
   const [users, setUsers] = useState<ExtendedUserDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<ExtendedUserDto | null>(null);
+  const [editingUser, setEditingUser] = useState<ExtendedUserDto | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -158,10 +294,22 @@ const UsersPage: React.FC = () => {
   const loadUsers = async () => {
     setIsLoading(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 500));
-      setUsers(mockUsers);
+      const response = await fetch('/api/users');
+      const data = await response.json();
+      const mappedUsers = data.map((u: any) => ({
+        ...u,
+        id: u.userid,
+        firstName: u.firstname,
+        lastName: u.lastname,
+        displayName: `${u.firstname || ''} ${u.lastname || ''}`.trim() || u.email,
+        isActive: u.isactive,
+        createdAt: u.createdat,
+        roles: u.roles?.filter((r: string | null) => r) || [],
+      }));
+      setUsers(mappedUsers);
     } catch (error) {
       console.error('Failed to load users:', error);
+      toast.error('Failed to load users');
     } finally {
       setIsLoading(false);
     }
@@ -422,7 +570,23 @@ const UsersPage: React.FC = () => {
       )}
 
       {selectedUser && (
-        <UserDetailsModal user={selectedUser} onClose={() => setSelectedUser(null)} />
+        <UserDetailsModal 
+          user={selectedUser} 
+          onClose={() => setSelectedUser(null)}
+          onEdit={(user) => {
+            setSelectedUser(null);
+            setEditingUser(user);
+          }}
+          onRefresh={loadUsers}
+        />
+      )}
+
+      {editingUser && (
+        <EditUserModal
+          user={editingUser}
+          onClose={() => setEditingUser(null)}
+          onSave={loadUsers}
+        />
       )}
     </motion.div>
   );
