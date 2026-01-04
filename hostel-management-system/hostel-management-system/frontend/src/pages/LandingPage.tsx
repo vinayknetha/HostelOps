@@ -186,7 +186,7 @@ const Navbar: React.FC = () => {
           <Link to="/login" className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm tracking-wide">
             Login
           </Link>
-          <Link to="/login" className="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-2.5 rounded-xl font-bold text-sm hover:shadow-lg hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5">
+          <Link to="/newbooking" className="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-2.5 rounded-xl font-bold text-sm hover:shadow-lg hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5">
             Book Now
           </Link>
         </div>
@@ -221,7 +221,7 @@ const Navbar: React.FC = () => {
           <Link to="/login" className="block w-full text-left text-white/80 hover:text-amber-400 py-2 font-medium">
             Login
           </Link>
-          <Link to="/login" className="block w-full text-center bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-3 rounded-xl font-bold">
+          <Link to="/newbooking" className="block w-full text-center bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-3 rounded-xl font-bold">
             Book Now
           </Link>
         </div>
@@ -665,7 +665,7 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
 
           <div className="mt-8 flex gap-4">
             <Link
-              to="/login"
+              to="/newbooking"
               className="flex-1 bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 font-bold py-3 px-6 rounded-xl text-center hover:shadow-lg hover:shadow-amber-500/30 transition-all"
             >
               Book Now
