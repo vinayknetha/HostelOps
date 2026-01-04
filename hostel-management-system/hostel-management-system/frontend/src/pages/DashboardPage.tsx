@@ -5,6 +5,7 @@ import { PieChart, Pie, Cell, Tooltip, ResponsiveContainer } from 'recharts';
 import {
   Card, CardContent, CardHeader, StatsCard, Badge, Avatar, Button, Spinner, PageHeader, Icons
 } from '../components/ui';
+import { useAuthStore } from '../store';
 
 interface DashboardStats {
   bookings: {
@@ -90,20 +91,35 @@ const formatDate = (dateString: string) => {
 
 const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
+  const { user, hasAnyRole } = useAuthStore();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [recentBookings, setRecentBookings] = useState<RecentBooking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [hostelName, setHostelName] = useState<string | null>(null);
+
+  const isWarden = hasAnyRole(['WARDEN', 'CARETAKER']);
+  const hostelId = isWarden ? user?.hostelId : null;
 
   useEffect(() => {
     loadDashboardData();
-  }, []);
+  }, [hostelId]);
+
+  useEffect(() => {
+    if (hostelId) {
+      fetch(`/api/hostels/${hostelId}`)
+        .then(res => res.json())
+        .then(data => setHostelName(data.hostelname))
+        .catch(() => {});
+    }
+  }, [hostelId]);
 
   const loadDashboardData = async () => {
     setIsLoading(true);
     try {
+      const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
       const [statsResponse, bookingsResponse] = await Promise.all([
-        fetch('/api/dashboard/stats'),
-        fetch('/api/dashboard/recent-bookings'),
+        fetch(`/api/dashboard/stats${queryParam}`),
+        fetch(`/api/dashboard/recent-bookings${queryParam}`),
       ]);
       
       const statsData = await statsResponse.json();
@@ -142,8 +158,11 @@ const DashboardPage: React.FC = () => {
       className="space-y-6"
     >
       <PageHeader
-        title="Dashboard"
-        description="Welcome back! Here's an overview of your hostel operations."
+        title={hostelName ? `${hostelName} Dashboard` : "Dashboard"}
+        description={hostelName 
+          ? `Overview of ${hostelName} operations.`
+          : "Welcome back! Here's an overview of your hostel operations."
+        }
       />
 
       <motion.div variants={itemVariants} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

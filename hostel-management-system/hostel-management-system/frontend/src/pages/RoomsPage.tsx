@@ -5,6 +5,7 @@ import {
   PageHeader, Spinner, EmptyState, Pagination, cn, Icons
 } from '../components/ui';
 import { RoomDto } from '../services/api';
+import { useAuthStore } from '../store';
 
 interface Hostel {
   hostelid: string;
@@ -279,6 +280,7 @@ interface RoomStats {
 }
 
 const RoomsPage: React.FC = () => {
+  const { user, hasAnyRole } = useAuthStore();
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [rooms, setRooms] = useState<RoomDto[]>([]);
   const [roomStats, setRoomStats] = useState<RoomStats[]>([]);
@@ -292,9 +294,12 @@ const RoomsPage: React.FC = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
 
+  const isWarden = hasAnyRole(['WARDEN', 'CARETAKER']);
+  const userHostelId = isWarden ? user?.hostelId : null;
+
   useEffect(() => {
     loadData();
-  }, []);
+  }, [userHostelId]);
 
   useEffect(() => {
     if (selectedHostel) {
@@ -312,12 +317,24 @@ const RoomsPage: React.FC = () => {
       
       if (hostelsRes.ok) {
         const hostelsData = await hostelsRes.json();
-        setHostels(hostelsData);
+        if (userHostelId) {
+          const userHostel = hostelsData.find((h: Hostel) => h.hostelid === userHostelId);
+          if (userHostel) {
+            setHostels([userHostel]);
+            setSelectedHostel(userHostel);
+          }
+        } else {
+          setHostels(hostelsData);
+        }
       }
       
       if (statsRes.ok) {
         const statsData = await statsRes.json();
-        setRoomStats(statsData);
+        if (userHostelId) {
+          setRoomStats(statsData.filter((s: RoomStats) => s.hostelid === userHostelId));
+        } else {
+          setRoomStats(statsData);
+        }
       }
     } catch (error) {
       console.error('Failed to load data:', error);
