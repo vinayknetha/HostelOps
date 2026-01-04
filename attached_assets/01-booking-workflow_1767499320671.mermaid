@@ -1,0 +1,90 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#c9a227', 'primaryTextColor': '#fff', 'primaryBorderColor': '#c9a227', 'lineColor': '#c9a227', 'secondaryColor': '#1e3a5f', 'tertiaryColor': '#2d4a6f'}}}%%
+
+flowchart TD
+    subgraph BOOKING["🏨 GUEST ROOM BOOKING WORKFLOW"]
+        direction TB
+        
+        START((🟢 START))
+        
+        subgraph INIT["📝 Booking Initiation"]
+            A[Guest/Staff Opens<br/>Booking Portal]
+            B[Enter Booking Details<br/>• Guest Info<br/>• Visit Dates<br/>• Purpose<br/>• Invited By]
+        end
+        
+        subgraph AVAIL["🔍 Availability Check"]
+            C{Room<br/>Available?}
+            D[❌ No Rooms<br/>Notify Guest]
+        end
+        
+        subgraph APPROVE["✅ Approval Workflow"]
+            E[Submit Booking Request]
+            F[Level 1: Inviting Staff]
+            G{Approved?}
+            H[Level 2: Reporting Authority]
+            I{Approved?}
+            J[Level 3: Hostel Admin]
+            K{Approved?}
+            L[❌ Rejected<br/>Notify Guest]
+        end
+        
+        subgraph PAY["💳 Payment Processing"]
+            M[Generate Payment Link]
+            N[Send Email/SMS to Guest]
+            O[Guest Makes Payment<br/>UPI/Card/NetBanking]
+            P{Payment<br/>Success?}
+            Q[❌ Payment Failed<br/>Retry/Cancel]
+        end
+        
+        subgraph CONFIRM["✨ Confirmation"]
+            R[✓ Booking Confirmed]
+            S[Auto-Block Room]
+            T[Generate Receipt]
+            U[Notify Warden & Accounts]
+        end
+        
+        subgraph CHECKIN["🛎️ Check-In"]
+            V[Guest Arrives]
+            W[Digital Register Updated]
+            X[Room Allocated]
+        end
+        
+        END((🔴 END))
+    end
+    
+    START --> A
+    A --> B
+    B --> C
+    C -->|No| D
+    D --> END
+    C -->|Yes| E
+    E --> F
+    F --> G
+    G -->|No| L
+    G -->|Yes| H
+    H --> I
+    I -->|No| L
+    I -->|Yes| J
+    J --> K
+    K -->|No| L
+    L --> END
+    K -->|Yes| M
+    M --> N
+    N --> O
+    O --> P
+    P -->|No| Q
+    Q --> O
+    P -->|Yes| R
+    R --> S
+    S --> T
+    T --> U
+    U --> V
+    V --> W
+    W --> X
+    X --> END
+
+    style START fill:#22c55e,stroke:#16a34a
+    style END fill:#ef4444,stroke:#dc2626
+    style D fill:#ef4444,stroke:#dc2626
+    style L fill:#ef4444,stroke:#dc2626
+    style Q fill:#f59e0b,stroke:#d97706
+    style R fill:#22c55e,stroke:#16a34a

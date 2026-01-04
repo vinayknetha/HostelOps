@@ -1,0 +1,99 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#c9a227', 'actorTextColor': '#fff', 'actorBkg': '#3b82f6'}}}%%
+
+sequenceDiagram
+    autonumber
+    
+    title Guest Room Booking - Sequence Diagram
+    
+    participant G as 👤 Guest
+    participant WP as 🌐 Web Portal
+    participant API as ⚡ API Gateway
+    participant BS as 📋 Booking Service
+    participant RS as 🏨 Room Service
+    participant NS as 📧 Notification Service
+    participant DB as 🗄️ Database
+    
+    rect rgb(30, 58, 95)
+        Note over G,DB: 📝 BOOKING INITIATION
+        G->>WP: Access Booking Portal
+        WP->>G: Display Booking Form
+        G->>WP: Submit Booking Details
+        WP->>API: POST /api/bookings
+        API->>BS: Create Booking Request
+    end
+    
+    rect rgb(34, 58, 80)
+        Note over BS,DB: 🔍 AVAILABILITY CHECK
+        BS->>RS: Check Room Availability
+        RS->>DB: Query Available Rooms
+        DB-->>RS: Return Room List
+        RS-->>BS: Available Rooms Response
+    end
+    
+    alt Rooms Available
+        rect rgb(22, 101, 52)
+            Note over BS,DB: 💾 SAVE BOOKING
+            BS->>DB: Save Booking (Status: Pending)
+            DB-->>BS: Booking ID Generated
+            BS->>NS: Trigger Approval Notification
+            NS->>NS: Send Email to Inviting Staff
+            NS-->>BS: Notification Sent
+        end
+        
+        BS-->>API: Booking Created Response
+        API-->>WP: Success Response (Booking ID)
+        WP-->>G: Show Booking Confirmation
+        
+    else No Rooms Available
+        rect rgb(127, 29, 29)
+            BS-->>API: No Availability Error
+            API-->>WP: Error Response
+            WP-->>G: Show "No Rooms Available"
+        end
+    end
+    
+    rect rgb(120, 53, 15)
+        Note over G,DB: ✅ APPROVAL FLOW
+        Note right of NS: Approval notifications sent<br/>at each level
+        
+        loop For Each Approval Level
+            NS->>G: Notify Approver
+            G->>WP: Approver Reviews
+            WP->>API: PUT /api/approvals/{id}
+            API->>BS: Process Approval
+            BS->>DB: Update Approval Status
+            
+            alt Approved
+                BS->>NS: Notify Next Level/Guest
+            else Rejected
+                BS->>NS: Notify Guest (Rejected)
+                NS-->>G: Rejection Email
+            end
+        end
+    end
+    
+    rect rgb(21, 94, 117)
+        Note over G,DB: 💳 PAYMENT PROCESSING
+        BS->>NS: Send Payment Link
+        NS-->>G: Email/SMS with Payment Link
+        G->>WP: Click Payment Link
+        WP->>API: Initiate Payment
+        API->>BS: Create Payment Session
+        BS-->>WP: Redirect to Gateway
+        
+        G->>WP: Complete Payment
+        WP->>API: Payment Callback
+        API->>BS: Verify Payment
+        BS->>DB: Update Payment Status
+        BS->>DB: Update Booking (CONFIRMED)
+        BS->>RS: Block Room
+        RS->>DB: Update Room Status
+    end
+    
+    rect rgb(22, 78, 99)
+        Note over G,DB: 📨 CONFIRMATION
+        BS->>NS: Send Confirmations
+        NS-->>G: Booking Confirmation + Receipt
+        NS->>NS: Notify Warden
+        NS->>NS: Notify Accounts
+    end

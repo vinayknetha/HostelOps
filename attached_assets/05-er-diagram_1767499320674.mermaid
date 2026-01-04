@@ -1,0 +1,189 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#c9a227'}}}%%
+
+erDiagram
+    USERS ||--o{ BOOKINGS : "invites_guest"
+    USERS ||--o{ APPROVALS : "approves"
+    USERS ||--o| HOSTELS : "manages_as_warden"
+    
+    GUESTS ||--o{ BOOKINGS : "makes"
+    GUESTS ||--o{ BOOKING_GUESTS : "listed_in"
+    
+    BOOKINGS ||--o{ BOOKING_ROOMS : "allocates"
+    BOOKINGS ||--o{ PAYMENTS : "has"
+    BOOKINGS ||--o{ APPROVALS : "requires"
+    BOOKINGS ||--o{ BOOKING_GUESTS : "includes"
+    
+    ROOMS ||--o{ BOOKING_ROOMS : "assigned_to"
+    ROOMS }o--|| HOSTELS : "belongs_to"
+    ROOMS }o--|| ROOM_TYPES : "is_of_type"
+    
+    ROOM_TYPES ||--o{ TARIFFS : "has"
+    
+    HOSTELS ||--o{ ROOMS : "contains"
+
+    USERS {
+        uuid user_id PK
+        string email UK
+        string password_hash
+        string first_name
+        string last_name
+        string phone
+        string employee_id
+        string department
+        string designation
+        enum role "Admin,Warden,Staff,Faculty"
+        boolean is_active
+        datetime created_at
+        datetime last_login
+    }
+
+    GUESTS {
+        uuid guest_id PK
+        string first_name
+        string last_name
+        string email
+        string phone
+        string alternate_phone
+        enum gender "Male,Female,Other"
+        date date_of_birth
+        string id_proof_type
+        string id_proof_number
+        string organization
+        string address
+        string city
+        string state
+        string pincode
+        datetime created_at
+    }
+
+    HOSTELS {
+        uuid hostel_id PK
+        string hostel_code UK
+        string hostel_name
+        enum hostel_type "Boys,Girls,Guest,Mixed"
+        string description
+        string address
+        int total_rooms
+        int total_beds
+        uuid warden_id FK
+        string contact_phone
+        string contact_email
+        boolean is_active
+        datetime created_at
+    }
+
+    ROOMS {
+        uuid room_id PK
+        uuid hostel_id FK
+        uuid room_type_id FK
+        string room_number UK
+        int floor_number
+        string block_name
+        int bed_count
+        int current_occupancy
+        enum status "Available,Occupied,Maintenance,Blocked"
+        json amenities
+        boolean is_active
+        datetime created_at
+    }
+
+    ROOM_TYPES {
+        uuid room_type_id PK
+        string type_name
+        string type_code UK
+        int max_occupancy
+        decimal default_tariff
+        json amenities
+        boolean is_active
+    }
+
+    TARIFFS {
+        uuid tariff_id PK
+        uuid room_type_id FK
+        string tariff_name
+        enum tariff_type "Regular,Event,Seasonal"
+        decimal daily_rate
+        decimal weekly_rate
+        decimal monthly_rate
+        date valid_from
+        date valid_to
+        enum applicable_for "Guest,Faculty,All"
+        boolean is_active
+    }
+
+    BOOKINGS {
+        uuid booking_id PK
+        string booking_number UK
+        enum booking_type "Individual,Bulk,Event"
+        uuid guest_id FK
+        uuid booked_by_user_id FK
+        uuid invited_by_user_id FK
+        string invited_by_department
+        date check_in_date
+        date check_out_date
+        time expected_arrival
+        string purpose
+        int number_of_guests
+        text special_requests
+        enum status "Pending,Approved,PaymentPending,Confirmed,CheckedIn,CheckedOut,Cancelled"
+        int current_approval_level
+        decimal total_amount
+        decimal paid_amount
+        enum payment_status "Pending,Partial,Completed,Refunded"
+        string event_name
+        datetime approved_at
+        datetime checked_in_at
+        datetime checked_out_at
+        datetime created_at
+    }
+
+    BOOKING_ROOMS {
+        uuid booking_room_id PK
+        uuid booking_id FK
+        uuid room_id FK
+        date check_in_date
+        date check_out_date
+        int number_of_beds
+        decimal daily_rate
+        decimal total_amount
+        enum status "Reserved,Occupied,Vacated,Cancelled"
+        datetime allocated_at
+    }
+
+    BOOKING_GUESTS {
+        uuid booking_guest_id PK
+        uuid booking_id FK
+        uuid guest_id FK
+        uuid room_id FK
+        int bed_number
+        datetime actual_check_in
+        datetime actual_check_out
+        enum status "Pending,CheckedIn,CheckedOut,NoShow"
+    }
+
+    APPROVALS {
+        uuid approval_id PK
+        uuid booking_id FK
+        uuid approver_id FK
+        int level_order
+        enum action "Pending,Approved,Rejected,Escalated"
+        text comments
+        datetime action_at
+        string ip_address
+    }
+
+    PAYMENTS {
+        uuid payment_id PK
+        uuid booking_id FK
+        string payment_number UK
+        decimal amount
+        string currency
+        enum payment_method "UPI,CreditCard,DebitCard,NetBanking,Cash"
+        enum payment_type "Advance,Full,Partial,Refund"
+        string gateway_transaction_id
+        string gateway_order_id
+        enum status "Initiated,Processing,Success,Failed,Refunded"
+        datetime payment_at
+        json gateway_response
+        datetime created_at
+    }

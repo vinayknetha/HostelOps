@@ -1,0 +1,113 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#c9a227'}}}%%
+
+flowchart TD
+    subgraph PAYMENT["💳 PAYMENT INTEGRATION FLOW"]
+        direction TB
+        
+        START((✅ Booking<br/>Approved))
+        
+        subgraph GEN["🔗 Link Generation"]
+            G1[System Generates<br/>Unique Payment Link]
+            G2[Include Booking Details<br/>• Booking ID<br/>• Amount<br/>• Guest Info]
+            G3[Set Link Expiry<br/>24-48 hours]
+        end
+        
+        subgraph NOTIFY["📧 Notification"]
+            N1[Send Email with<br/>Payment Link]
+            N2[Send SMS with<br/>Short Link]
+            N3[Include Booking<br/>Summary]
+        end
+        
+        subgraph GUEST["👤 Guest Actions"]
+            U1[Guest Opens<br/>Payment Link]
+            U2[View Booking<br/>Summary & Amount]
+            U3[Select Payment<br/>Method]
+        end
+        
+        subgraph METHODS["💰 Payment Methods"]
+            M1[📲 UPI<br/>Google Pay / PhonePe]
+            M2[💳 Credit Card<br/>Visa / Mastercard]
+            M3[💳 Debit Card<br/>All Banks]
+            M4[🏦 NetBanking<br/>All Major Banks]
+        end
+        
+        subgraph GATEWAY["🔒 Payment Gateway"]
+            P1[Redirect to<br/>Secure Gateway]
+            P2[Process Transaction<br/>SSL Encrypted]
+            P3[Verify Payment<br/>Status]
+            P4{Payment<br/>Success?}
+        end
+        
+        subgraph FAIL["❌ Payment Failed"]
+            F1[Show Error Message]
+            F2[Log Failed Attempt]
+            F3{Retry?}
+            F4[Cancel & Notify]
+        end
+        
+        subgraph SUCCESS["✅ Payment Success"]
+            S1[Receive Callback<br/>from Gateway]
+            S2[Update Payment<br/>Status in DB]
+            S3[Update Booking<br/>Status: CONFIRMED]
+            S4[Block Room<br/>in Calendar]
+            S5[Generate PDF<br/>Receipt with QR]
+        end
+        
+        subgraph FINAL["📨 Final Notifications"]
+            FN1[Send Receipt<br/>to Guest]
+            FN2[Notify Warden<br/>Check-in Prep]
+            FN3[Notify Accounts<br/>Payment Received]
+            FN4[Update Dashboard<br/>Statistics]
+        end
+        
+        END1((❌ Booking<br/>Cancelled))
+        END2((✨ Booking<br/>Confirmed))
+    end
+    
+    START --> G1
+    G1 --> G2
+    G2 --> G3
+    G3 --> N1
+    N1 --> N2
+    N2 --> N3
+    N3 --> U1
+    U1 --> U2
+    U2 --> U3
+    
+    U3 --> M1
+    U3 --> M2
+    U3 --> M3
+    U3 --> M4
+    
+    M1 --> P1
+    M2 --> P1
+    M3 --> P1
+    M4 --> P1
+    
+    P1 --> P2
+    P2 --> P3
+    P3 --> P4
+    
+    P4 -->|No| F1
+    F1 --> F2
+    F2 --> F3
+    F3 -->|Yes| U3
+    F3 -->|No| F4
+    F4 --> END1
+    
+    P4 -->|Yes| S1
+    S1 --> S2
+    S2 --> S3
+    S3 --> S4
+    S4 --> S5
+    S5 --> FN1
+    FN1 --> FN2
+    FN2 --> FN3
+    FN3 --> FN4
+    FN4 --> END2
+
+    style START fill:#22c55e,stroke:#16a34a
+    style END1 fill:#ef4444,stroke:#dc2626
+    style END2 fill:#22c55e,stroke:#16a34a
+    style P4 fill:#f59e0b,stroke:#d97706
+    style F3 fill:#f59e0b,stroke:#d97706

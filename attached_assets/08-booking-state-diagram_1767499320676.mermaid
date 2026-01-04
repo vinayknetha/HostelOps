@@ -1,0 +1,65 @@
+%%{init: {'theme': 'dark', 'themeVariables': { 'primaryColor': '#c9a227'}}}%%
+
+stateDiagram-v2
+    [*] --> Draft: Guest starts booking
+    
+    Draft --> Submitted: Submit booking request
+    
+    state "📋 Approval Process" as Approval {
+        Submitted --> Level1_Pending: Auto-route to Inviting Staff
+        Level1_Pending --> Level2_Pending: L1 Approved
+        Level1_Pending --> Rejected: L1 Rejected
+        Level2_Pending --> Level3_Pending: L2 Approved
+        Level2_Pending --> Rejected: L2 Rejected
+        Level3_Pending --> Approved: L3 Approved
+        Level3_Pending --> Rejected: L3 Rejected
+    }
+    
+    Rejected --> [*]: Booking terminated
+    
+    state "💳 Payment Process" as Payment {
+        Approved --> PaymentPending: Generate payment link
+        PaymentPending --> PaymentProcessing: Guest initiates payment
+        PaymentProcessing --> PaymentFailed: Transaction failed
+        PaymentProcessing --> PaymentSuccess: Transaction success
+        PaymentFailed --> PaymentPending: Retry payment
+        PaymentFailed --> Cancelled: Max retries exceeded
+    }
+    
+    Cancelled --> [*]: Booking cancelled
+    
+    PaymentSuccess --> Confirmed: Auto-confirm booking
+    
+    state "🏨 Stay Period" as Stay {
+        Confirmed --> CheckedIn: Guest arrives
+        CheckedIn --> CheckedOut: Guest departs
+    }
+    
+    CheckedOut --> Completed: Update records
+    
+    Completed --> [*]: Booking complete
+    
+    note right of Draft
+        Guest fills form
+        with all details
+    end note
+    
+    note right of Submitted
+        Waiting for
+        approval chain
+    end note
+    
+    note right of Approved
+        All levels approved
+        Ready for payment
+    end note
+    
+    note right of Confirmed
+        Payment received
+        Room blocked
+    end note
+    
+    note right of CheckedIn
+        Digital register
+        updated
+    end note
