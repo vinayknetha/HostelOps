@@ -931,12 +931,35 @@ const ContactSection: React.FC = () => {
           ))}
         </div>
 
-        {/* Map Placeholder */}
-        <div className="bg-slate-800/50 rounded-2xl h-80 flex items-center justify-center border border-slate-700/50">
-          <div className="text-center">
-            <div className="text-6xl mb-4">🗺️</div>
-            <p className="text-white/60">Interactive map would be displayed here</p>
-            <p className="text-white/40 text-sm mt-2">NIT Campus (P.O), Calicut, Kerala - 673 601</p>
+        {/* Interactive Map */}
+        <div className="bg-slate-800/50 rounded-2xl overflow-hidden border border-slate-700/50">
+          <iframe
+            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3912.0583736389!2d75.9258!3d11.3214!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3ba644d06e9a8069%3A0x7e8e5c5da6a3d6b9!2sNational%20Institute%20of%20Technology%20Calicut!5e0!3m2!1sen!2sin!4v1704371234567!5m2!1sen!2sin"
+            width="100%"
+            height="400"
+            style={{ border: 0 }}
+            allowFullScreen
+            loading="lazy"
+            referrerPolicy="no-referrer-when-downgrade"
+            title="NIT Calicut Location"
+            className="grayscale hover:grayscale-0 transition-all duration-500"
+          />
+          <div className="p-4 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-white/70">
+              <svg className="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+              </svg>
+              <span>NIT Campus (P.O), Calicut, Kerala - 673 601</span>
+            </div>
+            <a
+              href="https://maps.app.goo.gl/Xri3mqXf7KK4q7R77"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-4 py-2 bg-amber-500/20 text-amber-400 rounded-lg hover:bg-amber-500/30 transition-colors text-sm font-medium"
+            >
+              Open in Google Maps
+            </a>
           </div>
         </div>
       </div>
