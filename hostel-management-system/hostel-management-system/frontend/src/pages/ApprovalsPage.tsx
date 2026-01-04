@@ -236,6 +236,7 @@ const ApprovalCard: React.FC<{
   onReject: () => void;
   onViewHistory: () => void;
 }> = ({ approval, onApprove, onReject, onViewHistory }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
   const guestName = `${approval.guest_firstname || ''} ${approval.guest_lastname || ''}`.trim() || 'Guest';
   const nights = calculateNights(approval.checkindate, approval.checkoutdate);
   const currentLevel = approval.currentapprovallevel || 1;
@@ -245,84 +246,101 @@ const ApprovalCard: React.FC<{
     <motion.div variants={itemVariants}>
       <Card className="hover:border-amber-500/30 transition-colors">
         <CardContent className="p-5">
-          <div className="flex items-start justify-between mb-4">
+          <div 
+            className="flex items-start justify-between cursor-pointer"
+            onClick={() => setIsExpanded(!isExpanded)}
+          >
             <div className="flex items-center gap-3">
               <Avatar name={guestName} size="md" />
               <div>
                 <h3 className="font-semibold text-white">{guestName}</h3>
-                <p className="text-sm text-slate-400">{approval.guest_email}</p>
+                <p className="text-sm text-slate-400">{approval.bookingnumber} | {formatDate(approval.checkindate)} - {formatDate(approval.checkoutdate)}</p>
               </div>
             </div>
-            <Badge variant="warning" className="gap-1">
-              Level {currentLevel}
-            </Badge>
-          </div>
-
-          <div className="mb-4">
-            <ApprovalLevelIndicator currentLevel={currentLevel} />
-          </div>
-
-          <div className="p-3 bg-slate-800/50 rounded-lg mb-4">
-            <p className="text-xs text-slate-500 mb-1">Pending: {currentLevelInfo.name}</p>
-            <p className="text-sm text-amber-400 font-medium">
-              Awaiting {currentLevelInfo.name} approval
-            </p>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4 mb-4 text-sm">
-            <div>
-              <p className="text-slate-500">Booking Number</p>
-              <p className="font-medium text-white">{approval.bookingnumber}</p>
-            </div>
-            <div>
-              <p className="text-slate-500">Hostel</p>
-              <p className="font-medium text-white">{approval.hostelname || 'Guest House'}</p>
-            </div>
-            <div>
-              <p className="text-slate-500">Check-in</p>
-              <p className="font-medium text-white">{formatDate(approval.checkindate)}</p>
-            </div>
-            <div>
-              <p className="text-slate-500">Check-out</p>
-              <p className="font-medium text-white">{formatDate(approval.checkoutdate)}</p>
-            </div>
-            <div>
-              <p className="text-slate-500">Duration</p>
-              <p className="font-medium text-white">{nights} night{nights !== 1 ? 's' : ''}</p>
-            </div>
-            <div>
-              <p className="text-slate-500">Amount</p>
-              <p className="font-medium text-white">{formatCurrency(approval.totalamount)}</p>
+            <div className="flex items-center gap-2">
+              <Badge variant="warning" className="gap-1">
+                Level {currentLevel}
+              </Badge>
+              <motion.div
+                animate={{ rotate: isExpanded ? 180 : 0 }}
+                transition={{ duration: 0.2 }}
+              >
+                <Icons.ChevronDown className="w-5 h-5 text-slate-400" />
+              </motion.div>
             </div>
           </div>
 
-          <div className="mb-4">
-            <p className="text-slate-500 text-sm">Purpose</p>
-            <p className="text-white">{approval.purpose}</p>
-          </div>
+          <AnimatePresence>
+            {isExpanded && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="overflow-hidden"
+              >
+                <div className="pt-4">
+                  <div className="mb-4">
+                    <ApprovalLevelIndicator currentLevel={currentLevel} />
+                  </div>
 
-          {approval.invitedby_name && (
-            <div className="mb-4 p-3 bg-blue-900/20 border border-blue-700/30 rounded-lg">
-              <p className="text-blue-400 text-xs mb-1">Invited By</p>
-              <p className="text-white text-sm font-medium">{approval.invitedby_name}</p>
-              {approval.invitedbydepartment && (
-                <p className="text-slate-400 text-xs">{approval.invitedbydepartment}</p>
-              )}
-            </div>
-          )}
+                  <div className="p-3 bg-slate-800/50 rounded-lg mb-4">
+                    <p className="text-xs text-slate-500 mb-1">Pending: {currentLevelInfo.name}</p>
+                    <p className="text-sm text-amber-400 font-medium">
+                      Awaiting {currentLevelInfo.name} approval
+                    </p>
+                  </div>
 
-          {approval.specialrequests && (
-            <div className="mb-4 p-3 bg-slate-800/50 rounded-lg">
-              <p className="text-slate-500 text-xs mb-1">Special Requests</p>
-              <p className="text-slate-300 text-sm">{approval.specialrequests}</p>
-            </div>
-          )}
+                  <div className="grid grid-cols-2 gap-4 mb-4 text-sm">
+                    <div>
+                      <p className="text-slate-500">Hostel</p>
+                      <p className="font-medium text-white">{approval.hostelname || 'Guest House'}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Email</p>
+                      <p className="font-medium text-white">{approval.guest_email}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Duration</p>
+                      <p className="font-medium text-white">{nights} night{nights !== 1 ? 's' : ''}</p>
+                    </div>
+                    <div>
+                      <p className="text-slate-500">Amount</p>
+                      <p className="font-medium text-white">{formatCurrency(approval.totalamount)}</p>
+                    </div>
+                  </div>
 
-          <div className="flex gap-2 pt-4 border-t border-slate-700/50">
+                  <div className="mb-4">
+                    <p className="text-slate-500 text-sm">Purpose</p>
+                    <p className="text-white">{approval.purpose}</p>
+                  </div>
+
+                  {approval.invitedby_name && (
+                    <div className="mb-4 p-3 bg-blue-900/20 border border-blue-700/30 rounded-lg">
+                      <p className="text-blue-400 text-xs mb-1">Invited By</p>
+                      <p className="text-white text-sm font-medium">{approval.invitedby_name}</p>
+                      {approval.invitedbydepartment && (
+                        <p className="text-slate-400 text-xs">{approval.invitedbydepartment}</p>
+                      )}
+                    </div>
+                  )}
+
+                  {approval.specialrequests && (
+                    <div className="mb-4 p-3 bg-slate-800/50 rounded-lg">
+                      <p className="text-slate-500 text-xs mb-1">Special Requests</p>
+                      <p className="text-slate-300 text-sm">{approval.specialrequests}</p>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+
+          <div className="flex gap-2 pt-4 border-t border-slate-700/50 mt-4">
             <Button
               variant="ghost"
               size="sm"
-              onClick={onViewHistory}
+              onClick={(e) => { e.stopPropagation(); onViewHistory(); }}
               className="text-slate-400 hover:text-white"
             >
               <Icons.History className="w-4 h-4 mr-1" />
@@ -333,7 +351,7 @@ const ApprovalCard: React.FC<{
               variant="outline"
               size="sm"
               className="border-red-500/50 text-red-400 hover:bg-red-500/10"
-              onClick={onReject}
+              onClick={(e) => { e.stopPropagation(); onReject(); }}
             >
               <Icons.XCircle className="w-4 h-4 mr-1" />
               Reject
@@ -341,7 +359,7 @@ const ApprovalCard: React.FC<{
             <Button
               size="sm"
               className="bg-emerald-600 hover:bg-emerald-700"
-              onClick={onApprove}
+              onClick={(e) => { e.stopPropagation(); onApprove(); }}
             >
               <Icons.CheckCircle className="w-4 h-4 mr-1" />
               Approve
