@@ -418,16 +418,6 @@ const BookingStatusPage: React.FC = () => {
                       <p className="text-white/60 text-sm">Your booking is approved. Please complete the payment to confirm.</p>
                     </div>
                   </div>
-                  {booking.paymentLink && (
-                    <a
-                      href={booking.paymentLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-4 block w-full bg-blue-500 text-white font-bold py-3 px-6 rounded-xl text-center hover:bg-blue-600 transition-colors"
-                    >
-                      Make Payment
-                    </a>
-                  )}
                 </div>
               )}
 
