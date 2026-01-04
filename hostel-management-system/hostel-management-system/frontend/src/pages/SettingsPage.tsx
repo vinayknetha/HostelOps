@@ -38,6 +38,14 @@ const mockConfigs: SystemConfig[] = [
   { key: 'sms_notifications', value: 'false', label: 'SMS Notifications', description: 'Send SMS notifications for booking updates', type: 'boolean', category: 'Notifications' },
   { key: 'approval_required', value: 'true', label: 'Approval Required', description: 'Require approval workflow for bookings', type: 'boolean', category: 'Workflow' },
   { key: 'auto_cancel_pending', value: '48', label: 'Auto-cancel Pending Bookings (Hours)', description: 'Automatically cancel bookings pending approval after this duration', type: 'number', category: 'Workflow' },
+  { key: 'email_sender_name', value: 'NIT Calicut Guest House', label: 'Sender Name', description: 'Name that appears in email From field', type: 'text', category: 'Email Templates' },
+  { key: 'email_sender_address', value: 'noreply@nitc.ac.in', label: 'Sender Email Address', description: 'Email address used for sending notifications', type: 'text', category: 'Email Templates' },
+  { key: 'email_footer_text', value: 'NIT Calicut Guest House, Kozhikode - 673601', label: 'Email Footer Text', description: 'Footer text included in all email templates', type: 'text', category: 'Email Templates' },
+  { key: 'email_logo_url', value: '', label: 'Email Logo URL', description: 'URL of logo to include in email header', type: 'text', category: 'Email Templates' },
+  { key: 'sms_sender_id', value: 'NITCGH', label: 'SMS Sender ID', description: 'Sender ID for SMS messages (max 6 characters)', type: 'text', category: 'Message Templates' },
+  { key: 'sms_booking_confirmed', value: 'true', label: 'Send Booking Confirmation SMS', description: 'Send SMS when booking is confirmed', type: 'boolean', category: 'Message Templates' },
+  { key: 'sms_checkin_reminder', value: 'true', label: 'Send Check-in Reminder SMS', description: 'Send SMS reminder before check-in date', type: 'boolean', category: 'Message Templates' },
+  { key: 'sms_payment_receipt', value: 'false', label: 'Send Payment Receipt SMS', description: 'Send SMS when payment is received', type: 'boolean', category: 'Message Templates' },
 ];
 
 const SettingsPage: React.FC = () => {
@@ -101,6 +109,9 @@ const SettingsPage: React.FC = () => {
                   const Icon = category === 'Booking' ? Icons.Calendar :
                               category === 'Payment' ? Icons.CreditCard :
                               category === 'Notifications' ? Icons.Bell :
+                              category === 'Workflow' ? Icons.Settings :
+                              category === 'Email Templates' ? Icons.Mail :
+                              category === 'Message Templates' ? Icons.MessageSquare :
                               Icons.Settings;
                   return (
                     <button
