@@ -379,6 +379,7 @@ const ApprovalsPage: React.FC = () => {
   const [selectedBooking, setSelectedBooking] = useState<PendingApproval | null>(null);
   const [approvalHistory, setApprovalHistory] = useState<ApprovalHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
 
   useEffect(() => {
     loadApprovals();
@@ -469,9 +470,13 @@ const ApprovalsPage: React.FC = () => {
     }
   };
 
+  const filteredApprovals = selectedLevel 
+    ? approvals.filter(a => (a.currentapprovallevel || 1) === selectedLevel)
+    : approvals;
+
   const groupedApprovals = APPROVAL_LEVELS.map(level => ({
     ...level,
-    approvals: approvals.filter(a => (a.currentapprovallevel || 1) === level.level)
+    approvals: filteredApprovals.filter(a => (a.currentapprovallevel || 1) === level.level)
   }));
 
   return (
@@ -499,21 +504,45 @@ const ApprovalsPage: React.FC = () => {
             <div className="flex items-center gap-8">
               {APPROVAL_LEVELS.map((level) => {
                 const count = approvals.filter(a => (a.currentapprovallevel || 1) === level.level).length;
+                const isSelected = selectedLevel === level.level;
                 return (
-                  <div key={level.level} className="flex items-center gap-2">
-                    <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold ${
-                      count > 0 ? 'bg-amber-500 text-white' : 'bg-slate-700 text-slate-400'
+                  <button
+                    key={level.level}
+                    onClick={() => setSelectedLevel(isSelected ? null : level.level)}
+                    className={`flex items-center gap-2 p-2 rounded-lg transition-all ${
+                      isSelected 
+                        ? 'bg-amber-500/20 ring-2 ring-amber-500' 
+                        : 'hover:bg-slate-700/50'
+                    }`}
+                  >
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors ${
+                      isSelected 
+                        ? 'bg-amber-500 text-white scale-110' 
+                        : count > 0 
+                          ? 'bg-amber-500 text-white' 
+                          : 'bg-slate-700 text-slate-400'
                     }`}>
                       {count}
                     </div>
-                    <div>
+                    <div className="text-left">
                       <p className="text-sm font-medium text-white">{level.name}</p>
                       <p className="text-xs text-slate-400">Level {level.level}</p>
                     </div>
-                  </div>
+                  </button>
                 );
               })}
             </div>
+            {selectedLevel && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedLevel(null)}
+                className="text-slate-400 hover:text-white"
+              >
+                <Icons.X className="w-4 h-4 mr-1" />
+                Clear Filter
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -522,17 +551,25 @@ const ApprovalsPage: React.FC = () => {
         <div className="flex items-center justify-center py-12">
           <Spinner size="lg" />
         </div>
-      ) : approvals.length === 0 ? (
+      ) : filteredApprovals.length === 0 ? (
         <Card>
           <CardContent className="py-12">
             <EmptyState
               icon={<Icons.CheckCircle className="w-12 h-12 text-emerald-500" />}
-              title="All caught up!"
-              description="There are no pending approvals at the moment"
+              title={selectedLevel ? "No approvals at this level" : "All caught up!"}
+              description={selectedLevel 
+                ? `There are no pending approvals at Level ${selectedLevel}` 
+                : "There are no pending approvals at the moment"}
               action={
-                <Button onClick={() => navigate('/admin/bookings')} variant="outline">
-                  View All Bookings
-                </Button>
+                selectedLevel ? (
+                  <Button onClick={() => setSelectedLevel(null)} variant="outline">
+                    Show All Levels
+                  </Button>
+                ) : (
+                  <Button onClick={() => navigate('/admin/bookings')} variant="outline">
+                    View All Bookings
+                  </Button>
+                )
               }
             />
           </CardContent>
