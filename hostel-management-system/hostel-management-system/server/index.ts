@@ -958,6 +958,95 @@ app.post('/api/bookings', async (req, res) => {
   }
 });
 
+app.post('/api/bookings/bulk', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    
+    const { hostelId, checkIn, checkOut, purpose, invitedBy, guests } = req.body;
+    
+    if (!hostelId || !checkIn || !checkOut || !purpose || !invitedBy || !guests || guests.length === 0) {
+      return res.status(400).json({ error: 'Missing required fields' });
+    }
+    
+    const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
+    const tenantId = tenantResult.rows[0]?.tenantid;
+    
+    const defaultUserResult = await client.query(
+      "SELECT userid FROM users WHERE email = 'admin@nitc.ac.in' LIMIT 1"
+    );
+    const defaultUserId = defaultUserResult.rows[0]?.userid;
+    
+    const createdBookings = [];
+    
+    for (const guest of guests) {
+      const nameParts = guest.name.trim().split(' ');
+      const firstName = nameParts[0] || '';
+      const lastName = nameParts.slice(1).join(' ') || '';
+      
+      const guestResult = await client.query(
+        `INSERT INTO guests (
+          guestid, tenantid, firstname, lastname, email, phone, 
+          idprooftype, idproofnumber, createdat
+        ) VALUES (
+          gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, NOW()
+        ) RETURNING guestid`,
+        [tenantId, firstName, lastName, guest.email, guest.phone, guest.idType, guest.idNumber]
+      );
+      const guestId = guestResult.rows[0].guestid;
+      
+      const bookingNumber = `BKB${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).substring(2, 5).toUpperCase()}`;
+      
+      const bookingResult = await client.query(
+        `INSERT INTO bookings (
+          bookingid, tenantid, bookingnumber, bookingtype, guestid,
+          bookedbyuserid, invitedbyuserid, checkindate, checkoutdate, 
+          purpose, numberofguests, status, paymentstatus, createdat,
+          specialrequests
+        ) VALUES (
+          gen_random_uuid(), $1, $2, 'Guest', $3, $4, $4, $5, $6, $7, 1, 'Pending', 'Pending', NOW(), $8
+        ) RETURNING bookingid, bookingnumber`,
+        [tenantId, bookingNumber, guestId, defaultUserId, checkIn, checkOut, purpose, `Bulk booking - Invited by: ${invitedBy}`]
+      );
+      
+      const bookingId = bookingResult.rows[0].bookingid;
+      const returnedBookingNumber = bookingResult.rows[0].bookingnumber;
+      
+      await createNotificationsForBooking(
+        client, 
+        bookingId, 
+        returnedBookingNumber, 
+        hostelId, 
+        `${firstName} ${lastName}`.trim(),
+        purpose,
+        checkIn,
+        checkOut,
+        ''
+      );
+      
+      createdBookings.push({
+        guestName: guest.name,
+        email: guest.email,
+        bookingNumber: returnedBookingNumber
+      });
+    }
+    
+    await client.query('COMMIT');
+    
+    res.json({
+      success: true,
+      message: `Successfully created ${createdBookings.length} booking(s)`,
+      bookings: createdBookings
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error creating bulk booking:', error);
+    res.status(500).json({ error: 'Failed to create bulk booking' });
+  } finally {
+    client.release();
+  }
+});
+
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;

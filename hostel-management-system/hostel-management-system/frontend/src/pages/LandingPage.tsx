@@ -121,6 +121,344 @@ const contacts: ContactPoint[] = [
   { type: 'Caretaker', name: 'Mr. Suresh Nair', designation: 'Senior Caretaker', phone: '+91-495-2286102', location: 'Mega Hostel' }
 ];
 
+// Bulk Booking Modal Component
+interface BulkGuest {
+  id: number;
+  name: string;
+  email: string;
+  phone: string;
+  idType: string;
+  idNumber: string;
+}
+
+interface BulkBookingModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) => {
+  const [hostelId, setHostelId] = useState('');
+  const [checkIn, setCheckIn] = useState('');
+  const [checkOut, setCheckOut] = useState('');
+  const [purpose, setPurpose] = useState('');
+  const [invitedBy, setInvitedBy] = useState('');
+  const [guests, setGuests] = useState<BulkGuest[]>([
+    { id: 1, name: '', email: '', phone: '', idType: 'Aadhaar', idNumber: '' }
+  ]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitSuccess, setSubmitSuccess] = useState(false);
+  const [hostels, setHostels] = useState<HostelBasic[]>([]);
+
+  useEffect(() => {
+    const fetchHostels = async () => {
+      try {
+        const response = await fetch('/api/hostels');
+        if (response.ok) {
+          const data = await response.json();
+          setHostels(data);
+        }
+      } catch (err) {
+        console.error('Failed to fetch hostels');
+      }
+    };
+    if (isOpen) {
+      fetchHostels();
+    }
+  }, [isOpen]);
+
+  const addGuest = () => {
+    setGuests([...guests, { 
+      id: Date.now(), 
+      name: '', 
+      email: '', 
+      phone: '', 
+      idType: 'Aadhaar', 
+      idNumber: '' 
+    }]);
+  };
+
+  const removeGuest = (id: number) => {
+    if (guests.length > 1) {
+      setGuests(guests.filter(g => g.id !== id));
+    }
+  };
+
+  const updateGuest = (id: number, field: keyof BulkGuest, value: string) => {
+    setGuests(guests.map(g => g.id === id ? { ...g, [field]: value } : g));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch('/api/bookings/bulk', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          hostelId,
+          checkIn,
+          checkOut,
+          purpose,
+          invitedBy,
+          guests
+        })
+      });
+
+      if (response.ok) {
+        setSubmitSuccess(true);
+        setTimeout(() => {
+          onClose();
+          setSubmitSuccess(false);
+          setGuests([{ id: 1, name: '', email: '', phone: '', idType: 'Aadhaar', idNumber: '' }]);
+          setHostelId('');
+          setCheckIn('');
+          setCheckOut('');
+          setPurpose('');
+          setInvitedBy('');
+        }, 2000);
+      }
+    } catch (err) {
+      console.error('Failed to submit bulk booking');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative bg-slate-900 rounded-2xl border border-white/10 w-full max-w-4xl max-h-[90vh] overflow-hidden shadow-2xl mx-4">
+        <div className="bg-gradient-to-r from-purple-500/20 to-blue-500/20 border-b border-white/10 p-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="w-12 h-12 bg-gradient-to-br from-purple-500 to-blue-500 rounded-xl flex items-center justify-center">
+                <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                </svg>
+              </div>
+              <div>
+                <h2 className="text-2xl font-bold text-white">Bulk Booking Request</h2>
+                <p className="text-white/60 text-sm">Book accommodation for multiple guests at once</p>
+              </div>
+            </div>
+            <button onClick={onClose} className="text-white/60 hover:text-white p-2">
+              <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div className="overflow-y-auto max-h-[calc(90vh-180px)] p-6">
+          {submitSuccess ? (
+            <div className="text-center py-12">
+              <div className="w-20 h-20 bg-green-500/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg className="w-10 h-10 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-white mb-2">Booking Request Submitted!</h3>
+              <p className="text-white/60">Your bulk booking request has been submitted for approval.</p>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-6">
+              <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-white/70 text-sm font-medium mb-2">Select Hostel *</label>
+                  <select
+                    value={hostelId}
+                    onChange={(e) => setHostelId(e.target.value)}
+                    required
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 focus:outline-none"
+                  >
+                    <option value="">Choose a hostel</option>
+                    {hostels.map(h => (
+                      <option key={h.hostelid} value={h.hostelid}>{h.hostelname}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-white/70 text-sm font-medium mb-2">Invited By (Staff Name) *</label>
+                  <input
+                    type="text"
+                    value={invitedBy}
+                    onChange={(e) => setInvitedBy(e.target.value)}
+                    required
+                    placeholder="Name of the inviting staff member"
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid md:grid-cols-2 gap-6">
+                <div>
+                  <label className="block text-white/70 text-sm font-medium mb-2">Check-in Date *</label>
+                  <input
+                    type="date"
+                    value={checkIn}
+                    onChange={(e) => setCheckIn(e.target.value)}
+                    required
+                    min={new Date().toISOString().split('T')[0]}
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-white/70 text-sm font-medium mb-2">Check-out Date *</label>
+                  <input
+                    type="date"
+                    value={checkOut}
+                    onChange={(e) => setCheckOut(e.target.value)}
+                    required
+                    min={checkIn || new Date().toISOString().split('T')[0]}
+                    className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white focus:border-purple-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-white/70 text-sm font-medium mb-2">Purpose of Visit *</label>
+                <textarea
+                  value={purpose}
+                  onChange={(e) => setPurpose(e.target.value)}
+                  required
+                  rows={2}
+                  placeholder="Describe the purpose of this visit (e.g., Conference, Workshop, Research Collaboration)"
+                  className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none resize-none"
+                />
+              </div>
+
+              <div className="border-t border-white/10 pt-6">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <svg className="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197m13.5-9a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0z" />
+                    </svg>
+                    Guest Details ({guests.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={addGuest}
+                    className="flex items-center gap-2 bg-purple-500/20 text-purple-400 px-4 py-2 rounded-lg hover:bg-purple-500/30 transition-colors text-sm font-medium"
+                  >
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                    </svg>
+                    Add Guest
+                  </button>
+                </div>
+
+                <div className="space-y-4">
+                  {guests.map((guest, index) => (
+                    <div key={guest.id} className="bg-slate-800/50 rounded-xl p-4 border border-white/5">
+                      <div className="flex items-center justify-between mb-4">
+                        <span className="text-white font-medium">Guest {index + 1}</span>
+                        {guests.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeGuest(guest.id)}
+                            className="text-red-400 hover:text-red-300 text-sm"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </div>
+                      <div className="grid md:grid-cols-3 gap-4">
+                        <div>
+                          <input
+                            type="text"
+                            value={guest.name}
+                            onChange={(e) => updateGuest(guest.id, 'name', e.target.value)}
+                            required
+                            placeholder="Full Name *"
+                            className="w-full bg-slate-700 border border-white/10 rounded-lg px-3 py-2 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none text-sm"
+                          />
+                        </div>
+                        <div>
+                          <input
+                            type="email"
+                            value={guest.email}
+                            onChange={(e) => updateGuest(guest.id, 'email', e.target.value)}
+                            required
+                            placeholder="Email *"
+                            className="w-full bg-slate-700 border border-white/10 rounded-lg px-3 py-2 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none text-sm"
+                          />
+                        </div>
+                        <div>
+                          <input
+                            type="tel"
+                            value={guest.phone}
+                            onChange={(e) => updateGuest(guest.id, 'phone', e.target.value)}
+                            required
+                            placeholder="Phone *"
+                            className="w-full bg-slate-700 border border-white/10 rounded-lg px-3 py-2 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none text-sm"
+                          />
+                        </div>
+                        <div>
+                          <select
+                            value={guest.idType}
+                            onChange={(e) => updateGuest(guest.id, 'idType', e.target.value)}
+                            className="w-full bg-slate-700 border border-white/10 rounded-lg px-3 py-2 text-white focus:border-purple-500 focus:outline-none text-sm"
+                          >
+                            <option value="Aadhaar">Aadhaar</option>
+                            <option value="Passport">Passport</option>
+                            <option value="DrivingLicense">Driving License</option>
+                            <option value="VoterID">Voter ID</option>
+                            <option value="PAN">PAN Card</option>
+                          </select>
+                        </div>
+                        <div className="md:col-span-2">
+                          <input
+                            type="text"
+                            value={guest.idNumber}
+                            onChange={(e) => updateGuest(guest.id, 'idNumber', e.target.value)}
+                            required
+                            placeholder="ID Number *"
+                            className="w-full bg-slate-700 border border-white/10 rounded-lg px-3 py-2 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none text-sm"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {!submitSuccess && (
+          <div className="border-t border-white/10 p-6 bg-slate-900/50">
+            <div className="flex items-center justify-between">
+              <p className="text-white/50 text-sm">
+                Total guests: <span className="text-white font-bold">{guests.length}</span>
+              </p>
+              <div className="flex gap-3">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="px-6 py-3 border border-white/20 text-white rounded-xl hover:bg-white/5 transition-colors font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  onClick={handleSubmit}
+                  disabled={isSubmitting}
+                  className="bg-gradient-to-r from-purple-500 to-blue-500 text-white font-bold py-3 px-8 rounded-xl hover:shadow-lg hover:shadow-purple-500/25 transition-all disabled:opacity-50"
+                >
+                  {isSubmitting ? 'Submitting...' : 'Submit Bulk Booking'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
 // Custom hook for intersection observer (animations)
 const useIntersectionObserver = (options = {}) => {
   const ref = useRef<HTMLDivElement>(null);
@@ -142,7 +480,11 @@ const useIntersectionObserver = (options = {}) => {
 };
 
 // Components
-const Navbar: React.FC = () => {
+interface NavbarProps {
+  onBulkBookingClick: () => void;
+}
+
+const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick }) => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -189,6 +531,12 @@ const Navbar: React.FC = () => {
           <Link to="/login" className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm tracking-wide">
             Login
           </Link>
+          <button
+            onClick={onBulkBookingClick}
+            className="border-2 border-purple-500 text-purple-400 px-5 py-2 rounded-xl font-bold text-sm hover:bg-purple-500/10 transition-all"
+          >
+            Bulk Booking
+          </button>
           <Link to="/newbooking" className="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-2.5 rounded-xl font-bold text-sm hover:shadow-lg hover:shadow-amber-500/25 transition-all hover:-translate-y-0.5">
             Book Now
           </Link>
@@ -227,6 +575,12 @@ const Navbar: React.FC = () => {
           <Link to="/login" className="block w-full text-left text-white/80 hover:text-amber-400 py-2 font-medium">
             Login
           </Link>
+          <button
+            onClick={() => { onBulkBookingClick(); setMobileMenuOpen(false); }}
+            className="block w-full text-center border-2 border-purple-500 text-purple-400 px-6 py-3 rounded-xl font-bold"
+          >
+            Bulk Booking
+          </button>
           <Link to="/newbooking" className="block w-full text-center bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-6 py-3 rounded-xl font-bold">
             Book Now
           </Link>
@@ -1034,9 +1388,11 @@ const Footer: React.FC = () => {
 
 // Main App Component
 const LandingPage: React.FC = () => {
+  const [bulkBookingOpen, setBulkBookingOpen] = useState(false);
+
   return (
     <div className="min-h-screen bg-slate-900">
-      <Navbar />
+      <Navbar onBulkBookingClick={() => setBulkBookingOpen(true)} />
       <HeroSection />
       <AboutSection />
       <FacilitiesSection />
@@ -1044,6 +1400,7 @@ const LandingPage: React.FC = () => {
       <GallerySection />
       <ContactSection />
       <Footer />
+      <BulkBookingModal isOpen={bulkBookingOpen} onClose={() => setBulkBookingOpen(false)} />
     </div>
   );
 };
