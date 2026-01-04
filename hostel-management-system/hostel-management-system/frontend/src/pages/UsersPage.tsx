@@ -356,11 +356,213 @@ const EditUserModal: React.FC<{
   );
 };
 
+const AddUserModal: React.FC<{
+  onClose: () => void;
+  onSave: () => void;
+}> = ({ onClose, onSave }) => {
+  const [formData, setFormData] = useState({
+    email: '',
+    firstname: '',
+    lastname: '',
+    phone: '',
+    department: '',
+    designation: '',
+    hostelid: '',
+    password: 'User@123',
+  });
+  const [isSaving, setIsSaving] = useState(false);
+  const [hostels, setHostels] = useState<Hostel[]>([]);
+  const [hostelSearch, setHostelSearch] = useState('');
+  const [showHostelDropdown, setShowHostelDropdown] = useState(false);
+
+  useEffect(() => {
+    const fetchHostels = async () => {
+      try {
+        const response = await fetch('/api/hostels');
+        const data = await response.json();
+        setHostels(data);
+      } catch (error) {
+        console.error('Failed to fetch hostels:', error);
+      }
+    };
+    fetchHostels();
+  }, []);
+
+  const filteredHostels = hostels.filter(h => 
+    h.hostelname.toLowerCase().includes(hostelSearch.toLowerCase())
+  );
+
+  const handleSelectHostel = (hostel: Hostel) => {
+    setFormData({ ...formData, hostelid: hostel.hostelid });
+    setHostelSearch(hostel.hostelname);
+    setShowHostelDropdown(false);
+  };
+
+  const handleSave = async () => {
+    if (!formData.email || !formData.firstname) {
+      toast.error('Email and First Name are required');
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const response = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
+      });
+      if (response.ok) {
+        toast.success('User created successfully');
+        onSave();
+        onClose();
+      } else {
+        const err = await response.json();
+        toast.error(err.error || 'Failed to create user');
+      }
+    } catch (error) {
+      toast.error('Failed to create user');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="p-6 border-b border-neutral-200 dark:border-neutral-700">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold text-neutral-900 dark:text-white">Add New User</h2>
+            <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg">
+              <Icons.X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+        
+        <div className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium mb-1">Email <span className="text-red-500">*</span></label>
+            <input
+              type="email"
+              value={formData.email}
+              onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+              placeholder="user@nitc.ac.in"
+              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">First Name <span className="text-red-500">*</span></label>
+              <input
+                type="text"
+                value={formData.firstname}
+                onChange={(e) => setFormData({ ...formData, firstname: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Last Name</label>
+              <input
+                type="text"
+                value={formData.lastname}
+                onChange={(e) => setFormData({ ...formData, lastname: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+              />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Phone</label>
+            <input
+              type="text"
+              value={formData.phone}
+              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">Department</label>
+              <input
+                type="text"
+                value={formData.department}
+                onChange={(e) => setFormData({ ...formData, department: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Designation</label>
+              <input
+                type="text"
+                value={formData.designation}
+                onChange={(e) => setFormData({ ...formData, designation: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+              />
+            </div>
+          </div>
+          <div className="relative">
+            <label className="block text-sm font-medium mb-1">Assigned Hostel</label>
+            <div className="relative">
+              <input
+                type="text"
+                value={hostelSearch}
+                onChange={(e) => {
+                  setHostelSearch(e.target.value);
+                  setShowHostelDropdown(true);
+                  if (!e.target.value) {
+                    setFormData({ ...formData, hostelid: '' });
+                  }
+                }}
+                onFocus={() => setShowHostelDropdown(true)}
+                placeholder="Search hostel..."
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
+              />
+              <Icons.ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+            </div>
+            {showHostelDropdown && filteredHostels.length > 0 && (
+              <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg shadow-lg max-h-48 overflow-auto">
+                {filteredHostels.map((hostel) => (
+                  <button
+                    key={hostel.hostelid}
+                    type="button"
+                    onClick={() => handleSelectHostel(hostel)}
+                    className={cn(
+                      "w-full px-3 py-2 text-left hover:bg-neutral-100 dark:hover:bg-neutral-600 text-sm",
+                      formData.hostelid === hostel.hostelid && "bg-primary-50 dark:bg-primary-900/20"
+                    )}
+                  >
+                    {hostel.hostelname}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3">
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+              <strong>Default Password:</strong> User@123 (user should change on first login)
+            </p>
+          </div>
+        </div>
+        
+        <div className="p-6 border-t border-neutral-200 dark:border-neutral-700 flex gap-3 justify-end">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSave} disabled={isSaving}>
+            {isSaving ? 'Creating...' : 'Create User'}
+          </Button>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
 const UsersPage: React.FC = () => {
   const [users, setUsers] = useState<ExtendedUserDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedUser, setSelectedUser] = useState<ExtendedUserDto | null>(null);
   const [editingUser, setEditingUser] = useState<ExtendedUserDto | null>(null);
+  const [showAddUser, setShowAddUser] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -465,7 +667,7 @@ const UsersPage: React.FC = () => {
             <Button variant="outline" leftIcon={<Icons.Download className="w-4 h-4" />}>
               Export
             </Button>
-            <Button variant="primary" leftIcon={<Icons.UserPlus className="w-4 h-4" />}>
+            <Button variant="primary" leftIcon={<Icons.UserPlus className="w-4 h-4" />} onClick={() => setShowAddUser(true)}>
               Add User
             </Button>
           </div>
@@ -586,7 +788,7 @@ const UsersPage: React.FC = () => {
           title="No users found"
           description="Try adjusting your filters or add a new user"
           action={
-            <Button variant="primary" leftIcon={<Icons.UserPlus className="w-4 h-4" />}>
+            <Button variant="primary" leftIcon={<Icons.UserPlus className="w-4 h-4" />} onClick={() => setShowAddUser(true)}>
               Add User
             </Button>
           }
@@ -690,6 +892,13 @@ const UsersPage: React.FC = () => {
         <EditUserModal
           user={editingUser}
           onClose={() => setEditingUser(null)}
+          onSave={loadUsers}
+        />
+      )}
+
+      {showAddUser && (
+        <AddUserModal
+          onClose={() => setShowAddUser(false)}
           onSave={loadUsers}
         />
       )}
