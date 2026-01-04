@@ -364,12 +364,25 @@ const UsersPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [hostelFilter, setHostelFilter] = useState<string>('all');
+  const [hostels, setHostels] = useState<Hostel[]>([]);
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
   useEffect(() => {
     loadUsers();
+    loadHostels();
   }, []);
+
+  const loadHostels = async () => {
+    try {
+      const response = await fetch('/api/hostels');
+      const data = await response.json();
+      setHostels(data);
+    } catch (error) {
+      console.error('Failed to load hostels:', error);
+    }
+  };
 
   const loadUsers = async () => {
     setIsLoading(true);
@@ -411,13 +424,14 @@ const UsersPage: React.FC = () => {
       const matchesStatus = statusFilter === 'all' || 
                            (statusFilter === 'active' && user.isActive) ||
                            (statusFilter === 'inactive' && !user.isActive);
-      return matchesSearch && matchesRole && matchesStatus;
+      const matchesHostel = hostelFilter === 'all' || (user as any).hostelid === hostelFilter;
+      return matchesSearch && matchesRole && matchesStatus && matchesHostel;
     });
-  }, [users, searchQuery, roleFilter, statusFilter]);
+  }, [users, searchQuery, roleFilter, statusFilter, hostelFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, roleFilter, statusFilter]);
+  }, [searchQuery, roleFilter, statusFilter, hostelFilter]);
 
   const paginatedUsers = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -528,7 +542,18 @@ const UsersPage: React.FC = () => {
                 />
               </div>
               
-              <div className="flex gap-3">
+              <div className="flex gap-3 flex-wrap">
+                <select
+                  value={hostelFilter}
+                  onChange={(e) => setHostelFilter(e.target.value)}
+                  className="px-4 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
+                >
+                  <option value="all">All Hostels</option>
+                  {hostels.map(hostel => (
+                    <option key={hostel.hostelid} value={hostel.hostelid}>{hostel.hostelname}</option>
+                  ))}
+                </select>
+
                 <select
                   value={roleFilter}
                   onChange={(e) => setRoleFilter(e.target.value)}
