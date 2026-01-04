@@ -934,14 +934,14 @@ const ContactSection: React.FC = () => {
         {/* Interactive Map */}
         <div className="bg-slate-800/50 rounded-2xl overflow-hidden border border-slate-700/50">
           <iframe
-            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3912.0583736389!2d75.9258!3d11.3214!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3ba644d06e9a8069%3A0x7e8e5c5da6a3d6b9!2sNational%20Institute%20of%20Technology%20Calicut!5e0!3m2!1sen!2sin!4v1704371234567!5m2!1sen!2sin"
+            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1956.0291868194695!2d75.9327!3d11.3214!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3ba644c949ad9c2f%3A0x11eaboratory!2sNIT%20Calicut%20Guest%20House!5e0!3m2!1sen!2sin!4v1704371234567!5m2!1sen!2sin&z=17"
             width="100%"
             height="400"
             style={{ border: 0 }}
             allowFullScreen
             loading="lazy"
             referrerPolicy="no-referrer-when-downgrade"
-            title="NIT Calicut Location"
+            title="NIT Calicut Guest House Location"
             className="grayscale hover:grayscale-0 transition-all duration-500"
           />
           <div className="p-4 flex items-center justify-between">
@@ -953,7 +953,7 @@ const ContactSection: React.FC = () => {
               <span>NIT Campus (P.O), Calicut, Kerala - 673 601</span>
             </div>
             <a
-              href="https://maps.app.goo.gl/Xri3mqXf7KK4q7R77"
+              href="https://maps.app.goo.gl/yeigyjFajv5krRkj6"
               target="_blank"
               rel="noopener noreferrer"
               className="px-4 py-2 bg-amber-500/20 text-amber-400 rounded-lg hover:bg-amber-500/30 transition-colors text-sm font-medium"
