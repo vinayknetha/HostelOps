@@ -144,16 +144,17 @@ app.get('/api/rooms/stats', async (req, res) => {
 
 app.get('/api/bookings', async (req, res) => {
   try {
-    const { status } = req.query;
+    const { status, hostelId } = req.query;
     let query = `
-      SELECT 
+      SELECT DISTINCT ON (b.bookingid)
         b.*,
         g.firstname as guest_firstname,
         g.lastname as guest_lastname,
         g.email as guest_email,
         g.phone as guest_phone,
         h.hostelname,
-        h.hostelcode
+        h.hostelcode,
+        h.hostelid as booking_hostelid
       FROM bookings b
       LEFT JOIN guests g ON b.guestid = g.guestid
       LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
@@ -161,13 +162,23 @@ app.get('/api/bookings', async (req, res) => {
       LEFT JOIN hostels h ON r.hostelid = h.hostelid
     `;
     const params: string[] = [];
+    const conditions: string[] = [];
     
     if (status && status !== 'all') {
       params.push(status as string);
-      query += ` WHERE b.status = $${params.length}`;
+      conditions.push(`b.status = $${params.length}`);
     }
     
-    query += ' ORDER BY b.createdat DESC';
+    if (hostelId) {
+      params.push(hostelId as string);
+      conditions.push(`r.hostelid = $${params.length}`);
+    }
+    
+    if (conditions.length > 0) {
+      query += ' WHERE ' + conditions.join(' AND ');
+    }
+    
+    query += ' ORDER BY b.bookingid, b.createdat DESC';
     
     const result = await pool.query(query, params);
     res.json(result.rows);
@@ -200,12 +211,33 @@ app.get('/api/guests/:id/bookings', async (req, res) => {
 
 app.get('/api/guests', async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT g.*, 
-        (SELECT COUNT(*) FROM bookings b WHERE b.guestid = g.guestid) as total_bookings
-      FROM guests g 
-      ORDER BY g.createdat DESC
-    `);
+    const { hostelId } = req.query;
+    
+    let query: string;
+    const params: string[] = [];
+    
+    if (hostelId) {
+      params.push(hostelId as string);
+      query = `
+        SELECT DISTINCT g.*, 
+          (SELECT COUNT(*) FROM bookings b WHERE b.guestid = g.guestid) as total_bookings
+        FROM guests g 
+        JOIN bookings b ON g.guestid = b.guestid
+        JOIN bookingrooms br ON b.bookingid = br.bookingid
+        JOIN rooms r ON br.roomid = r.roomid
+        WHERE r.hostelid = $1
+        ORDER BY g.createdat DESC
+      `;
+    } else {
+      query = `
+        SELECT g.*, 
+          (SELECT COUNT(*) FROM bookings b WHERE b.guestid = g.guestid) as total_bookings
+        FROM guests g 
+        ORDER BY g.createdat DESC
+      `;
+    }
+    
+    const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching guests:', error);
@@ -503,8 +535,52 @@ app.post('/api/bookings/:id/reject', async (req, res) => {
 
 app.get('/api/dashboard/stats', async (req, res) => {
   try {
-    const [bookings, rooms, guests, revenue] = await Promise.all([
-      pool.query(`
+    const { hostelId } = req.query;
+    
+    let bookingsQuery: string;
+    let roomsQuery: string;
+    let guestsQuery: string;
+    let revenueQuery: string;
+    const params = hostelId ? [hostelId] : [];
+    
+    if (hostelId) {
+      bookingsQuery = `
+        SELECT 
+          COUNT(DISTINCT b.bookingid) as total,
+          COUNT(DISTINCT b.bookingid) FILTER (WHERE b.status = 'Pending') as pending,
+          COUNT(DISTINCT b.bookingid) FILTER (WHERE b.status = 'PaymentPending') as payment_pending,
+          COUNT(DISTINCT b.bookingid) FILTER (WHERE b.status = 'Confirmed') as confirmed,
+          COUNT(DISTINCT b.bookingid) FILTER (WHERE b.status = 'Checked In') as checked_in,
+          COUNT(DISTINCT b.bookingid) FILTER (WHERE b.status = 'Completed') as completed
+        FROM bookings b
+        JOIN bookingrooms br ON b.bookingid = br.bookingid
+        JOIN rooms r ON br.roomid = r.roomid
+        WHERE r.hostelid = $1
+      `;
+      roomsQuery = `
+        SELECT 
+          COUNT(*) as total,
+          COUNT(*) FILTER (WHERE status = 'Available') as available,
+          COUNT(*) FILTER (WHERE status = 'Occupied') as occupied
+        FROM rooms WHERE isactive = true AND hostelid = $1
+      `;
+      guestsQuery = `
+        SELECT COUNT(DISTINCT g.guestid) as total 
+        FROM guests g
+        JOIN bookings b ON g.guestid = b.guestid
+        JOIN bookingrooms br ON b.bookingid = br.bookingid
+        JOIN rooms r ON br.roomid = r.roomid
+        WHERE r.hostelid = $1
+      `;
+      revenueQuery = `
+        SELECT COALESCE(SUM(b.paidamount), 0) as total 
+        FROM bookings b
+        JOIN bookingrooms br ON b.bookingid = br.bookingid
+        JOIN rooms r ON br.roomid = r.roomid
+        WHERE r.hostelid = $1
+      `;
+    } else {
+      bookingsQuery = `
         SELECT 
           COUNT(*) as total,
           COUNT(*) FILTER (WHERE status = 'Pending') as pending,
@@ -513,16 +589,23 @@ app.get('/api/dashboard/stats', async (req, res) => {
           COUNT(*) FILTER (WHERE status = 'Checked In') as checked_in,
           COUNT(*) FILTER (WHERE status = 'Completed') as completed
         FROM bookings
-      `),
-      pool.query(`
+      `;
+      roomsQuery = `
         SELECT 
           COUNT(*) as total,
           COUNT(*) FILTER (WHERE status = 'Available') as available,
           COUNT(*) FILTER (WHERE status = 'Occupied') as occupied
         FROM rooms WHERE isactive = true
-      `),
-      pool.query('SELECT COUNT(*) as total FROM guests'),
-      pool.query('SELECT COALESCE(SUM(paidamount), 0) as total FROM bookings')
+      `;
+      guestsQuery = 'SELECT COUNT(*) as total FROM guests';
+      revenueQuery = 'SELECT COALESCE(SUM(paidamount), 0) as total FROM bookings';
+    }
+    
+    const [bookings, rooms, guests, revenue] = await Promise.all([
+      pool.query(bookingsQuery, params),
+      pool.query(roomsQuery, params),
+      pool.query(guestsQuery, params),
+      pool.query(revenueQuery, params)
     ]);
     
     res.json({
@@ -539,8 +622,9 @@ app.get('/api/dashboard/stats', async (req, res) => {
 
 app.get('/api/dashboard/recent-bookings', async (req, res) => {
   try {
-    const result = await pool.query(`
-      SELECT 
+    const { hostelId } = req.query;
+    let query = `
+      SELECT DISTINCT ON (b.bookingid)
         b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate, 
         b.totalamount, b.createdat,
         g.firstname as guest_firstname, g.lastname as guest_lastname,
@@ -550,9 +634,17 @@ app.get('/api/dashboard/recent-bookings', async (req, res) => {
       LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
       LEFT JOIN rooms r ON br.roomid = r.roomid
       LEFT JOIN hostels h ON r.hostelid = h.hostelid
-      ORDER BY b.createdat DESC
-      LIMIT 10
-    `);
+    `;
+    const params: string[] = [];
+    
+    if (hostelId) {
+      params.push(hostelId as string);
+      query += ` WHERE r.hostelid = $1`;
+    }
+    
+    query += ` ORDER BY b.bookingid, b.createdat DESC LIMIT 10`;
+    
+    const result = await pool.query(query, params);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching recent bookings:', error);

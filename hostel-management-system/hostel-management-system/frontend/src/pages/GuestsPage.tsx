@@ -4,6 +4,7 @@ import {
   Card, CardContent, Button, SearchInput, Avatar,
   PageHeader, Spinner, EmptyState, Pagination, Icons
 } from '../components/ui';
+import { useAuthStore } from '../store';
 
 interface Guest {
   guestid: string;
@@ -302,21 +303,36 @@ const GuestDetailsModal: React.FC<{ guest: Guest | null; onClose: () => void }> 
 };
 
 const GuestsPage: React.FC = () => {
+  const { user, hasAnyRole } = useAuthStore();
   const [guests, setGuests] = useState<Guest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
+  const [hostelName, setHostelName] = useState<string | null>(null);
   const pageSize = 12;
+
+  const isWarden = hasAnyRole(['WARDEN', 'CARETAKER']);
+  const hostelId = isWarden ? user?.hostelId : null;
+
+  useEffect(() => {
+    if (hostelId) {
+      fetch(`/api/hostels/${hostelId}`)
+        .then(res => res.json())
+        .then(data => setHostelName(data.hostelname))
+        .catch(() => {});
+    }
+  }, [hostelId]);
 
   useEffect(() => {
     loadGuests();
-  }, []);
+  }, [hostelId]);
 
   const loadGuests = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/guests');
+      const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
+      const response = await fetch(`/api/guests${queryParam}`);
       const data = await response.json();
       setGuests(data);
     } catch (error) {
@@ -356,8 +372,8 @@ const GuestsPage: React.FC = () => {
       className="space-y-6"
     >
       <PageHeader
-        title="Guests"
-        description="Manage guest profiles and history"
+        title={hostelName ? `${hostelName} Guests` : "Guests"}
+        description={hostelName ? `Manage guest profiles for ${hostelName}` : "Manage guest profiles and history"}
         actions={
           <Button className="gap-2">
             <Icons.Plus className="w-4 h-4" />

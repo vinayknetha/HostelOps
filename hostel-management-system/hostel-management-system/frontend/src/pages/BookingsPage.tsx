@@ -5,6 +5,7 @@ import {
   Card, CardContent, Button, Badge, Avatar,
   SearchInput, Pagination, PageHeader, EmptyState, Spinner, cn, Icons
 } from '../components/ui';
+import { useAuthStore } from '../store';
 
 interface Booking {
   bookingid: string;
@@ -81,11 +82,16 @@ const calculateNights = (checkIn: string, checkOut: string) => {
 const BookingsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { user, hasAnyRole } = useAuthStore();
   
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
+  const [hostelName, setHostelName] = useState<string | null>(null);
   const pageSize = 10;
+
+  const isWarden = hasAnyRole(['WARDEN', 'CARETAKER']);
+  const hostelId = isWarden ? user?.hostelId : null;
 
   const [activeFilter, setActiveFilter] = useState(searchParams.get('status') || 'all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -95,13 +101,23 @@ const BookingsPage: React.FC = () => {
   });
 
   useEffect(() => {
+    if (hostelId) {
+      fetch(`/api/hostels/${hostelId}`)
+        .then(res => res.json())
+        .then(data => setHostelName(data.hostelname))
+        .catch(() => {});
+    }
+  }, [hostelId]);
+
+  useEffect(() => {
     loadBookings();
-  }, [activeFilter, currentPage, searchQuery]);
+  }, [activeFilter, currentPage, searchQuery, hostelId]);
 
   const loadBookings = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/bookings');
+      const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
+      const response = await fetch(`/api/bookings${queryParam}`);
       const data: Booking[] = await response.json();
       
       const counts = {
@@ -188,8 +204,8 @@ const BookingsPage: React.FC = () => {
       className="space-y-6"
     >
       <PageHeader
-        title="Bookings"
-        description="Manage all guest bookings and reservations"
+        title={hostelName ? `${hostelName} Bookings` : "Bookings"}
+        description={hostelName ? `Manage bookings for ${hostelName}` : "Manage all guest bookings and reservations"}
         actions={
           <div className="flex items-center gap-3">
             <Button variant="outline" className="gap-2">
