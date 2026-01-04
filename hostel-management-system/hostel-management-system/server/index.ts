@@ -653,6 +653,71 @@ app.post('/api/bookings', async (req, res) => {
   }
 });
 
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { email, password } = req.body;
+    
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Email and password are required' });
+    }
+
+    const userResult = await pool.query(
+      `SELECT u.userid, u.email, u.firstname, u.lastname, u.displayname, u.phone, 
+              u.department, u.designation, u.isactive, u.hostelid,
+              h.hostelname
+       FROM users u
+       LEFT JOIN hostels h ON u.hostelid = h.hostelid
+       WHERE LOWER(u.email) = LOWER($1)`,
+      [email]
+    );
+
+    if (userResult.rows.length === 0) {
+      return res.status(401).json({ error: 'Invalid email or password' });
+    }
+
+    const user = userResult.rows[0];
+
+    if (!user.isactive) {
+      return res.status(401).json({ error: 'Account is inactive. Please contact administrator.' });
+    }
+
+    const rolesResult = await pool.query(
+      `SELECT r.rolename 
+       FROM userroles ur
+       JOIN roles r ON ur.roleid = r.roleid
+       WHERE ur.userid = $1`,
+      [user.userid]
+    );
+
+    const roles = rolesResult.rows.map(r => r.rolename);
+
+    const userData = {
+      id: user.userid,
+      email: user.email,
+      firstName: user.firstname,
+      lastName: user.lastname,
+      displayName: user.displayname || `${user.firstname || ''} ${user.lastname || ''}`.trim(),
+      phone: user.phone,
+      department: user.department,
+      designation: user.designation,
+      hostelId: user.hostelid,
+      hostelName: user.hostelname,
+      isActive: user.isactive,
+      roles: roles.length > 0 ? roles : ['STAFF'],
+    };
+
+    res.json({
+      accessToken: 'token-' + user.userid,
+      refreshToken: 'refresh-' + user.userid,
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      user: userData,
+    });
+  } catch (error) {
+    console.error('Error during login:', error);
+    res.status(500).json({ error: 'Login failed' });
+  }
+});
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`API Server running on port ${PORT}`);
 });

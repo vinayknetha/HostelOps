@@ -42,23 +42,22 @@ const LoginPage: React.FC = () => {
     setError(null);
 
     try {
-      // For demo, simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      
-      // Mock response - in production, use: const response = await authService.login(data);
-      const mockUser = {
-        id: 1,
-        email: data.email,
-        firstName: 'System',
-        lastName: 'Admin',
-        displayName: 'System Admin',
-        roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
-      };
-      
-      login(mockUser, 'mock-access-token', 'mock-refresh-token');
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: data.email, password: data.password }),
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || 'Invalid email or password');
+      }
+
+      login(result.user, result.accessToken, result.refreshToken);
       navigate('/dashboard');
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Invalid email or password. Please try again.');
+      setError(err.message || 'Invalid email or password. Please try again.');
     } finally {
       setIsLoading(false);
     }
