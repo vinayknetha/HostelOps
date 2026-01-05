@@ -368,14 +368,6 @@ const BookingsPage: React.FC = () => {
                               >
                                 <Icons.Eye className="w-4 h-4" />
                               </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                title="More options"
-                                onClick={() => navigate(`/approvals?booking=${booking.bookingnumber}`)}
-                              >
-                                <Icons.MoreVertical className="w-4 h-4" />
-                              </Button>
                             </div>
                           </td>
                         </motion.tr>
