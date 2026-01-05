@@ -50,7 +50,7 @@ const statusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 
 
 const paymentStatusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 'neutral'; label: string }> = {
   Paid: { variant: 'success', label: 'Paid' },
-  Pending: { variant: 'warning', label: 'Pending' },
+  Pending: { variant: 'warning', label: 'Payment Pending' },
   Refunded: { variant: 'neutral', label: 'Refunded' },
   Failed: { variant: 'error', label: 'Failed' },
 };
