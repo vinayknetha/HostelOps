@@ -95,7 +95,6 @@ const BookingsPage: React.FC = () => {
 
   const [activeFilter, setActiveFilter] = useState(searchParams.get('status') || 'all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedBookings, setSelectedBookings] = useState<string[]>([]);
   const [filterCounts, setFilterCounts] = useState({
     all: 0, active: 0, pending: 0, completed: 0, cancelled: 0
   });
@@ -167,22 +166,6 @@ const BookingsPage: React.FC = () => {
   const handleSearch = (query: string) => {
     setSearchQuery(query);
     setCurrentPage(1);
-  };
-
-  const handleSelectAll = () => {
-    if (selectedBookings.length === bookings.length) {
-      setSelectedBookings([]);
-    } else {
-      setSelectedBookings(bookings.map(b => b.bookingid));
-    }
-  };
-
-  const handleSelectBooking = (id: string) => {
-    if (selectedBookings.includes(id)) {
-      setSelectedBookings(selectedBookings.filter(i => i !== id));
-    } else {
-      setSelectedBookings([...selectedBookings, id]);
-    }
   };
 
   const filterTabs = [
@@ -281,14 +264,6 @@ const BookingsPage: React.FC = () => {
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-slate-700/50">
-                      <th className="text-left p-4 text-sm font-medium text-slate-400">
-                        <input
-                          type="checkbox"
-                          checked={selectedBookings.length === bookings.length && bookings.length > 0}
-                          onChange={handleSelectAll}
-                          className="rounded border-slate-600 bg-slate-800 text-amber-500 focus:ring-amber-500/50"
-                        />
-                      </th>
                       <th className="text-left p-4 text-sm font-medium text-slate-400">BOOKING</th>
                       <th className="text-left p-4 text-sm font-medium text-slate-400">GUEST</th>
                       <th className="text-left p-4 text-sm font-medium text-slate-400">DATES</th>
@@ -310,14 +285,6 @@ const BookingsPage: React.FC = () => {
                           variants={itemVariants}
                           className="border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors"
                         >
-                          <td className="p-4">
-                            <input
-                              type="checkbox"
-                              checked={selectedBookings.includes(booking.bookingid)}
-                              onChange={() => handleSelectBooking(booking.bookingid)}
-                              className="rounded border-slate-600 bg-slate-800 text-amber-500 focus:ring-amber-500/50"
-                            />
-                          </td>
                           <td 
                             className="p-4 cursor-pointer hover:bg-slate-700/30 transition-colors"
                             onClick={() => navigate(`/bookings/${booking.bookingid}`)}
