@@ -360,10 +360,20 @@ const BookingsPage: React.FC = () => {
                           </td>
                           <td className="p-4">
                             <div className="flex items-center gap-2">
-                              <Button variant="ghost" size="sm" title="View details">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                title="View details"
+                                onClick={() => navigate(`/bookings/${booking.bookingid}`)}
+                              >
                                 <Icons.Eye className="w-4 h-4" />
                               </Button>
-                              <Button variant="ghost" size="sm" title="More options">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                title="More options"
+                                onClick={() => navigate(`/approvals?booking=${booking.bookingnumber}`)}
+                              >
                                 <Icons.MoreVertical className="w-4 h-4" />
                               </Button>
                             </div>
