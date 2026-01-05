@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Card, CardContent, Button, Badge, Avatar, PageHeader, Spinner, EmptyState, Icons
 } from '../components/ui';
@@ -373,6 +373,7 @@ const ApprovalCard: React.FC<{
 
 const ApprovalsPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { user } = useAuthStore();
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -380,10 +381,22 @@ const ApprovalsPage: React.FC = () => {
   const [approvalHistory, setApprovalHistory] = useState<ApprovalHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
+  
+  const bookingFilter = searchParams.get('booking');
 
   useEffect(() => {
     loadApprovals();
   }, []);
+  
+  useEffect(() => {
+    if (bookingFilter && approvals.length > 0) {
+      const matchingApproval = approvals.find(a => a.bookingnumber === bookingFilter);
+      if (matchingApproval) {
+        setSelectedBooking(matchingApproval);
+        loadApprovalHistory(matchingApproval.bookingid);
+      }
+    }
+  }, [bookingFilter, approvals]);
 
   const loadApprovals = async () => {
     setIsLoading(true);
