@@ -95,6 +95,8 @@ const BookingsPage: React.FC = () => {
 
   const [activeFilter, setActiveFilter] = useState(searchParams.get('status') || 'all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [sortColumn, setSortColumn] = useState<string>('createdat');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [filterCounts, setFilterCounts] = useState({
     all: 0, active: 0, pending: 0, completed: 0, cancelled: 0
   });
@@ -168,6 +170,61 @@ const BookingsPage: React.FC = () => {
     setCurrentPage(1);
   };
 
+  const handleSort = (column: string) => {
+    if (sortColumn === column) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortColumn(column);
+      setSortDirection('asc');
+    }
+    setCurrentPage(1);
+  };
+
+  const getSortIcon = (column: string) => {
+    if (sortColumn !== column) {
+      return <Icons.ChevronsUpDown className="w-4 h-4 text-slate-500" />;
+    }
+    return sortDirection === 'asc' 
+      ? <Icons.ChevronUp className="w-4 h-4 text-amber-500" />
+      : <Icons.ChevronDown className="w-4 h-4 text-amber-500" />;
+  };
+
+  const sortedBookings = [...bookings].sort((a, b) => {
+    let aVal: any, bVal: any;
+    
+    switch (sortColumn) {
+      case 'bookingnumber':
+        aVal = a.bookingnumber || '';
+        bVal = b.bookingnumber || '';
+        break;
+      case 'guest':
+        aVal = `${a.guest_firstname || ''} ${a.guest_lastname || ''}`.toLowerCase();
+        bVal = `${b.guest_firstname || ''} ${b.guest_lastname || ''}`.toLowerCase();
+        break;
+      case 'checkindate':
+        aVal = new Date(a.checkindate || 0).getTime();
+        bVal = new Date(b.checkindate || 0).getTime();
+        break;
+      case 'status':
+        aVal = a.status || '';
+        bVal = b.status || '';
+        break;
+      case 'totalamount':
+        aVal = a.totalamount || 0;
+        bVal = b.totalamount || 0;
+        break;
+      case 'createdat':
+      default:
+        aVal = new Date(a.createdat || 0).getTime();
+        bVal = new Date(b.createdat || 0).getTime();
+        break;
+    }
+    
+    if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+    if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+    return 0;
+  });
+
   const filterTabs = [
     { key: 'all', label: 'All Bookings', count: filterCounts.all },
     { key: 'active', label: 'Active', count: filterCounts.active },
@@ -176,8 +233,8 @@ const BookingsPage: React.FC = () => {
     { key: 'cancelled', label: 'Cancelled', count: filterCounts.cancelled },
   ];
 
-  const totalPages = Math.ceil(bookings.length / pageSize);
-  const paginatedBookings = bookings.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const totalPages = Math.ceil(sortedBookings.length / pageSize);
+  const paginatedBookings = sortedBookings.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
     <motion.div
@@ -235,10 +292,6 @@ const BookingsPage: React.FC = () => {
                 onChange={(e) => handleSearch(e.target.value)}
                 className="w-64"
               />
-              <Button variant="outline" size="sm" className="gap-2">
-                <Icons.Filter className="w-4 h-4" />
-                Filters
-              </Button>
             </div>
           </div>
 
@@ -264,11 +317,51 @@ const BookingsPage: React.FC = () => {
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-slate-700/50">
-                      <th className="text-left p-4 text-sm font-medium text-slate-400">BOOKING</th>
-                      <th className="text-left p-4 text-sm font-medium text-slate-400">GUEST</th>
-                      <th className="text-left p-4 text-sm font-medium text-slate-400">DATES</th>
-                      <th className="text-left p-4 text-sm font-medium text-slate-400">STATUS</th>
-                      <th className="text-left p-4 text-sm font-medium text-slate-400">AMOUNT</th>
+                      <th 
+                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                        onClick={() => handleSort('bookingnumber')}
+                      >
+                        <div className="flex items-center gap-1">
+                          BOOKING
+                          {getSortIcon('bookingnumber')}
+                        </div>
+                      </th>
+                      <th 
+                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                        onClick={() => handleSort('guest')}
+                      >
+                        <div className="flex items-center gap-1">
+                          GUEST
+                          {getSortIcon('guest')}
+                        </div>
+                      </th>
+                      <th 
+                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                        onClick={() => handleSort('checkindate')}
+                      >
+                        <div className="flex items-center gap-1">
+                          DATES
+                          {getSortIcon('checkindate')}
+                        </div>
+                      </th>
+                      <th 
+                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                        onClick={() => handleSort('status')}
+                      >
+                        <div className="flex items-center gap-1">
+                          STATUS
+                          {getSortIcon('status')}
+                        </div>
+                      </th>
+                      <th 
+                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                        onClick={() => handleSort('totalamount')}
+                      >
+                        <div className="flex items-center gap-1">
+                          AMOUNT
+                          {getSortIcon('totalamount')}
+                        </div>
+                      </th>
                       <th className="text-left p-4 text-sm font-medium text-slate-400">ACTIONS</th>
                     </tr>
                   </thead>
