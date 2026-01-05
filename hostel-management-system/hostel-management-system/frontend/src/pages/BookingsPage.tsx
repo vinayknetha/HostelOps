@@ -318,18 +318,24 @@ const BookingsPage: React.FC = () => {
                               className="rounded border-slate-600 bg-slate-800 text-amber-500 focus:ring-amber-500/50"
                             />
                           </td>
-                          <td className="p-4">
+                          <td 
+                            className="p-4 cursor-pointer hover:bg-slate-700/30 transition-colors"
+                            onClick={() => navigate(`/bookings/${booking.bookingid}`)}
+                          >
                             <div>
-                              <p className="font-medium text-white">{booking.bookingnumber}</p>
+                              <p className="font-medium text-white hover:text-amber-400 transition-colors">{booking.bookingnumber}</p>
                               <p className="text-sm text-slate-400">{booking.hostelname || 'Guest House'}</p>
                               <p className="text-xs text-slate-500">{booking.purpose}</p>
                             </div>
                           </td>
-                          <td className="p-4">
+                          <td 
+                            className="p-4 cursor-pointer hover:bg-slate-700/30 transition-colors"
+                            onClick={() => navigate(`/bookings/${booking.bookingid}`)}
+                          >
                             <div className="flex items-center gap-3">
                               <Avatar name={guestName} size="sm" />
                               <div>
-                                <p className="font-medium text-white">{guestName}</p>
+                                <p className="font-medium text-white hover:text-amber-400 transition-colors">{guestName}</p>
                                 <p className="text-sm text-slate-400">{booking.numberofguests || 1} guest{(booking.numberofguests || 1) > 1 ? 's' : ''}</p>
                               </div>
                             </div>
