@@ -381,6 +381,53 @@ app.get('/api/bookings', async (req, res) => {
   }
 });
 
+app.get('/api/bookings/:id', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT 
+        b.*,
+        g.firstname as guest_firstname,
+        g.lastname as guest_lastname,
+        g.email as guest_email,
+        g.phone as guest_phone,
+        g.organization as guest_organization,
+        g.address as guest_address,
+        g.idprooftype as guest_idtype,
+        g.idproofnumber as guest_idnumber,
+        h.hostelname,
+        h.hostelcode,
+        h.hostelid as booking_hostelid,
+        u.firstname as invitedby_name,
+        u.email as invitedby_email,
+        u.department as invitedbydepartment,
+        COALESCE(
+          (SELECT string_agg(r.roomnumber, ', ' ORDER BY r.roomnumber)
+           FROM bookingrooms br
+           JOIN rooms r ON br.roomid = r.roomid
+           WHERE br.bookingid = b.bookingid),
+          'To be assigned'
+        ) as roomnumbers
+      FROM bookings b
+      LEFT JOIN guests g ON b.guestid = g.guestid
+      LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+      LEFT JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      LEFT JOIN users u ON b.invitedbyuserid = u.userid
+      WHERE b.bookingid = $1
+      LIMIT 1
+    `, [req.params.id]);
+    
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+    
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error fetching booking:', error);
+    res.status(500).json({ error: 'Failed to fetch booking' });
+  }
+});
+
 app.get('/api/guests/:id/bookings', async (req, res) => {
   try {
     const result = await pool.query(`
