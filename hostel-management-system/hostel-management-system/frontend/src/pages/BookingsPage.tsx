@@ -42,7 +42,7 @@ const itemVariants = {
 const statusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 'info' | 'neutral'; label: string; icon: React.ReactNode }> = {
   'Checked In': { variant: 'success', label: 'Checked In', icon: <Icons.LogIn className="w-3 h-3" /> },
   'Confirmed': { variant: 'info', label: 'Confirmed', icon: <Icons.CheckCircle className="w-3 h-3" /> },
-  'Pending': { variant: 'warning', label: 'Pending Approval', icon: <Icons.Clock className="w-3 h-3" /> },
+  'Pending': { variant: 'warning', label: 'Pending', icon: <Icons.Clock className="w-3 h-3" /> },
   'Completed': { variant: 'neutral', label: 'Completed', icon: <Icons.LogOut className="w-3 h-3" /> },
   'Cancelled': { variant: 'error', label: 'Cancelled', icon: <Icons.XCircle className="w-3 h-3" /> },
   'Rejected': { variant: 'error', label: 'Rejected', icon: <Icons.XCircle className="w-3 h-3" /> },
@@ -188,7 +188,7 @@ const BookingsPage: React.FC = () => {
   const filterTabs = [
     { key: 'all', label: 'All Bookings', count: filterCounts.all },
     { key: 'active', label: 'Active', count: filterCounts.active },
-    { key: 'pending', label: 'Pending Approval', count: filterCounts.pending },
+    { key: 'pending', label: 'Pending', count: filterCounts.pending },
     { key: 'completed', label: 'Completed', count: filterCounts.completed },
     { key: 'cancelled', label: 'Cancelled', count: filterCounts.cancelled },
   ];
