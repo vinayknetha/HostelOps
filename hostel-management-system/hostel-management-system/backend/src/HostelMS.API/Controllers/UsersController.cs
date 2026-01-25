@@ -7,7 +7,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using HostelMS.API.Filters;
-using HostelMS.Application.Common;
+using HostelMS.Application.DTOs.Common;
 using HostelMS.Application.DTOs;
 using HostelMS.Application.Interfaces;
 
@@ -39,31 +39,46 @@ public class UsersController : BaseController
     /// <param name="filter">Filter and pagination parameters</param>
     [HttpGet]
     [Authorize(Policy = "HostelAdmin")]
-    [ProducesResponseType(typeof(PagedResponse<UserListDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResponse<UserListDto>>> GetUsers([FromQuery] UserFilterRequest filter)
+    [ProducesResponseType(typeof(PagedResponse<UserDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResponse<UserDto>>> GetUsers([FromQuery] UserFilterRequest filter)
     {
-        var result = await _userService.GetAllAsync(filter);
-        return PagedSuccess(result.Items, result.TotalCount, filter.Page, filter.PageSize);
+        var pagination = new PaginationParams
+        {
+            Page = filter.Page,
+            PageSize = filter.PageSize,
+            SortBy = filter.SortBy,
+            SortDescending = filter.SortDescending,
+            SearchTerm = filter.SearchTerm
+        };
+
+        var result = await _userService.GetAllAsync(pagination, filter.Department, filter.RoleCode);
+
+        if (!result.Success || result.Data == null)
+        {
+            return PagedSuccess(new List<UserDto>(), 0, filter.Page, filter.PageSize);
+        }
+
+        return PagedSuccess(result.Data.Items, result.Data.TotalCount, filter.Page, filter.PageSize);
     }
 
     /// <summary>
     /// Get user by ID
     /// </summary>
     /// <param name="id">User ID</param>
-    [HttpGet("{id:long}")]
+    [HttpGet("{id:guid}")]
     [Authorize(Policy = "Staff")]
     [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ApiResponse<UserDto>>> GetUser(long id)
+    public async Task<ActionResult<ApiResponse<UserDto>>> GetUser(Guid id)
     {
-        var user = await _userService.GetByIdAsync(id);
-        
-        if (user == null)
+        var result = await _userService.GetByIdAsync(id);
+
+        if (!result.Success || result.Data == null)
         {
             return NotFoundResponse<UserDto>("User", id);
         }
 
-        return Success(user);
+        return Success(result.Data);
     }
 
     /// <summary>
@@ -78,16 +93,16 @@ public class UsersController : BaseController
     public async Task<ActionResult<ApiResponse<UserDto>>> CreateUser([FromBody] CreateUserRequest request)
     {
         var result = await _userService.CreateAsync(request);
-        
-        if (!result.Success)
+
+        if (!result.Success || result.Data == null)
         {
-            return Error<UserDto>(result.Message);
+            return Error<UserDto>(result.Message ?? "Failed to create user");
         }
 
-        _logger.LogInformation("User created: {UserId} by {CreatedBy}", 
-            result.Data!.UserId, CurrentUserId);
-        
-        return Created(result.Data!, nameof(GetUser), new { id = result.Data!.UserId });
+        _logger.LogInformation("User created: {UserId} by {CreatedBy}",
+            result.Data.Id, CurrentUserId);
+
+        return Created(result.Data, nameof(GetUser), new { id = result.Data.Id });
     }
 
     /// <summary>
@@ -95,43 +110,43 @@ public class UsersController : BaseController
     /// </summary>
     /// <param name="id">User ID</param>
     /// <param name="request">User update data</param>
-    [HttpPut("{id:long}")]
+    [HttpPut("{id:guid}")]
     [Authorize(Policy = "TenantAdmin")]
     [AuditLog("UPDATE", "User")]
     [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ApiResponse<UserDto>>> UpdateUser(long id, [FromBody] UpdateUserRequest request)
+    public async Task<ActionResult<ApiResponse<UserDto>>> UpdateUser(Guid id, [FromBody] UpdateUserRequest request)
     {
         var result = await _userService.UpdateAsync(id, request);
-        
-        if (!result.Success)
+
+        if (!result.Success || result.Data == null)
         {
-            if (result.Message.Contains("not found"))
+            if (result.Message?.Contains("not found") == true)
             {
                 return NotFoundResponse<UserDto>("User", id);
             }
-            return Error<UserDto>(result.Message);
+            return Error<UserDto>(result.Message ?? "Failed to update user");
         }
 
-        return Success(result.Data!);
+        return Success(result.Data);
     }
 
     /// <summary>
     /// Delete user (soft delete)
     /// </summary>
     /// <param name="id">User ID</param>
-    [HttpDelete("{id:long}")]
+    [HttpDelete("{id:guid}")]
     [Authorize(Policy = "TenantAdmin")]
     [AuditLog("DELETE", "User")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult> DeleteUser(long id)
+    public async Task<IActionResult> DeleteUser(Guid id)
     {
         var result = await _userService.DeleteAsync(id);
-        
+
         if (!result.Success)
         {
-            return NotFoundResponse<object>("User", id);
+            return NotFound(ApiResponse<object>.FailureResponse($"User with ID '{id}' was not found."));
         }
 
         _logger.LogInformation("User deleted: {UserId} by {DeletedBy}", id, CurrentUserId);
@@ -142,13 +157,19 @@ public class UsersController : BaseController
     /// Activate user account
     /// </summary>
     /// <param name="id">User ID</param>
-    [HttpPost("{id:long}/activate")]
+    [HttpPost("{id:guid}/activate")]
     [Authorize(Policy = "TenantAdmin")]
     [AuditLog("ACTIVATE", "User")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<object>>> ActivateUser(long id)
+    public async Task<ActionResult<ApiResponse<object>>> ActivateUser(Guid id)
     {
-        await _userService.ActivateAsync(id);
+        var result = await _userService.ActivateAsync(id);
+
+        if (!result.Success)
+        {
+            return Error<object>(result.Message ?? "Failed to activate user");
+        }
+
         return Success<object>(null!, "User activated successfully");
     }
 
@@ -156,48 +177,39 @@ public class UsersController : BaseController
     /// Deactivate user account
     /// </summary>
     /// <param name="id">User ID</param>
-    [HttpPost("{id:long}/deactivate")]
+    [HttpPost("{id:guid}/deactivate")]
     [Authorize(Policy = "TenantAdmin")]
     [AuditLog("DEACTIVATE", "User")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<object>>> DeactivateUser(long id)
+    public async Task<ActionResult<ApiResponse<object>>> DeactivateUser(Guid id)
     {
-        await _userService.DeactivateAsync(id);
-        return Success<object>(null!, "User deactivated successfully");
-    }
+        var result = await _userService.DeactivateAsync(id);
 
-    /// <summary>
-    /// Assign roles to user
-    /// </summary>
-    /// <param name="id">User ID</param>
-    /// <param name="request">Role IDs to assign</param>
-    [HttpPost("{id:long}/roles")]
-    [Authorize(Policy = "TenantAdmin")]
-    [AuditLog("ASSIGN_ROLES", "User")]
-    [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<UserDto>>> AssignRoles(long id, [FromBody] AssignRolesRequest request)
-    {
-        var result = await _userService.AssignRolesAsync(id, request.RoleIds);
-        
         if (!result.Success)
         {
-            return Error<UserDto>(result.Message);
+            return Error<object>(result.Message ?? "Failed to deactivate user");
         }
 
-        return Success(result.Data!);
+        return Success<object>(null!, "User deactivated successfully");
     }
 
     /// <summary>
     /// Get users by department
     /// </summary>
-    /// <param name="departmentId">Department ID</param>
-    [HttpGet("by-department/{departmentId}")]
+    /// <param name="department">Department name</param>
+    [HttpGet("by-department/{department}")]
     [Authorize(Policy = "Staff")]
-    [ProducesResponseType(typeof(ApiResponse<List<UserListDto>>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<List<UserListDto>>>> GetUsersByDepartment(long departmentId)
+    [ProducesResponseType(typeof(PagedResponse<UserDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResponse<UserDto>>> GetUsersByDepartment(string department, [FromQuery] PaginationParams pagination)
     {
-        var users = await _userService.GetByDepartmentAsync(departmentId);
-        return Success(users);
+        var result = await _userService.GetAllAsync(pagination, department: department);
+
+        if (!result.Success || result.Data == null)
+        {
+            return PagedSuccess(new List<UserDto>(), 0, pagination.Page, pagination.PageSize);
+        }
+
+        return PagedSuccess(result.Data.Items, result.Data.TotalCount, pagination.Page, pagination.PageSize);
     }
 
     /// <summary>
@@ -206,39 +218,35 @@ public class UsersController : BaseController
     /// <param name="roleCode">Role code (e.g., WARDEN, STAFF)</param>
     [HttpGet("by-role/{roleCode}")]
     [Authorize(Policy = "Staff")]
-    [ProducesResponseType(typeof(ApiResponse<List<UserListDto>>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<List<UserListDto>>>> GetUsersByRole(string roleCode)
+    [ProducesResponseType(typeof(ApiResponse<List<UserDto>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<List<UserDto>>>> GetUsersByRole(string roleCode)
     {
-        var users = await _userService.GetByRoleAsync(roleCode);
-        return Success(users);
+        var result = await _userService.GetByRoleAsync(roleCode);
+
+        if (!result.Success || result.Data == null)
+        {
+            return Success(new List<UserDto>());
+        }
+
+        return Success(result.Data);
     }
 
     /// <summary>
-    /// Reset user password (admin action)
+    /// Get all departments
     /// </summary>
-    /// <param name="id">User ID</param>
-    [HttpPost("{id:long}/reset-password")]
-    [Authorize(Policy = "TenantAdmin")]
-    [AuditLog("RESET_PASSWORD", "User")]
-    [ProducesResponseType(typeof(ApiResponse<PasswordResetResult>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<PasswordResetResult>>> ResetUserPassword(long id)
+    [HttpGet("departments")]
+    [Authorize(Policy = "Staff")]
+    [ProducesResponseType(typeof(ApiResponse<List<SelectOption>>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<List<SelectOption>>>> GetDepartments()
     {
-        var result = await _userService.ResetPasswordAsync(id);
-        return Success(new PasswordResetResult { TemporaryPassword = result });
-    }
+        var result = await _userService.GetDepartmentsAsync();
 
-    /// <summary>
-    /// Unlock user account
-    /// </summary>
-    /// <param name="id">User ID</param>
-    [HttpPost("{id:long}/unlock")]
-    [Authorize(Policy = "TenantAdmin")]
-    [AuditLog("UNLOCK", "User")]
-    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<object>>> UnlockUser(long id)
-    {
-        await _userService.UnlockAsync(id);
-        return Success<object>(null!, "User account unlocked successfully");
+        if (!result.Success || result.Data == null)
+        {
+            return Success(new List<SelectOption>());
+        }
+
+        return Success(result.Data);
     }
 }
 
@@ -248,23 +256,27 @@ public class UsersController : BaseController
 public class UserFilterRequest : PaginationParams
 {
     public string? RoleCode { get; set; }
-    public long? DepartmentId { get; set; }
+    public string? Department { get; set; }
     public bool? IsActive { get; set; }
     public bool? IsEmailVerified { get; set; }
 }
 
 /// <summary>
-/// Role assignment request
+/// User list DTO for grid display
 /// </summary>
-public class AssignRolesRequest
+public class UserListDto
 {
-    public List<long> RoleIds { get; set; } = new();
-}
-
-/// <summary>
-/// Password reset result
-/// </summary>
-public class PasswordResetResult
-{
-    public string TemporaryPassword { get; set; } = string.Empty;
+    public Guid Id { get; set; }
+    public string Email { get; set; } = string.Empty;
+    public string FirstName { get; set; } = string.Empty;
+    public string LastName { get; set; } = string.Empty;
+    public string FullName => $"{FirstName} {LastName}".Trim();
+    public string? Phone { get; set; }
+    public string? Department { get; set; }
+    public string? Designation { get; set; }
+    public List<string> Roles { get; set; } = new();
+    public bool IsActive { get; set; }
+    public bool IsEmailVerified { get; set; }
+    public DateTime? LastLoginAt { get; set; }
+    public DateTime CreatedAt { get; set; }
 }

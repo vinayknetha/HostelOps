@@ -1,5 +1,5 @@
 using System.Linq.Expressions;
-using HostelMS.Domain.Entities;
+using HostelMS.Domain.Entities.Common;
 
 namespace HostelMS.Application.Interfaces;
 

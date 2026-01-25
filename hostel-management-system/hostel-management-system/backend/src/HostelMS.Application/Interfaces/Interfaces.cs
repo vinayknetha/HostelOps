@@ -17,10 +17,13 @@ namespace HostelMS.Application.Interfaces
         Task<ApiResponse<LoginResponse>> LoginAsync(LoginRequest request);
         Task<ApiResponse<LoginResponse>> RefreshTokenAsync(RefreshTokenRequest request);
         Task<ApiResponse<bool>> LogoutAsync(string refreshToken);
+        Task<ApiResponse<bool>> RevokeAllTokensAsync(Guid userId);
+        Task<ApiResponse<UserDto>> RegisterAsync(RegisterRequest request);
         Task<ApiResponse<bool>> ForgotPasswordAsync(ForgotPasswordRequest request);
         Task<ApiResponse<bool>> ResetPasswordAsync(ResetPasswordRequest request);
         Task<ApiResponse<bool>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request);
         Task<ApiResponse<bool>> VerifyEmailAsync(string token);
+        Task<ApiResponse<bool>> ResendVerificationEmailAsync(string email);
     }
 
     /// <summary>
@@ -349,6 +352,16 @@ namespace HostelMS.Application.Interfaces
     }
 
     /// <summary>
+    /// Tenant DTO for tenant context operations
+    /// </summary>
+    public class TenantDto
+    {
+        public Guid TenantId { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+    }
+
+    /// <summary>
     /// Tenant context service for multi-tenancy
     /// </summary>
     public interface ITenantContextService
@@ -358,6 +371,8 @@ namespace HostelMS.Application.Interfaces
         void SetTenant(Guid tenantId);
         void SetTenantByCode(string tenantCode);
         void SetTenantBySubdomain(string subdomain);
+        Task<TenantDto?> GetTenantAsync(string tenantId);
+        void SetCurrentTenant(TenantDto tenant);
     }
 
     /// <summary>

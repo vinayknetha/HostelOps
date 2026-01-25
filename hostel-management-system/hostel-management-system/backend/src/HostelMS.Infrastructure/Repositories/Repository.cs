@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using HostelMS.Application.Interfaces;
-using HostelMS.Domain.Entities;
+using HostelMS.Domain.Entities.Common;
 using HostelMS.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;

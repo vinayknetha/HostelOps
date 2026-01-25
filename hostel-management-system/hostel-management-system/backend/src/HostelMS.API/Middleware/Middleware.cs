@@ -11,7 +11,8 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using HostelMS.API.Configuration;
-using HostelMS.Application.Common;
+using HostelMS.Application.DTOs.Common;
+using HostelMS.Application.Interfaces;
 using Serilog.Context;
 
 namespace HostelMS.API.Middleware;

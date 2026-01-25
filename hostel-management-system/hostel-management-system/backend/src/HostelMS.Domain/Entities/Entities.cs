@@ -12,6 +12,8 @@ namespace HostelMS.Domain.Entities.Common
         public Guid Id { get; set; } = Guid.NewGuid();
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
+        public Guid? CreatedBy { get; set; }
+        public Guid? UpdatedBy { get; set; }
     }
 
     /// <summary>
@@ -51,11 +53,13 @@ namespace HostelMS.Domain.Entities
     /// </summary>
     public class Tenant : BaseEntity
     {
-        public string TenantCode { get; set; } = string.Empty;
-        public string TenantName { get; set; } = string.Empty;
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public string? Subdomain { get; set; }
+        public string? Domain { get; set; }
         public string? LogoUrl { get; set; }
         public string? PrimaryColor { get; set; }
+        public string? SecondaryColor { get; set; }
         public string? ContactEmail { get; set; }
         public string? ContactPhone { get; set; }
         public string? Address { get; set; }
@@ -75,6 +79,7 @@ namespace HostelMS.Domain.Entities
         public string ConfigKey { get; set; } = string.Empty;
         public string? ConfigValue { get; set; }
         public string ConfigType { get; set; } = "String"; // String, Integer, Boolean, JSON
+        public string? Category { get; set; }
         public string? Description { get; set; }
         public bool IsEncrypted { get; set; }
 
@@ -107,8 +112,12 @@ namespace HostelMS.Domain.Entities
         public bool IsActive { get; set; } = true;
         public DateTime? LastLoginAt { get; set; }
         public DateTime? PasswordChangedAt { get; set; }
-        public Guid? CreatedBy { get; set; }
-        public Guid? UpdatedBy { get; set; }
+
+        // Email verification and password reset
+        public string? EmailVerificationToken { get; set; }
+        public DateTime? EmailVerifiedAt { get; set; }
+        public string? PasswordResetToken { get; set; }
+        public DateTime? PasswordResetTokenExpiry { get; set; }
 
         // Computed property
         public string FullName => $"{FirstName} {LastName}".Trim();
@@ -124,9 +133,10 @@ namespace HostelMS.Domain.Entities
     /// </summary>
     public class Role : TenantEntity
     {
-        public string RoleName { get; set; } = string.Empty;
-        public string RoleCode { get; set; } = string.Empty;
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
+        public string? Permissions { get; set; } // JSON permissions
         public bool IsSystemRole { get; set; }
 
         // Navigation
@@ -161,6 +171,7 @@ namespace HostelMS.Domain.Entities
         public string? ReplacedByToken { get; set; }
         public string? DeviceInfo { get; set; }
         public string? IpAddress { get; set; }
+        public string? UserAgent { get; set; }
 
         public bool IsExpired => DateTime.UtcNow >= ExpiresAt;
         public bool IsRevoked => RevokedAt != null;
@@ -181,11 +192,12 @@ namespace HostelMS.Domain.Entities
     /// </summary>
     public class Hostel : TenantEntity
     {
-        public string HostelCode { get; set; } = string.Empty;
-        public string HostelName { get; set; } = string.Empty;
-        public HostelType HostelType { get; set; }
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
+        public HostelType Type { get; set; }
         public string? Description { get; set; }
         public string? Address { get; set; }
+        public string? ImageUrl { get; set; }
         public int TotalRooms { get; set; }
         public int TotalBeds { get; set; }
         public Guid? WardenId { get; set; }
@@ -201,6 +213,7 @@ namespace HostelMS.Domain.Entities
         public virtual User? Warden { get; set; }
         public virtual User? Caretaker { get; set; }
         public virtual ICollection<Room> Rooms { get; set; } = new List<Room>();
+        public virtual ICollection<Booking> Bookings { get; set; } = new List<Booking>();
     }
 
     /// <summary>
@@ -208,18 +221,18 @@ namespace HostelMS.Domain.Entities
     /// </summary>
     public class RoomType : TenantEntity
     {
-        public string TypeName { get; set; } = string.Empty;
-        public string TypeCode { get; set; } = string.Empty;
+        public string Code { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public string? Description { get; set; }
         public int MaxOccupancy { get; set; } = 1;
-        public decimal? DefaultTariff { get; set; }
+        public decimal? BasePrice { get; set; }
         public string? Amenities { get; set; } // JSON
         public bool IsActive { get; set; } = true;
 
         // Navigation
         public virtual Tenant? Tenant { get; set; }
         public virtual ICollection<Room> Rooms { get; set; } = new List<Room>();
-        public virtual ICollection<RoomTariff> Tariffs { get; set; } = new List<RoomTariff>();
+        public virtual ICollection<RoomTariff> RoomTariffs { get; set; } = new List<RoomTariff>();
     }
 
     /// <summary>
@@ -230,8 +243,10 @@ namespace HostelMS.Domain.Entities
         public Guid HostelId { get; set; }
         public Guid RoomTypeId { get; set; }
         public string RoomNumber { get; set; } = string.Empty;
-        public int? FloorNumber { get; set; }
-        public string? BlockName { get; set; }
+        public string? Floor { get; set; }
+        public string? Block { get; set; }
+        public string? Description { get; set; }
+        public string? ImageUrl { get; set; }
         public int BedCount { get; set; } = 1;
         public int CurrentOccupancy { get; set; }
         public RoomStatus Status { get; set; } = RoomStatus.Available;
@@ -244,7 +259,7 @@ namespace HostelMS.Domain.Entities
         public virtual Tenant? Tenant { get; set; }
         public virtual Hostel? Hostel { get; set; }
         public virtual RoomType? RoomType { get; set; }
-        public virtual ICollection<RoomAvailability> Availability { get; set; } = new List<RoomAvailability>();
+        public virtual ICollection<RoomAvailability> Availabilities { get; set; } = new List<RoomAvailability>();
         public virtual ICollection<BookingRoom> BookingRooms { get; set; } = new List<BookingRoom>();
     }
 
@@ -256,11 +271,12 @@ namespace HostelMS.Domain.Entities
         public Guid RoomTypeId { get; set; }
         public string TariffName { get; set; } = string.Empty;
         public TariffType TariffType { get; set; }
-        public decimal DailyRate { get; set; }
+        public decimal PricePerNight { get; set; }
         public decimal? WeeklyRate { get; set; }
         public decimal? MonthlyRate { get; set; }
         public DateTime ValidFrom { get; set; }
         public DateTime? ValidTo { get; set; }
+        public string? Description { get; set; }
         public string? ApplicableFor { get; set; }
         public bool IsDefault { get; set; }
         public bool IsActive { get; set; } = true;
@@ -273,13 +289,13 @@ namespace HostelMS.Domain.Entities
     /// <summary>
     /// Room Availability calendar
     /// </summary>
-    public class RoomAvailability : BaseEntity
+    public class RoomAvailability : TenantEntity
     {
         public Guid RoomId { get; set; }
         public DateTime Date { get; set; }
         public AvailabilityStatus Status { get; set; } = AvailabilityStatus.Available;
         public Guid? BookingId { get; set; }
-        public string? BlockedReason { get; set; }
+        public string? BlockReason { get; set; }
         public Guid? BlockedBy { get; set; }
 
         // Navigation
@@ -307,7 +323,7 @@ namespace HostelMS.Domain.Entities
         public DateTime? DateOfBirth { get; set; }
         public IdProofType? IdProofType { get; set; }
         public string? IdProofNumber { get; set; }
-        public string? IdProofDocUrl { get; set; }
+        public string? IdProofImageUrl { get; set; }
         public string? Address { get; set; }
         public string? City { get; set; }
         public string? State { get; set; }
@@ -321,7 +337,8 @@ namespace HostelMS.Domain.Entities
 
         // Navigation
         public virtual Tenant? Tenant { get; set; }
-        public virtual ICollection<Booking> Bookings { get; set; } = new List<Booking>();
+        public virtual ICollection<Booking> PrimaryBookings { get; set; } = new List<Booking>();
+        public virtual ICollection<BookingGuest> BookingGuests { get; set; } = new List<BookingGuest>();
     }
 
     /// <summary>
@@ -331,10 +348,11 @@ namespace HostelMS.Domain.Entities
     {
         public string BookingNumber { get; set; } = string.Empty;
         public BookingType BookingType { get; set; }
-        public Guid? GuestId { get; set; }
-        public Guid BookedByUserId { get; set; }
-        public Guid InvitedByUserId { get; set; }
-        public string? InvitedByDepartment { get; set; }
+        public Guid? PrimaryGuestId { get; set; }
+        public Guid? HostelId { get; set; }
+        public Guid? RequestedById { get; set; }
+        public string? Department { get; set; }
+        public string? InvitedBy { get; set; }
 
         // Stay Details
         public DateTime CheckInDate { get; set; }
@@ -342,7 +360,8 @@ namespace HostelMS.Domain.Entities
         public TimeSpan? ExpectedArrivalTime { get; set; }
         public string Purpose { get; set; } = string.Empty;
         public int NumberOfGuests { get; set; } = 1;
-        public string? SpecialRequests { get; set; }
+        public string? SpecialRequirements { get; set; }
+        public string? InternalNotes { get; set; }
 
         // Status & Workflow
         public BookingStatus Status { get; set; } = BookingStatus.Pending;
@@ -365,21 +384,19 @@ namespace HostelMS.Domain.Entities
         public DateTime? CancelledAt { get; set; }
         public string? CancellationReason { get; set; }
 
-        public Guid? CreatedBy { get; set; }
-        public Guid? UpdatedBy { get; set; }
-
         // Computed
         public int NumberOfNights => (CheckOutDate - CheckInDate).Days;
 
         // Navigation
         public virtual Tenant? Tenant { get; set; }
-        public virtual Guest? Guest { get; set; }
-        public virtual User? BookedByUser { get; set; }
-        public virtual User? InvitedByUser { get; set; }
+        public virtual Guest? PrimaryGuest { get; set; }
+        public virtual Hostel? Hostel { get; set; }
+        public virtual User? RequestedBy { get; set; }
         public virtual ICollection<BookingGuest> BookingGuests { get; set; } = new List<BookingGuest>();
         public virtual ICollection<BookingRoom> BookingRooms { get; set; } = new List<BookingRoom>();
         public virtual ICollection<Payment> Payments { get; set; } = new List<Payment>();
-        public virtual ICollection<ApprovalHistory> ApprovalHistories { get; set; } = new List<ApprovalHistory>();
+        public virtual ICollection<ApprovalHistory> ApprovalHistory { get; set; } = new List<ApprovalHistory>();
+        public virtual ICollection<PaymentLink> PaymentLinks { get; set; } = new List<PaymentLink>();
     }
 
     /// <summary>
@@ -407,14 +424,15 @@ namespace HostelMS.Domain.Entities
     /// <summary>
     /// Booking Room allocation
     /// </summary>
-    public class BookingRoom : BaseEntity
+    public class BookingRoom : TenantEntity
     {
         public Guid BookingId { get; set; }
         public Guid RoomId { get; set; }
+        public Guid? GuestId { get; set; }
         public DateTime CheckInDate { get; set; }
         public DateTime CheckOutDate { get; set; }
         public int NumberOfBeds { get; set; } = 1;
-        public decimal DailyRate { get; set; }
+        public decimal RatePerNight { get; set; }
         public decimal TotalAmount { get; set; }
         public BookingRoomStatus Status { get; set; } = BookingRoomStatus.Reserved;
         public DateTime? AllocatedAt { get; set; }
@@ -423,6 +441,7 @@ namespace HostelMS.Domain.Entities
         // Navigation
         public virtual Booking? Booking { get; set; }
         public virtual Room? Room { get; set; }
+        public virtual Guest? Guest { get; set; }
     }
 }
 
@@ -436,7 +455,7 @@ namespace HostelMS.Domain.Entities
     /// </summary>
     public class ApprovalWorkflow : TenantEntity
     {
-        public string WorkflowName { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public BookingType BookingType { get; set; }
         public string? Description { get; set; }
         public bool IsActive { get; set; } = true;
@@ -449,31 +468,30 @@ namespace HostelMS.Domain.Entities
     /// <summary>
     /// Approval Level (step in workflow)
     /// </summary>
-    public class ApprovalLevel : BaseEntity
+    public class ApprovalLevel : TenantEntity
     {
         public Guid WorkflowId { get; set; }
         public int LevelOrder { get; set; }
         public string LevelName { get; set; } = string.Empty;
-        public Guid? ApproverRoleId { get; set; }
+        public string? ApproverRoleCode { get; set; }
         public Guid? ApproverUserId { get; set; }
         public int EscalationHours { get; set; } = 48;
         public bool IsRequired { get; set; } = true;
 
         // Navigation
         public virtual ApprovalWorkflow? Workflow { get; set; }
-        public virtual Role? ApproverRole { get; set; }
         public virtual User? ApproverUser { get; set; }
     }
 
     /// <summary>
     /// Approval History (audit trail)
     /// </summary>
-    public class ApprovalHistory : BaseEntity
+    public class ApprovalHistory : TenantEntity
     {
         public Guid BookingId { get; set; }
-        public Guid LevelId { get; set; }
+        public Guid? ApprovalLevelId { get; set; }
         public int LevelOrder { get; set; }
-        public Guid ApproverUserId { get; set; }
+        public Guid? ApprovedById { get; set; }
         public ApprovalAction Action { get; set; }
         public string? Comments { get; set; }
         public DateTime ActionAt { get; set; } = DateTime.UtcNow;
@@ -481,8 +499,8 @@ namespace HostelMS.Domain.Entities
 
         // Navigation
         public virtual Booking? Booking { get; set; }
-        public virtual ApprovalLevel? Level { get; set; }
-        public virtual User? ApproverUser { get; set; }
+        public virtual ApprovalLevel? ApprovalLevel { get; set; }
+        public virtual User? ApprovedBy { get; set; }
     }
 }
 
@@ -506,12 +524,12 @@ namespace HostelMS.Domain.Entities
         // Gateway Details
         public string? GatewayName { get; set; }
         public string? GatewayOrderId { get; set; }
-        public string? GatewayPaymentId { get; set; }
+        public string? GatewayTransactionId { get; set; }
         public string? GatewaySignature { get; set; }
         public string? GatewayResponse { get; set; } // JSON
 
         // Status
-        public TransactionStatus Status { get; set; } = TransactionStatus.Initiated;
+        public TransactionStatus TransactionStatus { get; set; } = TransactionStatus.Initiated;
 
         // Internal Settlement
         public string? SettlementDepartment { get; set; }
@@ -523,6 +541,10 @@ namespace HostelMS.Domain.Entities
         public DateTime? CompletedAt { get; set; }
         public DateTime? FailedAt { get; set; }
         public string? FailureReason { get; set; }
+
+        // Refund
+        public decimal? RefundAmount { get; set; }
+        public string? RefundReason { get; set; }
 
         // Receipt
         public string? ReceiptNumber { get; set; }
@@ -536,11 +558,14 @@ namespace HostelMS.Domain.Entities
     /// <summary>
     /// Payment Link for sending payment requests
     /// </summary>
-    public class PaymentLink : BaseEntity
+    public class PaymentLink : TenantEntity
     {
         public Guid BookingId { get; set; }
-        public string LinkCode { get; set; } = string.Empty;
+        public string LinkToken { get; set; } = string.Empty;
         public decimal Amount { get; set; }
+        public string? Description { get; set; }
+        public string? RecipientEmail { get; set; }
+        public string? RecipientPhone { get; set; }
         public DateTime ExpiresAt { get; set; }
         public bool IsUsed { get; set; }
         public DateTime? UsedAt { get; set; }
@@ -568,7 +593,7 @@ namespace HostelMS.Domain.Entities
     public class NotificationTemplate : TenantEntity
     {
         public string TemplateCode { get; set; } = string.Empty;
-        public string TemplateName { get; set; } = string.Empty;
+        public string Name { get; set; } = string.Empty;
         public NotificationChannel Channel { get; set; }
         public string? Subject { get; set; }
         public string Body { get; set; } = string.Empty;
@@ -585,14 +610,16 @@ namespace HostelMS.Domain.Entities
     {
         public Guid? TemplateId { get; set; }
         public NotificationChannel Channel { get; set; }
-        public Guid? RecipientUserId { get; set; }
-        public string? RecipientEmail { get; set; }
-        public string? RecipientPhone { get; set; }
+        public Guid? UserId { get; set; }
+        public Guid? BookingId { get; set; }
+        public string Recipient { get; set; } = string.Empty;
         public string? Subject { get; set; }
         public string Body { get; set; } = string.Empty;
         public string? ReferenceType { get; set; }
         public Guid? ReferenceId { get; set; }
         public NotificationStatus Status { get; set; } = NotificationStatus.Pending;
+        public string? ErrorMessage { get; set; }
+        public string? ExternalId { get; set; }
         public DateTime? SentAt { get; set; }
         public DateTime? DeliveredAt { get; set; }
         public DateTime? ReadAt { get; set; }
@@ -602,7 +629,8 @@ namespace HostelMS.Domain.Entities
         // Navigation
         public virtual Tenant? Tenant { get; set; }
         public virtual NotificationTemplate? Template { get; set; }
-        public virtual User? RecipientUser { get; set; }
+        public virtual User? User { get; set; }
+        public virtual Booking? Booking { get; set; }
     }
 }
 
@@ -616,15 +644,92 @@ namespace HostelMS.Domain.Entities
     public class AuditLog
     {
         public Guid Id { get; set; } = Guid.NewGuid();
-        public Guid TenantId { get; set; }
+        public Guid? TenantId { get; set; }
         public Guid? UserId { get; set; }
         public string Action { get; set; } = string.Empty;
-        public string EntityType { get; set; } = string.Empty;
-        public string? EntityId { get; set; }
+        public string EntityName { get; set; } = string.Empty;
+        public string EntityId { get; set; } = string.Empty;
         public string? OldValues { get; set; }
         public string? NewValues { get; set; }
         public string? IpAddress { get; set; }
         public string? UserAgent { get; set; }
         public DateTime Timestamp { get; set; } = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Website section content
+    /// </summary>
+    public class WebsiteSection : TenantEntity
+    {
+        public string SectionKey { get; set; } = string.Empty;
+        public string? Title { get; set; }
+        public string? Content { get; set; }
+        public int DisplayOrder { get; set; }
+        public bool IsVisible { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Gallery image for website
+    /// </summary>
+    public class GalleryImage : TenantEntity
+    {
+        public string? Category { get; set; }
+        public string? Title { get; set; }
+        public string? Description { get; set; }
+        public string ImageUrl { get; set; } = string.Empty;
+        public string? ThumbnailUrl { get; set; }
+        public int DisplayOrder { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Banner for website homepage
+    /// </summary>
+    public class Banner : TenantEntity
+    {
+        public string? Title { get; set; }
+        public string? Subtitle { get; set; }
+        public string ImageUrl { get; set; } = string.Empty;
+        public string? ButtonText { get; set; }
+        public string? ButtonUrl { get; set; }
+        public int DisplayOrder { get; set; }
+        public bool IsActive { get; set; } = true;
+        public DateTime? StartDate { get; set; }
+        public DateTime? EndDate { get; set; }
+    }
+
+    /// <summary>
+    /// Facility offered by hostel
+    /// </summary>
+    public class Facility : TenantEntity
+    {
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public string? IconClass { get; set; }
+        public string? ImageUrl { get; set; }
+        public int DisplayOrder { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+
+    /// <summary>
+    /// Contact point for hostel
+    /// </summary>
+    public class ContactPoint : TenantEntity
+    {
+        public string Title { get; set; } = string.Empty;
+        public string? Name { get; set; }
+        public string? Designation { get; set; }
+        public string? Email { get; set; }
+        public string? Phone { get; set; }
+        public string? Address { get; set; }
+        public string? ImageUrl { get; set; }
+        public Guid? HostelId { get; set; }
+        public string? OfficeLocation { get; set; }
+        public string? OfficeHours { get; set; }
+        public int DisplayOrder { get; set; }
+        public bool IsActive { get; set; } = true;
+
+        // Navigation
+        public Hostel? Hostel { get; set; }
     }
 }

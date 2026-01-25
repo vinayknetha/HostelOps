@@ -10,7 +10,8 @@ namespace HostelMS.Infrastructure.Services;
 public class TenantContextService : ITenantContextService
 {
     private readonly IHttpContextAccessor _httpContextAccessor;
-    private string? _tenantId;
+    private Guid _tenantId = Guid.Empty;
+    private string? _tenantCode;
     private bool _isResolved;
 
     public TenantContextService(IHttpContextAccessor httpContextAccessor)
@@ -18,48 +19,99 @@ public class TenantContextService : ITenantContextService
         _httpContextAccessor = httpContextAccessor;
     }
 
-    public string? TenantId
+    public Guid GetCurrentTenantId()
     {
-        get
+        if (!_isResolved)
         {
-            if (!_isResolved)
-            {
-                _tenantId = ResolveTenantId();
-                _isResolved = true;
-            }
-            return _tenantId;
+            ResolveTenant();
         }
+        return _tenantId;
     }
 
-    public void SetTenant(string tenantId)
+    public string? GetCurrentTenantCode()
+    {
+        if (!_isResolved)
+        {
+            ResolveTenant();
+        }
+        return _tenantCode;
+    }
+
+    public void SetTenant(Guid tenantId)
     {
         _tenantId = tenantId;
         _isResolved = true;
     }
 
-    public void ClearTenant()
+    public void SetTenantByCode(string tenantCode)
     {
-        _tenantId = null;
-        _isResolved = false;
+        _tenantCode = tenantCode;
+        _isResolved = true;
     }
 
-    private string? ResolveTenantId()
+    public void SetTenantBySubdomain(string subdomain)
+    {
+        _tenantCode = subdomain.ToUpperInvariant();
+        _isResolved = true;
+    }
+
+    public Task<TenantDto?> GetTenantAsync(string tenantId)
+    {
+        // For now, return a simple tenant DTO based on the ID
+        // In a real implementation, this would query the database
+        if (Guid.TryParse(tenantId, out var parsedId))
+        {
+            var tenant = new TenantDto
+            {
+                TenantId = parsedId,
+                Code = tenantId,
+                Name = tenantId
+            };
+            return Task.FromResult<TenantDto?>(tenant);
+        }
+
+        // Try to resolve by code
+        var tenantByCode = new TenantDto
+        {
+            TenantId = Guid.NewGuid(), // Would come from DB in real implementation
+            Code = tenantId,
+            Name = tenantId
+        };
+        return Task.FromResult<TenantDto?>(tenantByCode);
+    }
+
+    public void SetCurrentTenant(TenantDto tenant)
+    {
+        _tenantId = tenant.TenantId;
+        _tenantCode = tenant.Code;
+        _isResolved = true;
+    }
+
+    private void ResolveTenant()
     {
         var context = _httpContextAccessor.HttpContext;
-        if (context == null) return null;
+        if (context == null)
+        {
+            _isResolved = true;
+            return;
+        }
 
         // 1. Check for tenant ID in header (for API calls)
         if (context.Request.Headers.TryGetValue("X-Tenant-Id", out var headerTenantId) &&
-            !string.IsNullOrEmpty(headerTenantId))
+            Guid.TryParse(headerTenantId, out var parsedId))
         {
-            return headerTenantId!;
+            _tenantId = parsedId;
+            _isResolved = true;
+            return;
         }
 
         // 2. Check for tenant ID in claims (from JWT)
         var tenantClaim = context.User?.FindFirst("tenant_id");
-        if (tenantClaim != null && !string.IsNullOrEmpty(tenantClaim.Value))
+        if (tenantClaim != null && Guid.TryParse(tenantClaim.Value, out var claimTenantId))
         {
-            return tenantClaim.Value;
+            _tenantId = claimTenantId;
+            _isResolved = true;
+            return;
         }
 
         // 3. Resolve from subdomain (e.g., nitc.hostelsystem.com → "NITC")
@@ -67,44 +119,32 @@ public class TenantContextService : ITenantContextService
         if (!string.IsNullOrEmpty(host))
         {
             var subdomain = ExtractSubdomain(host);
-            if (!string.IsNullOrEmpty(subdomain) && 
+            if (!string.IsNullOrEmpty(subdomain) &&
                 !subdomain.Equals("www", StringComparison.OrdinalIgnoreCase) &&
                 !subdomain.Equals("api", StringComparison.OrdinalIgnoreCase))
             {
-                return subdomain.ToUpperInvariant();
+                _tenantCode = subdomain.ToUpperInvariant();
             }
         }
 
-        // 4. Check query parameter (for testing/admin purposes)
-        if (context.Request.Query.TryGetValue("tenantId", out var queryTenantId) &&
-            !string.IsNullOrEmpty(queryTenantId))
-        {
-            return queryTenantId!;
-        }
-
-        return null;
+        _isResolved = true;
     }
 
     private static string? ExtractSubdomain(string host)
     {
-        // Remove port if present
         var hostWithoutPort = host.Split(':')[0];
-        
-        // Split by dots
         var parts = hostWithoutPort.Split('.');
-        
-        // If we have at least 3 parts (subdomain.domain.tld), return the first part
+
         if (parts.Length >= 3)
         {
             return parts[0];
         }
-        
-        // For localhost with subdomain pattern (nitc.localhost)
+
         if (parts.Length == 2 && parts[1].Equals("localhost", StringComparison.OrdinalIgnoreCase))
         {
             return parts[0];
         }
-        
+
         return null;
     }
 }
@@ -121,34 +161,35 @@ public class CurrentUserService : ICurrentUserService
         _httpContextAccessor = httpContextAccessor;
     }
 
-    public string? UserId => _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-    
-    public string? UserName => _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Name)?.Value;
-    
-    public string? Email => _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Email)?.Value;
-    
-    public string? TenantId => _httpContextAccessor.HttpContext?.User?.FindFirst("tenant_id")?.Value;
-    
-    public IEnumerable<string> Roles
+    public Guid? GetUserId()
     {
-        get
+        var userIdString = _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+        if (Guid.TryParse(userIdString, out var userId))
         {
-            var roleClaims = _httpContextAccessor.HttpContext?.User?.FindAll(ClaimTypes.Role);
-            return roleClaims?.Select(c => c.Value) ?? Enumerable.Empty<string>();
+            return userId;
         }
+        return null;
     }
 
-    public bool IsAuthenticated => _httpContextAccessor.HttpContext?.User?.Identity?.IsAuthenticated ?? false;
-    
+    public string? GetUserEmail()
+    {
+        return _httpContextAccessor.HttpContext?.User?.FindFirst(ClaimTypes.Email)?.Value;
+    }
+
+    public List<string> GetUserRoles()
+    {
+        var roleClaims = _httpContextAccessor.HttpContext?.User?.FindAll(ClaimTypes.Role);
+        return roleClaims?.Select(c => c.Value).ToList() ?? new List<string>();
+    }
+
     public bool IsInRole(string role)
     {
         return _httpContextAccessor.HttpContext?.User?.IsInRole(role) ?? false;
     }
 
-    public bool HasPermission(string permission)
+    public bool IsAuthenticated()
     {
-        var permissionClaims = _httpContextAccessor.HttpContext?.User?.FindAll("permission");
-        return permissionClaims?.Any(c => c.Value.Equals(permission, StringComparison.OrdinalIgnoreCase)) ?? false;
+        return _httpContextAccessor.HttpContext?.User?.Identity?.IsAuthenticated ?? false;
     }
 }
 

@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using HostelMS.Application.DTOs;
+using HostelMS.Application.DTOs.Common;
 using HostelMS.Application.Interfaces;
+using HostelMS.Domain.Enums;
 using System.ComponentModel.DataAnnotations;
 
 namespace HostelMS.API.Controllers;
@@ -38,10 +40,7 @@ public class RoomsController : ControllerBase
     /// Get all rooms with filtering, sorting, and pagination
     /// </summary>
     /// <param name="hostelId">Filter by hostel ID</param>
-    /// <param name="roomTypeId">Filter by room type ID</param>
     /// <param name="status">Filter by room status</param>
-    /// <param name="floorNumber">Filter by floor number</param>
-    /// <param name="search">Search by room number</param>
     /// <param name="page">Page number (default: 1)</param>
     /// <param name="pageSize">Page size (default: 20, max: 100)</param>
     /// <param name="sortBy">Sort field (default: RoomNumber)</param>
@@ -49,47 +48,39 @@ public class RoomsController : ControllerBase
     [HttpGet]
     [ProducesResponseType(typeof(ApiResponse<PagedResponse<RoomDto>>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetRooms(
-        [FromQuery] long? hostelId,
-        [FromQuery] long? roomTypeId,
-        [FromQuery] string? status,
-        [FromQuery] int? floorNumber,
-        [FromQuery] string? search,
+        [FromQuery] Guid? hostelId,
+        [FromQuery] RoomStatus? status,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] string sortBy = "RoomNumber",
         [FromQuery] bool sortDesc = false)
     {
-        var filter = new RoomFilterRequest
+        var pagination = new PaginationParams
         {
-            HostelId = hostelId,
-            RoomTypeId = roomTypeId,
-            Status = status,
-            FloorNumber = floorNumber,
-            Search = search,
             Page = page,
             PageSize = Math.Min(pageSize, 100),
             SortBy = sortBy,
             SortDescending = sortDesc
         };
 
-        var result = await _roomService.GetRoomsAsync(filter);
-        return Ok(ApiResponse<PagedResponse<RoomDto>>.Success(result));
+        var result = await _roomService.GetAllAsync(pagination, hostelId, status);
+        return Ok(result);
     }
 
     /// <summary>
     /// Get a specific room by ID
     /// </summary>
     /// <param name="id">Room ID</param>
-    [HttpGet("{id:long}")]
+    [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(ApiResponse<RoomDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetRoom(long id)
+    public async Task<IActionResult> GetRoom(Guid id)
     {
-        var room = await _roomService.GetRoomByIdAsync(id);
-        if (room == null)
-            return NotFound(ApiResponse<object>.Fail("Room not found"));
+        var result = await _roomService.GetByIdAsync(id);
+        if (!result.Success || result.Data == null)
+            return NotFound(ApiResponse<object>.FailureResponse("Room not found"));
 
-        return Ok(ApiResponse<RoomDto>.Success(room));
+        return Ok(result);
     }
 
     /// <summary>
@@ -103,20 +94,23 @@ public class RoomsController : ControllerBase
     public async Task<IActionResult> CreateRoom([FromBody] CreateRoomRequest request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("Invalid request", GetModelErrors()));
+            return BadRequest(ApiResponse<object>.FailureResponse("Invalid request", GetModelErrors()));
 
         try
         {
-            var room = await _roomService.CreateRoomAsync(request);
-            _logger.LogInformation("Room {RoomNumber} created in hostel {HostelId} by user {UserId}",
-                room.RoomNumber, room.HostelId, _currentUser.UserId);
+            var result = await _roomService.CreateAsync(request);
+            if (!result.Success || result.Data == null)
+                return BadRequest(ApiResponse<object>.FailureResponse(result.Message ?? "Failed to create room"));
 
-            return CreatedAtAction(nameof(GetRoom), new { id = room.Id }, 
-                ApiResponse<RoomDto>.Success(room, "Room created successfully"));
+            var room = result.Data;
+            _logger.LogInformation("Room {RoomNumber} created in hostel {HostelId} by user {UserId}",
+                room.RoomNumber, room.HostelId, _currentUser.GetUserId());
+
+            return CreatedAtAction(nameof(GetRoom), new { id = room.Id }, result);
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            return BadRequest(ApiResponse<object>.FailureResponse(ex.Message));
         }
     }
 
@@ -125,27 +119,27 @@ public class RoomsController : ControllerBase
     /// </summary>
     /// <param name="id">Room ID</param>
     /// <param name="request">Room update request</param>
-    [HttpPut("{id:long}")]
+    [HttpPut("{id:guid}")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
     [ProducesResponseType(typeof(ApiResponse<RoomDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> UpdateRoom(long id, [FromBody] UpdateRoomRequest request)
+    public async Task<IActionResult> UpdateRoom(Guid id, [FromBody] CreateRoomRequest request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("Invalid request", GetModelErrors()));
+            return BadRequest(ApiResponse<object>.FailureResponse("Invalid request", GetModelErrors()));
 
         try
         {
-            var room = await _roomService.UpdateRoomAsync(id, request);
-            if (room == null)
-                return NotFound(ApiResponse<object>.Fail("Room not found"));
+            var result = await _roomService.UpdateAsync(id, request);
+            if (!result.Success || result.Data == null)
+                return NotFound(ApiResponse<object>.FailureResponse(result.Message ?? "Room not found"));
 
-            _logger.LogInformation("Room {RoomId} updated by user {UserId}", id, _currentUser.UserId);
-            return Ok(ApiResponse<RoomDto>.Success(room, "Room updated successfully"));
+            _logger.LogInformation("Room {RoomId} updated by user {UserId}", id, _currentUser.GetUserId());
+            return Ok(result);
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            return BadRequest(ApiResponse<object>.FailureResponse(ex.Message));
         }
     }
 
@@ -153,18 +147,18 @@ public class RoomsController : ControllerBase
     /// Delete a room (soft delete)
     /// </summary>
     /// <param name="id">Room ID</param>
-    [HttpDelete("{id:long}")]
+    [HttpDelete("{id:guid}")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteRoom(long id)
+    public async Task<IActionResult> DeleteRoom(Guid id)
     {
-        var success = await _roomService.DeleteRoomAsync(id);
-        if (!success)
-            return NotFound(ApiResponse<object>.Fail("Room not found"));
+        var result = await _roomService.DeleteAsync(id);
+        if (!result.Success || !result.Data)
+            return NotFound(ApiResponse<object>.FailureResponse(result.Message ?? "Room not found"));
 
-        _logger.LogInformation("Room {RoomId} deleted by user {UserId}", id, _currentUser.UserId);
-        return Ok(ApiResponse<object>.Success(null, "Room deleted successfully"));
+        _logger.LogInformation("Room {RoomId} deleted by user {UserId}", id, _currentUser.GetUserId());
+        return Ok(ApiResponse<object>.SuccessResponse(null, "Room deleted successfully"));
     }
 
     #endregion
@@ -181,43 +175,16 @@ public class RoomsController : ControllerBase
     public async Task<IActionResult> CheckAvailability([FromBody] RoomAvailabilityRequest request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("Invalid request", GetModelErrors()));
+            return BadRequest(ApiResponse<object>.FailureResponse("Invalid request", GetModelErrors()));
 
         if (request.CheckInDate >= request.CheckOutDate)
-            return BadRequest(ApiResponse<object>.Fail("Check-out date must be after check-in date"));
+            return BadRequest(ApiResponse<object>.FailureResponse("Check-out date must be after check-in date"));
 
         if (request.CheckInDate < DateTime.Today)
-            return BadRequest(ApiResponse<object>.Fail("Check-in date cannot be in the past"));
+            return BadRequest(ApiResponse<object>.FailureResponse("Check-in date cannot be in the past"));
 
-        var availability = await _roomService.CheckAvailabilityAsync(request);
-        return Ok(ApiResponse<List<RoomAvailabilityDto>>.Success(availability));
-    }
-
-    /// <summary>
-    /// Get available rooms for a hostel within a date range
-    /// </summary>
-    /// <param name="hostelId">Hostel ID</param>
-    /// <param name="checkInDate">Check-in date</param>
-    /// <param name="checkOutDate">Check-out date</param>
-    /// <param name="roomTypeId">Optional room type filter</param>
-    /// <param name="guestCount">Number of guests (for capacity filtering)</param>
-    [HttpGet("available")]
-    [AllowAnonymous]
-    [ProducesResponseType(typeof(ApiResponse<List<RoomDto>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetAvailableRooms(
-        [FromQuery, Required] long hostelId,
-        [FromQuery, Required] DateTime checkInDate,
-        [FromQuery, Required] DateTime checkOutDate,
-        [FromQuery] long? roomTypeId,
-        [FromQuery] int? guestCount)
-    {
-        if (checkInDate >= checkOutDate)
-            return BadRequest(ApiResponse<object>.Fail("Check-out date must be after check-in date"));
-
-        var rooms = await _roomService.GetAvailableRoomsAsync(
-            hostelId, checkInDate, checkOutDate, roomTypeId, guestCount);
-
-        return Ok(ApiResponse<List<RoomDto>>.Success(rooms));
+        var result = await _roomService.CheckAvailabilityAsync(request);
+        return Ok(result);
     }
 
     /// <summary>
@@ -225,47 +192,57 @@ public class RoomsController : ControllerBase
     /// </summary>
     /// <param name="id">Room ID</param>
     /// <param name="request">Block request</param>
-    [HttpPost("{id:long}/block")]
+    [HttpPost("{id:guid}/block")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin,Warden")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
-    public async Task<IActionResult> BlockRoom(long id, [FromBody] RoomBlockRequest request)
+    public async Task<IActionResult> BlockRoom(Guid id, [FromBody] RoomBlockRequest request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("Invalid request", GetModelErrors()));
+            return BadRequest(ApiResponse<object>.FailureResponse("Invalid request", GetModelErrors()));
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+            return BadRequest(ApiResponse<object>.FailureResponse("Reason is required for blocking a room"));
 
         try
         {
-            await _roomService.BlockRoomAsync(id, request.StartDate, request.EndDate, request.Reason);
-            _logger.LogInformation("Room {RoomId} blocked from {Start} to {End} by user {UserId}",
-                id, request.StartDate, request.EndDate, _currentUser.UserId);
+            var result = await _roomService.BlockRoomAsync(id, request.StartDate, request.EndDate, request.Reason);
+            if (!result.Success)
+                return BadRequest(ApiResponse<object>.FailureResponse(result.Message ?? "Failed to block room"));
 
-            return Ok(ApiResponse<object>.Success(null, "Room blocked successfully"));
+            _logger.LogInformation("Room {RoomId} blocked from {Start} to {End} by user {UserId}",
+                id, request.StartDate, request.EndDate, _currentUser.GetUserId());
+
+            return Ok(ApiResponse<object>.SuccessResponse(null, "Room blocked successfully"));
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            return BadRequest(ApiResponse<object>.FailureResponse(ex.Message));
         }
     }
 
     /// <summary>
-    /// Unblock a room
+    /// Unblock a room for a specific date range
     /// </summary>
     /// <param name="id">Room ID</param>
-    /// <param name="startDate">Optional start date to unblock specific range</param>
-    /// <param name="endDate">Optional end date to unblock specific range</param>
-    [HttpPost("{id:long}/unblock")]
+    /// <param name="request">Unblock request with date range</param>
+    [HttpPost("{id:guid}/unblock")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin,Warden")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> UnblockRoom(
-        long id,
-        [FromQuery] DateTime? startDate,
-        [FromQuery] DateTime? endDate)
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<IActionResult> UnblockRoom(Guid id, [FromBody] RoomUnblockRequest request)
     {
-        await _roomService.UnblockRoomAsync(id, startDate, endDate);
-        _logger.LogInformation("Room {RoomId} unblocked by user {UserId}", id, _currentUser.UserId);
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<object>.FailureResponse("Invalid request", GetModelErrors()));
 
-        return Ok(ApiResponse<object>.Success(null, "Room unblocked successfully"));
+        var result = await _roomService.UnblockRoomAsync(id, request.FromDate, request.ToDate);
+        if (!result.Success)
+            return BadRequest(ApiResponse<object>.FailureResponse(result.Message ?? "Failed to unblock room"));
+
+        _logger.LogInformation("Room {RoomId} unblocked from {Start} to {End} by user {UserId}",
+            id, request.FromDate, request.ToDate, _currentUser.GetUserId());
+
+        return Ok(ApiResponse<object>.SuccessResponse(null, "Room unblocked successfully"));
     }
 
     /// <summary>
@@ -273,46 +250,30 @@ public class RoomsController : ControllerBase
     /// </summary>
     /// <param name="id">Room ID</param>
     /// <param name="request">Status update request</param>
-    [HttpPatch("{id:long}/status")]
+    [HttpPatch("{id:guid}/status")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin,Warden,Caretaker")]
-    [ProducesResponseType(typeof(ApiResponse<RoomDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> UpdateRoomStatus(long id, [FromBody] UpdateRoomStatusRequest request)
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> UpdateRoomStatus(Guid id, [FromBody] UpdateRoomStatusRequest request)
     {
+        if (!ModelState.IsValid)
+            return BadRequest(ApiResponse<object>.FailureResponse("Invalid request", GetModelErrors()));
+
         try
         {
-            var room = await _roomService.UpdateRoomStatusAsync(id, request.Status, request.Notes);
-            if (room == null)
-                return NotFound(ApiResponse<object>.Fail("Room not found"));
+            var result = await _roomService.UpdateStatusAsync(id, request.Status, request.Notes);
+            if (!result.Success)
+                return NotFound(ApiResponse<object>.FailureResponse(result.Message ?? "Room not found"));
 
             _logger.LogInformation("Room {RoomId} status updated to {Status} by user {UserId}",
-                id, request.Status, _currentUser.UserId);
+                id, request.Status, _currentUser.GetUserId());
 
-            return Ok(ApiResponse<RoomDto>.Success(room, "Room status updated"));
+            return Ok(ApiResponse<object>.SuccessResponse(null, "Room status updated"));
         }
         catch (InvalidOperationException ex)
         {
-            return BadRequest(ApiResponse<object>.Fail(ex.Message));
+            return BadRequest(ApiResponse<object>.FailureResponse(ex.Message));
         }
-    }
-
-    /// <summary>
-    /// Get room availability calendar for a month
-    /// </summary>
-    /// <param name="id">Room ID</param>
-    /// <param name="year">Year</param>
-    /// <param name="month">Month (1-12)</param>
-    [HttpGet("{id:long}/calendar")]
-    [ProducesResponseType(typeof(ApiResponse<RoomCalendarDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetRoomCalendar(long id, [FromQuery] int year, [FromQuery] int month)
-    {
-        if (month < 1 || month > 12)
-            return BadRequest(ApiResponse<object>.Fail("Invalid month"));
-
-        var calendar = await _roomService.GetRoomCalendarAsync(id, year, month);
-        if (calendar == null)
-            return NotFound(ApiResponse<object>.Fail("Room not found"));
-
-        return Ok(ApiResponse<RoomCalendarDto>.Success(calendar));
     }
 
     #endregion
@@ -322,30 +283,41 @@ public class RoomsController : ControllerBase
     /// <summary>
     /// Get all room types
     /// </summary>
-    /// <param name="hostelId">Optional hostel filter</param>
     [HttpGet("types")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(ApiResponse<List<RoomTypeDto>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetRoomTypes([FromQuery] long? hostelId)
+    public async Task<IActionResult> GetRoomTypes()
     {
-        var roomTypes = await _roomTypeService.GetRoomTypesAsync(hostelId);
-        return Ok(ApiResponse<List<RoomTypeDto>>.Success(roomTypes));
+        var result = await _roomTypeService.GetAllAsync();
+        return Ok(result);
+    }
+
+    /// <summary>
+    /// Get room type options for dropdowns
+    /// </summary>
+    [HttpGet("types/options")]
+    [AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<List<SelectOption>>), StatusCodes.Status200OK)]
+    public async Task<IActionResult> GetRoomTypeOptions()
+    {
+        var result = await _roomTypeService.GetRoomTypeOptionsAsync();
+        return Ok(result);
     }
 
     /// <summary>
     /// Get a specific room type by ID
     /// </summary>
     /// <param name="id">Room type ID</param>
-    [HttpGet("types/{id:long}")]
+    [HttpGet("types/{id:guid}")]
     [ProducesResponseType(typeof(ApiResponse<RoomTypeDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetRoomType(long id)
+    public async Task<IActionResult> GetRoomType(Guid id)
     {
-        var roomType = await _roomTypeService.GetRoomTypeByIdAsync(id);
-        if (roomType == null)
-            return NotFound(ApiResponse<object>.Fail("Room type not found"));
+        var result = await _roomTypeService.GetByIdAsync(id);
+        if (!result.Success || result.Data == null)
+            return NotFound(ApiResponse<object>.FailureResponse("Room type not found"));
 
-        return Ok(ApiResponse<RoomTypeDto>.Success(roomType));
+        return Ok(result);
     }
 
     /// <summary>
@@ -355,14 +327,16 @@ public class RoomsController : ControllerBase
     [HttpPost("types")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
     [ProducesResponseType(typeof(ApiResponse<RoomTypeDto>), StatusCodes.Status201Created)]
-    public async Task<IActionResult> CreateRoomType([FromBody] CreateRoomTypeRequest request)
+    public async Task<IActionResult> CreateRoomType([FromBody] RoomTypeDto request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("Invalid request", GetModelErrors()));
+            return BadRequest(ApiResponse<object>.FailureResponse("Invalid request", GetModelErrors()));
 
-        var roomType = await _roomTypeService.CreateRoomTypeAsync(request);
-        return CreatedAtAction(nameof(GetRoomType), new { id = roomType.Id },
-            ApiResponse<RoomTypeDto>.Success(roomType, "Room type created successfully"));
+        var result = await _roomTypeService.CreateAsync(request);
+        if (!result.Success || result.Data == null)
+            return BadRequest(ApiResponse<object>.FailureResponse(result.Message ?? "Failed to create room type"));
+
+        return CreatedAtAction(nameof(GetRoomType), new { id = result.Data.Id }, result);
     }
 
     /// <summary>
@@ -370,190 +344,156 @@ public class RoomsController : ControllerBase
     /// </summary>
     /// <param name="id">Room type ID</param>
     /// <param name="request">Room type update request</param>
-    [HttpPut("types/{id:long}")]
+    [HttpPut("types/{id:guid}")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
     [ProducesResponseType(typeof(ApiResponse<RoomTypeDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> UpdateRoomType(long id, [FromBody] UpdateRoomTypeRequest request)
+    public async Task<IActionResult> UpdateRoomType(Guid id, [FromBody] RoomTypeDto request)
     {
         if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("Invalid request", GetModelErrors()));
+            return BadRequest(ApiResponse<object>.FailureResponse("Invalid request", GetModelErrors()));
 
-        var roomType = await _roomTypeService.UpdateRoomTypeAsync(id, request);
-        if (roomType == null)
-            return NotFound(ApiResponse<object>.Fail("Room type not found"));
+        var result = await _roomTypeService.UpdateAsync(id, request);
+        if (!result.Success || result.Data == null)
+            return NotFound(ApiResponse<object>.FailureResponse(result.Message ?? "Room type not found"));
 
-        return Ok(ApiResponse<RoomTypeDto>.Success(roomType, "Room type updated successfully"));
+        return Ok(result);
     }
 
     /// <summary>
     /// Delete a room type
     /// </summary>
     /// <param name="id">Room type ID</param>
-    [HttpDelete("types/{id:long}")]
+    [HttpDelete("types/{id:guid}")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> DeleteRoomType(long id)
+    public async Task<IActionResult> DeleteRoomType(Guid id)
     {
-        var success = await _roomTypeService.DeleteRoomTypeAsync(id);
-        if (!success)
-            return NotFound(ApiResponse<object>.Fail("Room type not found"));
+        var result = await _roomTypeService.DeleteAsync(id);
+        if (!result.Success || !result.Data)
+            return NotFound(ApiResponse<object>.FailureResponse(result.Message ?? "Room type not found"));
 
-        return Ok(ApiResponse<object>.Success(null, "Room type deleted successfully"));
+        return Ok(ApiResponse<object>.SuccessResponse(null, "Room type deleted successfully"));
     }
 
     #endregion
 
-    #region Room Tariffs
+    #region Not Implemented Endpoints
 
     /// <summary>
-    /// Get tariffs for a room type
+    /// Get available rooms for a hostel within a date range (Not Implemented)
     /// </summary>
-    /// <param name="roomTypeId">Room type ID</param>
-    [HttpGet("types/{roomTypeId:long}/tariffs")]
-    [ProducesResponseType(typeof(ApiResponse<List<RoomTariffDto>>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetRoomTariffs(long roomTypeId)
-    {
-        var tariffs = await _roomTypeService.GetTariffsAsync(roomTypeId);
-        return Ok(ApiResponse<List<RoomTariffDto>>.Success(tariffs));
-    }
-
-    /// <summary>
-    /// Create or update a room tariff
-    /// </summary>
-    /// <param name="roomTypeId">Room type ID</param>
-    /// <param name="request">Tariff request</param>
-    [HttpPost("types/{roomTypeId:long}/tariffs")]
-    [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
-    [ProducesResponseType(typeof(ApiResponse<RoomTariffDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> UpsertRoomTariff(long roomTypeId, [FromBody] CreateRoomTariffRequest request)
-    {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("Invalid request", GetModelErrors()));
-
-        var tariff = await _roomTypeService.UpsertTariffAsync(roomTypeId, request);
-        return Ok(ApiResponse<RoomTariffDto>.Success(tariff, "Tariff saved successfully"));
-    }
-
-    /// <summary>
-    /// Delete a room tariff
-    /// </summary>
-    /// <param name="roomTypeId">Room type ID</param>
-    /// <param name="tariffId">Tariff ID</param>
-    [HttpDelete("types/{roomTypeId:long}/tariffs/{tariffId:long}")]
-    [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
-    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> DeleteRoomTariff(long roomTypeId, long tariffId)
-    {
-        var success = await _roomTypeService.DeleteTariffAsync(roomTypeId, tariffId);
-        if (!success)
-            return NotFound(ApiResponse<object>.Fail("Tariff not found"));
-
-        return Ok(ApiResponse<object>.Success(null, "Tariff deleted successfully"));
-    }
-
-    /// <summary>
-    /// Calculate tariff for a room type and date range
-    /// </summary>
-    /// <param name="roomTypeId">Room type ID</param>
-    /// <param name="checkInDate">Check-in date</param>
-    /// <param name="checkOutDate">Check-out date</param>
-    /// <param name="guestCategory">Guest category (optional)</param>
-    [HttpGet("types/{roomTypeId:long}/calculate-tariff")]
+    [HttpGet("available")]
     [AllowAnonymous]
-    [ProducesResponseType(typeof(ApiResponse<TariffCalculationDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> CalculateTariff(
-        long roomTypeId,
-        [FromQuery, Required] DateTime checkInDate,
-        [FromQuery, Required] DateTime checkOutDate,
-        [FromQuery] string? guestCategory)
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult GetAvailableRooms()
     {
-        if (checkInDate >= checkOutDate)
-            return BadRequest(ApiResponse<object>.Fail("Check-out date must be after check-in date"));
-
-        var calculation = await _roomTypeService.CalculateTariffAsync(
-            roomTypeId, checkInDate, checkOutDate, guestCategory);
-
-        return Ok(ApiResponse<TariffCalculationDto>.Success(calculation));
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented. Use POST /availability/check instead."));
     }
 
-    #endregion
-
-    #region Bulk Operations
+    /// <summary>
+    /// Get room availability calendar for a month (Not Implemented)
+    /// </summary>
+    [HttpGet("{id:guid}/calendar")]
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult GetRoomCalendar(Guid id, [FromQuery] int year, [FromQuery] int month)
+    {
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented."));
+    }
 
     /// <summary>
-    /// Bulk create rooms
+    /// Get tariffs for a room type (Not Implemented)
     /// </summary>
-    /// <param name="request">Bulk creation request</param>
+    [HttpGet("types/{roomTypeId:guid}/tariffs")]
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult GetRoomTariffs(Guid roomTypeId)
+    {
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented."));
+    }
+
+    /// <summary>
+    /// Create or update a room tariff (Not Implemented)
+    /// </summary>
+    [HttpPost("types/{roomTypeId:guid}/tariffs")]
+    [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult UpsertRoomTariff(Guid roomTypeId)
+    {
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented."));
+    }
+
+    /// <summary>
+    /// Delete a room tariff (Not Implemented)
+    /// </summary>
+    [HttpDelete("types/{roomTypeId:guid}/tariffs/{tariffId:guid}")]
+    [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult DeleteRoomTariff(Guid roomTypeId, Guid tariffId)
+    {
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented."));
+    }
+
+    /// <summary>
+    /// Calculate tariff for a room type and date range (Not Implemented)
+    /// </summary>
+    [HttpGet("types/{roomTypeId:guid}/calculate-tariff")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult CalculateTariff(Guid roomTypeId)
+    {
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented."));
+    }
+
+    /// <summary>
+    /// Bulk create rooms (Not Implemented)
+    /// </summary>
     [HttpPost("bulk")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin")]
-    [ProducesResponseType(typeof(ApiResponse<BulkCreateRoomsResultDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> BulkCreateRooms([FromBody] BulkCreateRoomsRequest request)
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult BulkCreateRooms()
     {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("Invalid request", GetModelErrors()));
-
-        var result = await _roomService.BulkCreateRoomsAsync(request);
-        _logger.LogInformation("Bulk created {Count} rooms by user {UserId}", 
-            result.CreatedCount, _currentUser.UserId);
-
-        return Ok(ApiResponse<BulkCreateRoomsResultDto>.Success(result, 
-            $"{result.CreatedCount} rooms created successfully"));
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented."));
     }
 
     /// <summary>
-    /// Bulk update room status
+    /// Bulk update room status (Not Implemented)
     /// </summary>
-    /// <param name="request">Bulk status update request</param>
     [HttpPatch("bulk/status")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin,Warden")]
-    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> BulkUpdateRoomStatus([FromBody] BulkUpdateRoomStatusRequest request)
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult BulkUpdateRoomStatus()
     {
-        if (!ModelState.IsValid)
-            return BadRequest(ApiResponse<object>.Fail("Invalid request", GetModelErrors()));
-
-        var updatedCount = await _roomService.BulkUpdateStatusAsync(request.RoomIds, request.Status, request.Notes);
-        _logger.LogInformation("Bulk updated {Count} room statuses to {Status} by user {UserId}",
-            updatedCount, request.Status, _currentUser.UserId);
-
-        return Ok(ApiResponse<object>.Success(null, $"{updatedCount} rooms updated successfully"));
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented."));
     }
 
-    #endregion
-
-    #region Room Statistics
-
     /// <summary>
-    /// Get room statistics for a hostel
+    /// Get room statistics for a hostel (Not Implemented)
     /// </summary>
-    /// <param name="hostelId">Hostel ID</param>
     [HttpGet("statistics")]
-    [ProducesResponseType(typeof(ApiResponse<RoomStatisticsDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetRoomStatistics([FromQuery] long? hostelId)
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult GetRoomStatistics()
     {
-        var stats = await _roomService.GetStatisticsAsync(hostelId);
-        return Ok(ApiResponse<RoomStatisticsDto>.Success(stats));
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented."));
     }
 
     /// <summary>
-    /// Get occupancy report for a date range
+    /// Get occupancy report for a date range (Not Implemented)
     /// </summary>
-    /// <param name="hostelId">Hostel ID</param>
-    /// <param name="startDate">Start date</param>
-    /// <param name="endDate">End date</param>
     [HttpGet("occupancy-report")]
     [Authorize(Roles = "SuperAdmin,TenantAdmin,HostelAdmin,Warden")]
-    [ProducesResponseType(typeof(ApiResponse<OccupancyReportDto>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetOccupancyReport(
-        [FromQuery] long? hostelId,
-        [FromQuery, Required] DateTime startDate,
-        [FromQuery, Required] DateTime endDate)
+    [ProducesResponseType(StatusCodes.Status501NotImplemented)]
+    public IActionResult GetOccupancyReport()
     {
-        if (startDate > endDate)
-            return BadRequest(ApiResponse<object>.Fail("Start date must be before end date"));
-
-        var report = await _roomService.GetOccupancyReportAsync(hostelId, startDate, endDate);
-        return Ok(ApiResponse<OccupancyReportDto>.Success(report));
+        return StatusCode(StatusCodes.Status501NotImplemented,
+            ApiResponse<object>.FailureResponse("This endpoint is not implemented."));
     }
 
     #endregion
@@ -571,16 +511,7 @@ public class RoomsController : ControllerBase
     #endregion
 }
 
-#region Additional DTOs for Rooms Controller
-
-public class RoomFilterRequest : PaginationParams
-{
-    public long? HostelId { get; set; }
-    public long? RoomTypeId { get; set; }
-    public string? Status { get; set; }
-    public int? FloorNumber { get; set; }
-    public string? Search { get; set; }
-}
+#region DTOs for Rooms Controller
 
 public class RoomBlockRequest
 {
@@ -590,226 +521,27 @@ public class RoomBlockRequest
     [Required]
     public DateTime EndDate { get; set; }
 
+    [Required]
     [MaxLength(500)]
-    public string? Reason { get; set; }
+    public string Reason { get; set; } = string.Empty;
+}
+
+public class RoomUnblockRequest
+{
+    [Required]
+    public DateTime FromDate { get; set; }
+
+    [Required]
+    public DateTime ToDate { get; set; }
 }
 
 public class UpdateRoomStatusRequest
 {
     [Required]
-    public string Status { get; set; } = string.Empty;
+    public RoomStatus Status { get; set; }
 
     [MaxLength(500)]
     public string? Notes { get; set; }
-}
-
-public class UpdateRoomRequest
-{
-    [MaxLength(20)]
-    public string? RoomNumber { get; set; }
-
-    public long? RoomTypeId { get; set; }
-
-    public int? FloorNumber { get; set; }
-
-    public int? Capacity { get; set; }
-
-    [MaxLength(500)]
-    public string? Description { get; set; }
-
-    public List<string>? Amenities { get; set; }
-
-    public bool? IsActive { get; set; }
-}
-
-public class CreateRoomTypeRequest
-{
-    [Required]
-    public long HostelId { get; set; }
-
-    [Required, MaxLength(100)]
-    public string Name { get; set; } = string.Empty;
-
-    [Required, MaxLength(20)]
-    public string Code { get; set; } = string.Empty;
-
-    [MaxLength(500)]
-    public string? Description { get; set; }
-
-    [Required]
-    public int BaseCapacity { get; set; }
-
-    public int? MaxCapacity { get; set; }
-
-    [Required]
-    public decimal BasePrice { get; set; }
-
-    public List<string>? Amenities { get; set; }
-}
-
-public class UpdateRoomTypeRequest
-{
-    [MaxLength(100)]
-    public string? Name { get; set; }
-
-    [MaxLength(500)]
-    public string? Description { get; set; }
-
-    public int? BaseCapacity { get; set; }
-
-    public int? MaxCapacity { get; set; }
-
-    public decimal? BasePrice { get; set; }
-
-    public List<string>? Amenities { get; set; }
-
-    public bool? IsActive { get; set; }
-}
-
-public class CreateRoomTariffRequest
-{
-    [Required]
-    public string TariffType { get; set; } = string.Empty; // Regular, Event, Seasonal, Special
-
-    [Required]
-    public decimal PricePerNight { get; set; }
-
-    public DateTime? StartDate { get; set; }
-
-    public DateTime? EndDate { get; set; }
-
-    public string? GuestCategory { get; set; }
-
-    public decimal? DiscountPercentage { get; set; }
-
-    [MaxLength(500)]
-    public string? Description { get; set; }
-}
-
-public class BulkCreateRoomsRequest
-{
-    [Required]
-    public long HostelId { get; set; }
-
-    [Required]
-    public long RoomTypeId { get; set; }
-
-    [Required, MinLength(1)]
-    public List<BulkRoomItem> Rooms { get; set; } = new();
-}
-
-public class BulkRoomItem
-{
-    [Required, MaxLength(20)]
-    public string RoomNumber { get; set; } = string.Empty;
-
-    public int FloorNumber { get; set; }
-
-    public int? Capacity { get; set; }
-}
-
-public class BulkCreateRoomsResultDto
-{
-    public int CreatedCount { get; set; }
-    public int FailedCount { get; set; }
-    public List<string> Errors { get; set; } = new();
-    public List<RoomDto> CreatedRooms { get; set; } = new();
-}
-
-public class BulkUpdateRoomStatusRequest
-{
-    [Required, MinLength(1)]
-    public List<long> RoomIds { get; set; } = new();
-
-    [Required]
-    public string Status { get; set; } = string.Empty;
-
-    [MaxLength(500)]
-    public string? Notes { get; set; }
-}
-
-public class RoomCalendarDto
-{
-    public long RoomId { get; set; }
-    public string RoomNumber { get; set; } = string.Empty;
-    public int Year { get; set; }
-    public int Month { get; set; }
-    public List<CalendarDayDto> Days { get; set; } = new();
-}
-
-public class CalendarDayDto
-{
-    public DateTime Date { get; set; }
-    public string Status { get; set; } = string.Empty; // Available, Booked, Blocked, Maintenance
-    public long? BookingId { get; set; }
-    public string? GuestName { get; set; }
-    public string? Notes { get; set; }
-}
-
-public class RoomTariffDto
-{
-    public long Id { get; set; }
-    public long RoomTypeId { get; set; }
-    public string TariffType { get; set; } = string.Empty;
-    public decimal PricePerNight { get; set; }
-    public DateTime? StartDate { get; set; }
-    public DateTime? EndDate { get; set; }
-    public string? GuestCategory { get; set; }
-    public decimal? DiscountPercentage { get; set; }
-    public string? Description { get; set; }
-    public bool IsActive { get; set; }
-}
-
-public class TariffCalculationDto
-{
-    public long RoomTypeId { get; set; }
-    public DateTime CheckInDate { get; set; }
-    public DateTime CheckOutDate { get; set; }
-    public int NumberOfNights { get; set; }
-    public decimal BasePrice { get; set; }
-    public decimal TotalAmount { get; set; }
-    public decimal? DiscountAmount { get; set; }
-    public decimal FinalAmount { get; set; }
-    public List<TariffBreakdownDto> Breakdown { get; set; } = new();
-}
-
-public class TariffBreakdownDto
-{
-    public DateTime Date { get; set; }
-    public string TariffType { get; set; } = string.Empty;
-    public decimal Price { get; set; }
-}
-
-public class RoomStatisticsDto
-{
-    public int TotalRooms { get; set; }
-    public int AvailableRooms { get; set; }
-    public int OccupiedRooms { get; set; }
-    public int BlockedRooms { get; set; }
-    public int MaintenanceRooms { get; set; }
-    public decimal OccupancyRate { get; set; }
-    public Dictionary<string, int> RoomsByType { get; set; } = new();
-    public Dictionary<string, int> RoomsByStatus { get; set; } = new();
-}
-
-public class OccupancyReportDto
-{
-    public DateTime StartDate { get; set; }
-    public DateTime EndDate { get; set; }
-    public decimal AverageOccupancyRate { get; set; }
-    public int TotalBookings { get; set; }
-    public int TotalGuestNights { get; set; }
-    public decimal TotalRevenue { get; set; }
-    public List<DailyOccupancyDto> DailyData { get; set; } = new();
-}
-
-public class DailyOccupancyDto
-{
-    public DateTime Date { get; set; }
-    public int TotalRooms { get; set; }
-    public int OccupiedRooms { get; set; }
-    public decimal OccupancyRate { get; set; }
-    public decimal Revenue { get; set; }
 }
 
 #endregion

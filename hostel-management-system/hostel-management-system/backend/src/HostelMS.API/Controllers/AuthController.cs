@@ -9,8 +9,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using HostelMS.API.Filters;
-using HostelMS.Application.Common;
+using HostelMS.Application.DTOs.Common;
 using HostelMS.Application.DTOs;
+using HostelMS.Application.DTOs.Auth;
 using HostelMS.Application.Interfaces;
 
 namespace HostelMS.API.Controllers;
@@ -42,7 +43,7 @@ public class AuthController : BaseController
     /// <response code="400">Invalid credentials</response>
     /// <response code="401">Account locked or disabled</response>
     [HttpPost("login")]
-    [AllowAnonymous]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("AuthPolicy")]
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
@@ -74,7 +75,7 @@ public class AuthController : BaseController
     /// <param name="request">Refresh token request</param>
     /// <returns>New access and refresh tokens</returns>
     [HttpPost("refresh-token")]
-    [AllowAnonymous]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [ProducesResponseType(typeof(ApiResponse<LoginResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status401Unauthorized)]
     public async Task<ActionResult<ApiResponse<LoginResponse>>> RefreshToken([FromBody] RefreshTokenRequest request)
@@ -96,13 +97,23 @@ public class AuthController : BaseController
     /// <summary>
     /// Logout and invalidate refresh token
     /// </summary>
+    /// <param name="request">Refresh token to invalidate</param>
     [HttpPost("logout")]
     [Authorize]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<object>>> Logout()
+    public async Task<ActionResult<ApiResponse<object>>> Logout([FromBody] LogoutRequest request)
     {
-        await _authService.LogoutAsync(CurrentUserId);
-        
+        var result = await _authService.LogoutAsync(request.RefreshToken);
+
+        if (!result.Success)
+        {
+            return BadRequest(new ApiResponse<object>
+            {
+                Success = false,
+                Message = result.Message
+            });
+        }
+
         _logger.LogInformation("User logged out: {UserId}", CurrentUserId);
         return Success<object>(null!, "Logged out successfully");
     }
@@ -112,7 +123,7 @@ public class AuthController : BaseController
     /// </summary>
     /// <param name="request">Email address</param>
     [HttpPost("forgot-password")]
-    [AllowAnonymous]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("AuthPolicy")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<object>>> ForgotPassword([FromBody] ForgotPasswordRequest request)
@@ -129,7 +140,7 @@ public class AuthController : BaseController
     /// </summary>
     /// <param name="request">Reset token and new password</param>
     [HttpPost("reset-password")]
-    [AllowAnonymous]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [EnableRateLimiting("AuthPolicy")]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
@@ -179,7 +190,7 @@ public class AuthController : BaseController
     /// </summary>
     /// <param name="token">Email verification token</param>
     [HttpGet("verify-email")]
-    [AllowAnonymous]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<ApiResponse<object>>> VerifyEmail([FromQuery] string token)
@@ -207,45 +218,59 @@ public class AuthController : BaseController
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<object>>> ResendVerification()
     {
-        await _authService.ResendVerificationEmailAsync(CurrentUserId);
+        var result = await _authService.ResendVerificationEmailAsync(CurrentUserEmail);
+
+        if (!result.Success)
+        {
+            return BadRequest(new ApiResponse<object>
+            {
+                Success = false,
+                Message = result.Message
+            });
+        }
+
         return Success<object>(null!, "Verification email has been sent");
     }
 
     /// <summary>
     /// Get current user profile
     /// </summary>
+    /// <remarks>
+    /// This endpoint is not yet implemented. Use the User service to get user details.
+    /// </remarks>
     [HttpGet("me")]
     [Authorize]
-    [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<UserDto>>> GetCurrentUser()
+    [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status501NotImplemented)]
+    public ActionResult<ApiResponse<UserDto>> GetCurrentUser()
     {
-        var user = await _authService.GetCurrentUserAsync(CurrentUserId);
-        
-        if (user == null)
+        // GetCurrentUserAsync is not available in IAuthService
+        // Use IUserService.GetByIdAsync instead
+        return StatusCode(StatusCodes.Status501NotImplemented, new ApiResponse<UserDto>
         {
-            return NotFoundResponse<UserDto>("User", CurrentUserId);
-        }
-
-        return Success(user);
+            Success = false,
+            Message = "This endpoint is not yet implemented. Use /api/v1/users/{id} to get user details."
+        });
     }
 
     /// <summary>
     /// Update current user profile
     /// </summary>
+    /// <remarks>
+    /// This endpoint is not yet implemented. Use the User service to update user details.
+    /// </remarks>
     [HttpPut("me")]
     [Authorize]
     [AuditLog("UPDATE", "User")]
-    [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<UserDto>>> UpdateProfile([FromBody] UpdateProfileRequest request)
+    [ProducesResponseType(typeof(ApiResponse<UserDto>), StatusCodes.Status501NotImplemented)]
+    public ActionResult<ApiResponse<UserDto>> UpdateProfile([FromBody] UpdateProfileRequest request)
     {
-        var result = await _authService.UpdateProfileAsync(CurrentUserId, request);
-        
-        if (!result.Success)
+        // UpdateProfileAsync is not available in IAuthService
+        // Use IUserService.UpdateAsync instead
+        return StatusCode(StatusCodes.Status501NotImplemented, new ApiResponse<UserDto>
         {
-            return Error<UserDto>(result.Message);
-        }
-
-        return Success(result.Data!);
+            Success = false,
+            Message = "This endpoint is not yet implemented. Use /api/v1/users/{id} to update user details."
+        });
     }
 
     /// <summary>
@@ -273,10 +298,18 @@ public class AuthController : BaseController
 public class TokenValidationResponse
 {
     public bool IsValid { get; set; }
-    public long UserId { get; set; }
+    public Guid UserId { get; set; }
     public string Email { get; set; } = string.Empty;
     public List<string> Roles { get; set; } = new();
     public string TenantId { get; set; } = string.Empty;
+}
+
+/// <summary>
+/// Logout request DTO
+/// </summary>
+public class LogoutRequest
+{
+    public string RefreshToken { get; set; } = string.Empty;
 }
 
 /// <summary>

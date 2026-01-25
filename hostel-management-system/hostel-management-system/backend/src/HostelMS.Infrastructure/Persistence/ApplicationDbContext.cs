@@ -1,4 +1,5 @@
 using HostelMS.Domain.Entities;
+using HostelMS.Domain.Entities.Common;
 using HostelMS.Application.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -89,7 +90,7 @@ public class ApplicationDbContext : DbContext
 
     private void ApplyTenantQueryFilters(ModelBuilder modelBuilder)
     {
-        var tenantId = _tenantContext?.TenantId;
+        var tenantId = _tenantContext?.GetCurrentTenantId();
 
         // Apply filter to all TenantEntity derived entities
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
@@ -140,15 +141,15 @@ public class ApplicationDbContext : DbContext
     {
         var entries = ChangeTracker.Entries();
         var now = DateTime.UtcNow;
-        var currentUserId = _currentUser?.UserId;
-        var tenantId = _tenantContext?.TenantId;
+        var currentUserId = _currentUser?.GetUserId();
+        var tenantId = _tenantContext?.GetCurrentTenantId() ?? Guid.Empty;
 
         foreach (var entry in entries)
         {
             // Handle TenantEntity
             if (entry.Entity is TenantEntity tenantEntity && entry.State == EntityState.Added)
             {
-                if (string.IsNullOrEmpty(tenantEntity.TenantId) && !string.IsNullOrEmpty(tenantId))
+                if (tenantEntity.TenantId == Guid.Empty && tenantId != Guid.Empty)
                 {
                     tenantEntity.TenantId = tenantId;
                 }

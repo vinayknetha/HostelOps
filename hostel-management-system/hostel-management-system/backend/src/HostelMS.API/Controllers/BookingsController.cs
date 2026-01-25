@@ -8,9 +8,10 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using HostelMS.API.Filters;
-using HostelMS.Application.Common;
+using HostelMS.Application.DTOs.Common;
 using HostelMS.Application.DTOs;
 using HostelMS.Application.Interfaces;
+using HostelMS.Domain.Enums;
 
 namespace HostelMS.API.Controllers;
 
@@ -44,35 +45,48 @@ public class BookingsController : BaseController
     /// </summary>
     [HttpGet]
     [Authorize(Policy = "Staff")]
-    [ProducesResponseType(typeof(PagedResponse<BookingListDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResponse<BookingListDto>>> GetBookings([FromQuery] BookingFilterRequest filter)
+    [ProducesResponseType(typeof(PagedResponse<BookingDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResponse<BookingDto>>> GetBookings([FromQuery] BookingFilterRequest filter)
     {
-        var result = await _bookingService.GetAllAsync(filter);
-        return PagedSuccess(result.Items, result.TotalCount, filter.Page, filter.PageSize);
+        // Parse status if provided
+        BookingStatus? status = null;
+        if (!string.IsNullOrEmpty(filter.Status) && Enum.TryParse<BookingStatus>(filter.Status, true, out var parsedStatus))
+        {
+            status = parsedStatus;
+        }
+
+        var result = await _bookingService.GetAllAsync(filter, status, filter.FromDate, filter.ToDate);
+
+        if (!result.Success || result.Data == null)
+        {
+            return PagedSuccess(new List<BookingDto>(), 0, filter.Page, filter.PageSize);
+        }
+
+        return PagedSuccess(result.Data.Items, result.Data.TotalCount, filter.Page, filter.PageSize);
     }
 
     /// <summary>
     /// Get booking by ID
     /// </summary>
-    [HttpGet("{id:long}")]
+    [HttpGet("{id:guid}")]
     [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status404NotFound)]
-    public async Task<ActionResult<ApiResponse<BookingDto>>> GetBooking(long id)
+    public async Task<ActionResult<ApiResponse<BookingDto>>> GetBooking(Guid id)
     {
-        var booking = await _bookingService.GetByIdAsync(id);
-        
-        if (booking == null)
+        var result = await _bookingService.GetByIdAsync(id);
+
+        if (!result.Success || result.Data == null)
         {
             return NotFoundResponse<BookingDto>("Booking", id);
         }
 
         // Check if user can view this booking
-        if (!CanAccessBooking(booking))
+        if (!CanAccessBooking(result.Data))
         {
             return Error<BookingDto>("You do not have permission to view this booking", 403);
         }
 
-        return Success(booking);
+        return Success(result.Data);
     }
 
     /// <summary>
@@ -82,14 +96,14 @@ public class BookingsController : BaseController
     [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<BookingDto>>> GetBookingByNumber(string bookingNumber)
     {
-        var booking = await _bookingService.GetByBookingNumberAsync(bookingNumber);
-        
-        if (booking == null)
+        var result = await _bookingService.GetByBookingNumberAsync(bookingNumber);
+
+        if (!result.Success || result.Data == null)
         {
             return NotFoundResponse<BookingDto>("Booking", bookingNumber);
         }
 
-        return Success(booking);
+        return result;
     }
 
     /// <summary>
@@ -101,17 +115,17 @@ public class BookingsController : BaseController
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
     public async Task<ActionResult<ApiResponse<BookingDto>>> CreateBooking([FromBody] CreateBookingRequest request)
     {
-        var result = await _bookingService.CreateAsync(request, CurrentUserId);
-        
+        var result = await _bookingService.CreateAsync(request);
+
         if (!result.Success)
         {
-            return Error<BookingDto>(result.Message);
+            return Error<BookingDto>(result.Message ?? "Failed to create booking");
         }
 
-        _logger.LogInformation("Booking created: {BookingNumber} by user {UserId}", 
+        _logger.LogInformation("Booking created: {BookingNumber} by user {UserId}",
             result.Data!.BookingNumber, CurrentUserId);
 
-        return Created(result.Data!, nameof(GetBooking), new { id = result.Data!.BookingId });
+        return Created(result.Data!, nameof(GetBooking), new { id = result.Data!.Id });
     }
 
     /// <summary>
@@ -120,44 +134,44 @@ public class BookingsController : BaseController
     [HttpPost("bulk")]
     [Authorize(Policy = "Staff")]
     [AuditLog("CREATE_BULK", "Booking")]
-    [ProducesResponseType(typeof(ApiResponse<BulkBookingResultDto>), StatusCodes.Status201Created)]
-    public async Task<ActionResult<ApiResponse<BulkBookingResultDto>>> CreateBulkBooking(
-        [FromBody] CreateBulkBookingRequest request)
+    [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status201Created)]
+    public async Task<ActionResult<ApiResponse<BookingDto>>> CreateBulkBooking(
+        [FromBody] CreateBookingRequest request)
     {
-        var result = await _bulkBookingService.CreateBulkBookingAsync(request, CurrentUserId);
-        
+        var result = await _bulkBookingService.CreateBulkBookingAsync(request);
+
         if (!result.Success)
         {
-            return Error<BulkBookingResultDto>(result.Message);
+            return Error<BookingDto>(result.Message ?? "Failed to create bulk booking");
         }
 
-        return Created(result.Data!, "GetBooking", new { id = result.Data!.BookingId });
+        return Created(result.Data!, "GetBooking", new { id = result.Data!.Id });
     }
 
     /// <summary>
     /// Upload guest list for bulk booking (Excel file)
     /// </summary>
-    [HttpPost("{id:long}/upload-guests")]
+    [HttpPost("{id:guid}/upload-guests")]
     [Authorize(Policy = "Staff")]
     [AuditLog("UPLOAD_GUESTS", "Booking")]
-    [ProducesResponseType(typeof(ApiResponse<GuestUploadResultDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<GuestUploadResultDto>>> UploadGuestList(
-        long id, 
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<bool>>> UploadGuestList(
+        Guid id,
         [FromForm] IFormFile file)
     {
         if (file == null || file.Length == 0)
         {
-            return Error<GuestUploadResultDto>("Please upload a valid Excel file");
+            return Error<bool>("Please upload a valid Excel file");
         }
 
-        var result = await _bulkBookingService.UploadGuestListAsync(id, file.OpenReadStream(), file.FileName);
-        
+        var result = await _bulkBookingService.UploadGuestListAsync(id, file.OpenReadStream());
+
         if (!result.Success)
         {
-            return Error<GuestUploadResultDto>(result.Message);
+            return Error<bool>(result.Message ?? "Failed to upload guest list");
         }
 
-        return Success(result.Data!);
+        return Success(result.Data);
     }
 
     /// <summary>
@@ -168,25 +182,31 @@ public class BookingsController : BaseController
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     public async Task<IActionResult> DownloadGuestListTemplate()
     {
-        var template = await _bulkBookingService.GetGuestListTemplateAsync();
-        return File(template.Content, template.ContentType, template.FileName);
+        var result = await _bulkBookingService.DownloadGuestTemplateAsync();
+
+        if (!result.Success || result.Data == null)
+        {
+            return NotFound();
+        }
+
+        return File(result.Data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "guest-list-template.xlsx");
     }
 
     /// <summary>
     /// Update booking
     /// </summary>
-    [HttpPut("{id:long}")]
+    [HttpPut("{id:guid}")]
     [AuditLog("UPDATE", "Booking")]
     [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<BookingDto>>> UpdateBooking(
-        long id, 
-        [FromBody] UpdateBookingRequest request)
+        Guid id,
+        [FromBody] CreateBookingRequest request)
     {
         var result = await _bookingService.UpdateAsync(id, request);
-        
+
         if (!result.Success)
         {
-            return Error<BookingDto>(result.Message);
+            return Error<BookingDto>(result.Message ?? "Failed to update booking");
         }
 
         return Success(result.Data!);
@@ -195,326 +215,214 @@ public class BookingsController : BaseController
     /// <summary>
     /// Cancel booking
     /// </summary>
-    [HttpPost("{id:long}/cancel")]
+    [HttpPost("{id:guid}/cancel")]
     [AuditLog("CANCEL", "Booking")]
-    [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<BookingDto>>> CancelBooking(
-        long id, 
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<bool>>> CancelBooking(
+        Guid id,
         [FromBody] CancelBookingRequest request)
     {
-        var result = await _bookingService.CancelAsync(id, request.Reason, CurrentUserId);
-        
+        var result = await _bookingService.CancelAsync(id, request.Reason);
+
         if (!result.Success)
         {
-            return Error<BookingDto>(result.Message);
+            return Error<bool>(result.Message ?? "Failed to cancel booking");
         }
 
-        _logger.LogInformation("Booking cancelled: {BookingId} by user {UserId}. Reason: {Reason}", 
+        _logger.LogInformation("Booking cancelled: {BookingId} by user {UserId}. Reason: {Reason}",
             id, CurrentUserId, request.Reason);
 
-        return Success(result.Data!);
+        return Success(result.Data);
     }
 
     /// <summary>
-    /// Allocate rooms to booking
+    /// Allocate room to booking
     /// </summary>
-    [HttpPost("{id:long}/allocate-rooms")]
+    [HttpPost("{id:guid}/allocate-room")]
     [Authorize(Policy = "Warden")]
-    [AuditLog("ALLOCATE_ROOMS", "Booking")]
-    [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<BookingDto>>> AllocateRooms(
-        long id, 
-        [FromBody] AllocateRoomsRequest request)
+    [AuditLog("ALLOCATE_ROOM", "Booking")]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<bool>>> AllocateRoom(
+        Guid id,
+        [FromBody] AllocateRoomRequest request)
     {
-        var result = await _bookingService.AllocateRoomsAsync(id, request.RoomAllocations);
-        
+        var result = await _bookingService.AllocateRoomAsync(id, request.RoomId, request.Beds);
+
         if (!result.Success)
         {
-            return Error<BookingDto>(result.Message);
+            return Error<bool>(result.Message ?? "Failed to allocate room");
         }
 
-        return Success(result.Data!);
+        return Success(result.Data);
+    }
+
+    /// <summary>
+    /// Deallocate room from booking
+    /// </summary>
+    [HttpPost("{id:guid}/deallocate-room")]
+    [Authorize(Policy = "Warden")]
+    [AuditLog("DEALLOCATE_ROOM", "Booking")]
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<bool>>> DeallocateRoom(
+        Guid id,
+        [FromBody] DeallocateRoomRequest request)
+    {
+        var result = await _bookingService.DeallocateRoomAsync(id, request.RoomId);
+
+        if (!result.Success)
+        {
+            return Error<bool>(result.Message ?? "Failed to deallocate room");
+        }
+
+        return Success(result.Data);
     }
 
     /// <summary>
     /// Check-in guest
     /// </summary>
-    [HttpPost("{id:long}/check-in")]
+    [HttpPost("{id:guid}/check-in")]
     [Authorize(Policy = "Warden")]
     [AuditLog("CHECK_IN", "Booking")]
-    [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<BookingDto>>> CheckIn(long id, [FromBody] CheckInRequest request)
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<bool>>> CheckIn(Guid id)
     {
-        var result = await _bookingService.CheckInAsync(id, request, CurrentUserId);
-        
+        var result = await _bookingService.CheckInAsync(id);
+
         if (!result.Success)
         {
-            return Error<BookingDto>(result.Message);
+            return Error<bool>(result.Message ?? "Failed to check in");
         }
 
         _logger.LogInformation("Guest checked in for booking: {BookingId}", id);
-        return Success(result.Data!);
+        return Success(result.Data);
     }
 
     /// <summary>
     /// Check-out guest
     /// </summary>
-    [HttpPost("{id:long}/check-out")]
+    [HttpPost("{id:guid}/check-out")]
     [Authorize(Policy = "Warden")]
     [AuditLog("CHECK_OUT", "Booking")]
-    [ProducesResponseType(typeof(ApiResponse<CheckOutResultDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<CheckOutResultDto>>> CheckOut(
-        long id, 
-        [FromBody] CheckOutRequest request)
+    [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<bool>>> CheckOut(Guid id)
     {
-        var result = await _bookingService.CheckOutAsync(id, request, CurrentUserId);
-        
+        var result = await _bookingService.CheckOutAsync(id);
+
         if (!result.Success)
         {
-            return Error<CheckOutResultDto>(result.Message);
+            return Error<bool>(result.Message ?? "Failed to check out");
         }
 
         _logger.LogInformation("Guest checked out from booking: {BookingId}", id);
-        return Success(result.Data!);
+        return Success(result.Data);
     }
 
     /// <summary>
-    /// Extend booking stay
+    /// Calculate booking total
     /// </summary>
-    [HttpPost("{id:long}/extend")]
-    [AuditLog("EXTEND", "Booking")]
-    [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<BookingDto>>> ExtendBooking(
-        long id, 
-        [FromBody] ExtendBookingRequest request)
+    [HttpPost("calculate-total")]
+    [ProducesResponseType(typeof(ApiResponse<decimal>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<ApiResponse<decimal>>> CalculateTotal(
+        [FromBody] CreateBookingRequest request)
     {
-        var result = await _bookingService.ExtendAsync(id, request.NewCheckOutDate, CurrentUserId);
-        
+        var result = await _bookingService.CalculateTotalAsync(request);
+
         if (!result.Success)
         {
-            return Error<BookingDto>(result.Message);
+            return Error<decimal>(result.Message ?? "Failed to calculate total");
         }
 
-        return Success(result.Data!);
-    }
-
-    /// <summary>
-    /// Calculate booking cost
-    /// </summary>
-    [HttpPost("calculate-cost")]
-    [ProducesResponseType(typeof(ApiResponse<BookingCostDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<BookingCostDto>>> CalculateCost(
-        [FromBody] CalculateCostRequest request)
-    {
-        var result = await _bookingService.CalculateCostAsync(request);
-        return Success(result);
+        return Success(result.Data);
     }
 
     /// <summary>
     /// Get my bookings (for authenticated user)
     /// </summary>
     [HttpGet("my-bookings")]
-    [ProducesResponseType(typeof(PagedResponse<BookingListDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResponse<BookingListDto>>> GetMyBookings([FromQuery] PaginationParams pagination)
+    [ProducesResponseType(typeof(PagedResponse<BookingDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResponse<BookingDto>>> GetMyBookings([FromQuery] PaginationParams pagination)
     {
-        var result = await _bookingService.GetUserBookingsAsync(CurrentUserId, pagination);
-        return PagedSuccess(result.Items, result.TotalCount, pagination.Page, pagination.PageSize);
+        var result = await _bookingService.GetByInvitedUserAsync(CurrentUserId, pagination);
+
+        if (!result.Success || result.Data == null)
+        {
+            return PagedSuccess(new List<BookingDto>(), 0, pagination.Page, pagination.PageSize);
+        }
+
+        return PagedSuccess(result.Data.Items, result.Data.TotalCount, pagination.Page, pagination.PageSize);
     }
 
     /// <summary>
-    /// Get bookings pending my approval
+    /// Get bookings by department
     /// </summary>
-    [HttpGet("pending-approval")]
+    [HttpGet("by-department/{department}")]
     [Authorize(Policy = "Staff")]
-    [ProducesResponseType(typeof(PagedResponse<BookingListDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResponse<BookingListDto>>> GetPendingApprovalBookings(
+    [ProducesResponseType(typeof(PagedResponse<BookingDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<PagedResponse<BookingDto>>> GetBookingsByDepartment(
+        string department,
         [FromQuery] PaginationParams pagination)
     {
-        var result = await _bookingService.GetPendingApprovalAsync(CurrentUserId, pagination);
-        return PagedSuccess(result.Items, result.TotalCount, pagination.Page, pagination.PageSize);
-    }
+        var result = await _bookingService.GetByDepartmentAsync(department, pagination);
 
-    /// <summary>
-    /// Get today's check-ins
-    /// </summary>
-    [HttpGet("today-check-ins")]
-    [Authorize(Policy = "Warden")]
-    [ProducesResponseType(typeof(ApiResponse<List<BookingListDto>>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<List<BookingListDto>>>> GetTodayCheckIns([FromQuery] long? hostelId)
-    {
-        var result = await _bookingService.GetTodayCheckInsAsync(hostelId);
-        return Success(result);
-    }
+        if (!result.Success || result.Data == null)
+        {
+            return PagedSuccess(new List<BookingDto>(), 0, pagination.Page, pagination.PageSize);
+        }
 
-    /// <summary>
-    /// Get today's check-outs
-    /// </summary>
-    [HttpGet("today-check-outs")]
-    [Authorize(Policy = "Warden")]
-    [ProducesResponseType(typeof(ApiResponse<List<BookingListDto>>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<ApiResponse<List<BookingListDto>>>> GetTodayCheckOuts([FromQuery] long? hostelId)
-    {
-        var result = await _bookingService.GetTodayCheckOutsAsync(hostelId);
-        return Success(result);
-    }
-
-    /// <summary>
-    /// Get booking history for a room
-    /// </summary>
-    [HttpGet("room/{roomId:long}/history")]
-    [Authorize(Policy = "Warden")]
-    [ProducesResponseType(typeof(PagedResponse<BookingListDto>), StatusCodes.Status200OK)]
-    public async Task<ActionResult<PagedResponse<BookingListDto>>> GetRoomBookingHistory(
-        long roomId, 
-        [FromQuery] PaginationParams pagination)
-    {
-        var result = await _bookingService.GetRoomHistoryAsync(roomId, pagination);
-        return PagedSuccess(result.Items, result.TotalCount, pagination.Page, pagination.PageSize);
+        return PagedSuccess(result.Data.Items, result.Data.TotalCount, pagination.Page, pagination.PageSize);
     }
 
     private bool CanAccessBooking(BookingDto booking)
     {
-        // User can access if they created the booking, are the inviting staff, or have admin roles
-        return booking.CreatedBy == CurrentUserId 
-            || booking.InvitingStaffId == CurrentUserId
-            || HasRole("HOSTEL_ADMIN") 
-            || HasRole("WARDEN") 
+        // User can access if they booked it, are the inviting staff, or have admin roles
+        return booking.BookedBy?.Id == CurrentUserId
+            || booking.InvitedBy?.Id == CurrentUserId
+            || HasRole("HOSTEL_ADMIN")
+            || HasRole("WARDEN")
             || IsTenantAdmin;
     }
 }
 
 // =============================================================================
-// DTOs
+// Request DTOs for Bookings Controller
 // =============================================================================
 
+/// <summary>
+/// Filter parameters for booking list
+/// </summary>
 public class BookingFilterRequest : PaginationParams
 {
-    public long? HostelId { get; set; }
+    public Guid? HostelId { get; set; }
     public string? Status { get; set; }
     public string? BookingType { get; set; }
     public DateTime? FromDate { get; set; }
     public DateTime? ToDate { get; set; }
-    public long? InvitingStaffId { get; set; }
+    public Guid? InvitingStaffId { get; set; }
     public string? GuestName { get; set; }
     public string? BookingNumber { get; set; }
 }
 
-public class UpdateBookingRequest
-{
-    public string? Purpose { get; set; }
-    public string? Remarks { get; set; }
-    public DateTime? CheckInDate { get; set; }
-    public DateTime? CheckOutDate { get; set; }
-}
-
+/// <summary>
+/// Request to cancel a booking
+/// </summary>
 public class CancelBookingRequest
 {
     public string Reason { get; set; } = string.Empty;
 }
 
-public class AllocateRoomsRequest
+/// <summary>
+/// Request to allocate a room to a booking
+/// </summary>
+public class AllocateRoomRequest
 {
-    public List<RoomAllocationDto> RoomAllocations { get; set; } = new();
+    public Guid RoomId { get; set; }
+    public int Beds { get; set; } = 1;
 }
 
-public class RoomAllocationDto
+/// <summary>
+/// Request to deallocate a room from a booking
+/// </summary>
+public class DeallocateRoomRequest
 {
-    public long RoomId { get; set; }
-    public long? GuestId { get; set; }
-    public DateTime FromDate { get; set; }
-    public DateTime ToDate { get; set; }
-}
-
-public class CheckInRequest
-{
-    public string? IdProofType { get; set; }
-    public string? IdProofNumber { get; set; }
-    public string? IdProofImageUrl { get; set; }
-    public string? Remarks { get; set; }
-}
-
-public class CheckOutRequest
-{
-    public string? Remarks { get; set; }
-    public bool CalculateFinalCharges { get; set; } = true;
-}
-
-public class ExtendBookingRequest
-{
-    public DateTime NewCheckOutDate { get; set; }
-}
-
-public class CalculateCostRequest
-{
-    public long RoomTypeId { get; set; }
-    public DateTime CheckInDate { get; set; }
-    public DateTime CheckOutDate { get; set; }
-    public int NumberOfRooms { get; set; } = 1;
-    public int NumberOfGuests { get; set; } = 1;
-}
-
-public class BookingListDto
-{
-    public long BookingId { get; set; }
-    public string BookingNumber { get; set; } = string.Empty;
-    public string BookingType { get; set; } = string.Empty;
-    public string Status { get; set; } = string.Empty;
-    public string GuestName { get; set; } = string.Empty;
-    public string HostelName { get; set; } = string.Empty;
-    public DateTime CheckInDate { get; set; }
-    public DateTime CheckOutDate { get; set; }
-    public int NumberOfRooms { get; set; }
-    public int NumberOfGuests { get; set; }
-    public decimal TotalAmount { get; set; }
-    public string PaymentStatus { get; set; } = string.Empty;
-    public string ApprovalStatus { get; set; } = string.Empty;
-    public DateTime CreatedAt { get; set; }
-}
-
-public class BulkBookingResultDto
-{
-    public long BookingId { get; set; }
-    public string BookingNumber { get; set; } = string.Empty;
-    public int TotalGuests { get; set; }
-    public int RoomsAllocated { get; set; }
-    public decimal TotalAmount { get; set; }
-    public string Status { get; set; } = string.Empty;
-}
-
-public class GuestUploadResultDto
-{
-    public int TotalRows { get; set; }
-    public int SuccessfulRows { get; set; }
-    public int FailedRows { get; set; }
-    public List<GuestUploadError> Errors { get; set; } = new();
-}
-
-public class GuestUploadError
-{
-    public int RowNumber { get; set; }
-    public string ErrorMessage { get; set; } = string.Empty;
-}
-
-public class CheckOutResultDto
-{
-    public long BookingId { get; set; }
-    public DateTime ActualCheckOut { get; set; }
-    public int StayDuration { get; set; }
-    public decimal RoomCharges { get; set; }
-    public decimal AdditionalCharges { get; set; }
-    public decimal TotalAmount { get; set; }
-    public decimal AmountPaid { get; set; }
-    public decimal BalanceDue { get; set; }
-    public string PaymentStatus { get; set; } = string.Empty;
-}
-
-public class BookingCostDto
-{
-    public int NumberOfNights { get; set; }
-    public decimal RoomChargePerNight { get; set; }
-    public decimal TotalRoomCharges { get; set; }
-    public decimal? Discount { get; set; }
-    public decimal? Tax { get; set; }
-    public decimal TotalAmount { get; set; }
-    public string Currency { get; set; } = "INR";
+    public Guid RoomId { get; set; }
 }
