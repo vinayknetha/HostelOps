@@ -106,7 +106,7 @@ const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     if (hostelId) {
-      fetch(`/api/hostels/${hostelId}`)
+      fetch(`/api/v1/hostels/${hostelId}`)
         .then(res => res.json())
         .then(data => setHostelName(data.hostelname))
         .catch(() => {});
@@ -118,8 +118,8 @@ const DashboardPage: React.FC = () => {
     try {
       const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
       const [statsResponse, bookingsResponse] = await Promise.all([
-        fetch(`/api/dashboard/stats${queryParam}`),
-        fetch(`/api/dashboard/recent-bookings${queryParam}`),
+        fetch(`/api/v1/dashboard/stats${queryParam}`),
+        fetch(`/api/v1/dashboard/recent-bookings${queryParam}`),
       ]);
       
       const statsData = await statsResponse.json();

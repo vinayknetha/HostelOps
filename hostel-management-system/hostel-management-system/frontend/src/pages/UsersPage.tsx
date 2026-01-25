@@ -56,7 +56,7 @@ const UserDetailsModal: React.FC<{
   const handleToggleStatus = async () => {
     try {
       const userId = user.userid || user.id;
-      const response = await fetch(`/api/users/${userId}`, {
+      const response = await fetch(`/api/v1/users/${userId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isactive: !isActive }),
@@ -185,7 +185,7 @@ const EditUserModal: React.FC<{
   useEffect(() => {
     const fetchHostels = async () => {
       try {
-        const response = await fetch('/api/hostels');
+        const response = await fetch('/api/v1/hostels');
         const data = await response.json();
         setHostels(data);
         if ((user as any)?.hostelid) {
@@ -217,7 +217,7 @@ const EditUserModal: React.FC<{
     setIsSaving(true);
     try {
       const userId = user.userid || user.id;
-      const response = await fetch(`/api/users/${userId}`, {
+      const response = await fetch(`/api/v1/users/${userId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
@@ -378,7 +378,7 @@ const AddUserModal: React.FC<{
   useEffect(() => {
     const fetchHostels = async () => {
       try {
-        const response = await fetch('/api/hostels');
+        const response = await fetch('/api/v1/hostels');
         const data = await response.json();
         setHostels(data);
       } catch (error) {
@@ -405,7 +405,7 @@ const AddUserModal: React.FC<{
     }
     setIsSaving(true);
     try {
-      const response = await fetch('/api/users', {
+      const response = await fetch('/api/v1/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
@@ -578,7 +578,7 @@ const UsersPage: React.FC = () => {
 
   const loadHostels = async () => {
     try {
-      const response = await fetch('/api/hostels');
+      const response = await fetch('/api/v1/hostels');
       const data = await response.json();
       setHostels(data);
     } catch (error) {
@@ -589,7 +589,7 @@ const UsersPage: React.FC = () => {
   const loadUsers = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/users');
+      const response = await fetch('/api/v1/users');
       const data = await response.json();
       const mappedUsers = data.map((u: any) => ({
         ...u,

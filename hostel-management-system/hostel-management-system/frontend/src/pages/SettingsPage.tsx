@@ -74,7 +74,7 @@ const SettingsPage: React.FC = () => {
   const fetchTemplates = async () => {
     setLoadingTemplates(true);
     try {
-      const response = await fetch('/api/notification-templates');
+      const response = await fetch('/api/v1/notification-templates');
       if (response.ok) {
         const data = await response.json();
         setTemplates(data);
@@ -116,7 +116,7 @@ const SettingsPage: React.FC = () => {
     
     setIsSaving(true);
     try {
-      const response = await fetch(`/api/notification-templates/${editingTemplate.id}`, {
+      const response = await fetch(`/api/v1/notification-templates/${editingTemplate.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

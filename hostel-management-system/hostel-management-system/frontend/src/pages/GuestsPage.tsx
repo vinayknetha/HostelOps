@@ -133,7 +133,7 @@ const GuestDetailsModal: React.FC<{ guest: Guest | null; onClose: () => void }> 
     if (!guest) return;
     setLoadingBookings(true);
     try {
-      const response = await fetch(`/api/guests/${guest.guestid}/bookings`);
+      const response = await fetch(`/api/v1/guests/${guest.guestid}/bookings`);
       const data = await response.json();
       setBookings(data);
       setShowBookings(true);
@@ -317,7 +317,7 @@ const GuestsPage: React.FC = () => {
 
   useEffect(() => {
     if (hostelId) {
-      fetch(`/api/hostels/${hostelId}`)
+      fetch(`/api/v1/hostels/${hostelId}`)
         .then(res => res.json())
         .then(data => setHostelName(data.hostelname))
         .catch(() => {});
@@ -332,7 +332,7 @@ const GuestsPage: React.FC = () => {
     setIsLoading(true);
     try {
       const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
-      const response = await fetch(`/api/guests${queryParam}`);
+      const response = await fetch(`/api/v1/guests${queryParam}`);
       const data = await response.json();
       setGuests(data);
     } catch (error) {

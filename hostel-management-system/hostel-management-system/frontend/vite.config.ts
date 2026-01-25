@@ -19,16 +19,16 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5000,
+    port: 3000,
     host: '0.0.0.0',
     allowedHosts: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:3001',
+        target: 'http://localhost:5000',
         changeOrigin: true,
       },
-      '/objects': {
-        target: 'http://localhost:3001',
+      '/health': {
+        target: 'http://localhost:5000',
         changeOrigin: true,
       },
     },

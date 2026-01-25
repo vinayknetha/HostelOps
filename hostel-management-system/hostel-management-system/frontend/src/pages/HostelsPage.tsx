@@ -273,7 +273,7 @@ const HostelsPage: React.FC = () => {
   const loadHostels = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/hostels');
+      const response = await fetch('/api/v1/hostels');
       if (response.ok) {
         const dbHostels = await response.json();
         const mappedHostels: HostelDetails[] = dbHostels.map((h: any) => ({
@@ -913,7 +913,7 @@ const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
       }
       setIsLoading(true);
       try {
-        const response = await fetch(`/api/hostels/${hostelId}/gallery`);
+        const response = await fetch(`/api/v1/hostels/${hostelId}/gallery`);
         if (response.ok) {
           const data = await response.json();
           setImages(data);
@@ -1022,7 +1022,7 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
 
   const fetchApprovers = async () => {
     try {
-      const response = await fetch(`/api/hostels/${hostelId}/approvers`);
+      const response = await fetch(`/api/v1/hostels/${hostelId}/approvers`);
       const data = await response.json();
       setApprovers(data);
     } catch (error) {
@@ -1034,7 +1034,7 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
 
   const fetchAvailableUsers = async () => {
     try {
-      const response = await fetch('/api/users/available-approvers');
+      const response = await fetch('/api/v1/users/available-approvers');
       const data = await response.json();
       setAvailableUsers(data);
     } catch (error) {
@@ -1046,7 +1046,7 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
     if (!selectedUserId) return;
     
     try {
-      const response = await fetch(`/api/hostels/${hostelId}/approvers`, {
+      const response = await fetch(`/api/v1/hostels/${hostelId}/approvers`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: selectedUserId, approvalLevel: level }),
@@ -1071,7 +1071,7 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
     if (!confirm('Are you sure you want to remove this approver?')) return;
     
     try {
-      const response = await fetch(`/api/hostels/${hostelId}/approvers/${approverId}`, {
+      const response = await fetch(`/api/v1/hostels/${hostelId}/approvers/${approverId}`, {
         method: 'DELETE',
       });
       

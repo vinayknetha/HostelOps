@@ -83,11 +83,11 @@ const Sidebar: React.FC = () => {
         const hostelParam = hostelId ? `?hostelId=${hostelId}` : '';
         
         const [bookingsRes, approvalsRes, roomsRes, guestsRes, hostelsRes] = await Promise.all([
-          fetch(`/api/bookings${hostelParam}`).then(r => r.json()).catch(() => []),
-          fetch('/api/approvals').then(r => r.json()).catch(() => []),
-          fetch(`/api/rooms${hostelParam}`).then(r => r.json()).catch(() => []),
-          fetch(`/api/guests${hostelParam}`).then(r => r.json()).catch(() => []),
-          fetch('/api/hostels').then(r => r.json()).catch(() => []),
+          fetch(`/api/v1/bookings${hostelParam}`).then(r => r.json()).catch(() => []),
+          fetch('/api/v1/approvals').then(r => r.json()).catch(() => []),
+          fetch(`/api/v1/rooms${hostelParam}`).then(r => r.json()).catch(() => []),
+          fetch(`/api/v1/guests${hostelParam}`).then(r => r.json()).catch(() => []),
+          fetch('/api/v1/hostels').then(r => r.json()).catch(() => []),
         ]);
         setCounts({
           bookings: Array.isArray(bookingsRes) ? bookingsRes.length : 0,
@@ -236,7 +236,7 @@ const Header: React.FC = () => {
     if (!user?.id) return;
     setLoadingNotifications(true);
     try {
-      const res = await fetch(`/api/notifications?userId=${user.id}`);
+      const res = await fetch(`/api/v1/notifications?userId=${user.id}`);
       if (res.ok) {
         const data = await res.json();
         setNotifications(data);
@@ -258,7 +258,7 @@ const Header: React.FC = () => {
 
   const markAsRead = async (id: string) => {
     try {
-      await fetch(`/api/notifications/${id}/read`, { method: 'PATCH' });
+      await fetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, readat: new Date().toISOString() } : n));
     } catch (error) {
       console.error('Error marking notification as read:', error);

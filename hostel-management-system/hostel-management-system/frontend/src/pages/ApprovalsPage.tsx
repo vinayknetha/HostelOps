@@ -401,7 +401,7 @@ const ApprovalsPage: React.FC = () => {
   const loadApprovals = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/approvals');
+      const response = await fetch('/api/v1/approvals');
       const data = await response.json();
       setApprovals(data);
     } catch (error) {
@@ -414,7 +414,7 @@ const ApprovalsPage: React.FC = () => {
   const loadApprovalHistory = async (bookingId: string) => {
     setHistoryLoading(true);
     try {
-      const response = await fetch(`/api/bookings/${bookingId}/approval-history`);
+      const response = await fetch(`/api/v1/bookings/${bookingId}/approval-history`);
       const data = await response.json();
       setApprovalHistory(data);
     } catch (error) {
@@ -434,7 +434,7 @@ const ApprovalsPage: React.FC = () => {
     const comments = prompt('Add approval comments (optional):') || 'Approved';
     
     try {
-      const response = await fetch(`/api/bookings/${bookingId}/approve`, {
+      const response = await fetch(`/api/v1/bookings/${bookingId}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 
@@ -462,7 +462,7 @@ const ApprovalsPage: React.FC = () => {
     if (reason === null) return;
     
     try {
-      const response = await fetch(`/api/bookings/${bookingId}/reject`, {
+      const response = await fetch(`/api/v1/bookings/${bookingId}/reject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 

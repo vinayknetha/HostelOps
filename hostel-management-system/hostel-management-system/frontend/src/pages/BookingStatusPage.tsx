@@ -72,7 +72,7 @@ const BookingStatusPage: React.FC = () => {
   useEffect(() => {
     const fetchDemoBookings = async () => {
       try {
-        const response = await fetch('/api/public/demo-bookings');
+        const response = await fetch('/api/v1/public/demo-bookings');
         if (response.ok) {
           const data = await response.json();
           setDemoBookings(data);
@@ -99,7 +99,7 @@ const BookingStatusPage: React.FC = () => {
     setSearched(true);
 
     try {
-      const response = await fetch(`/api/public/booking-status?email=${encodeURIComponent(email)}&bookingId=${encodeURIComponent(bookingId)}`);
+      const response = await fetch(`/api/v1/public/booking-status?email=${encodeURIComponent(email)}&bookingId=${encodeURIComponent(bookingId)}`);
       const data = await response.json();
 
       if (!response.ok) {

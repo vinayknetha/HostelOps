@@ -311,8 +311,8 @@ const RoomsPage: React.FC = () => {
     setIsLoading(true);
     try {
       const [hostelsRes, statsRes] = await Promise.all([
-        fetch('/api/hostels'),
-        fetch('/api/rooms/stats')
+        fetch('/api/v1/hostels'),
+        fetch('/api/v1/rooms/stats')
       ]);
       
       if (hostelsRes.ok) {
@@ -345,7 +345,7 @@ const RoomsPage: React.FC = () => {
 
   const loadRoomsForHostel = async (hostelId: string) => {
     try {
-      const res = await fetch(`/api/rooms?hostelId=${hostelId}`);
+      const res = await fetch(`/api/v1/rooms?hostelId=${hostelId}`);
       if (res.ok) {
         const data = await res.json();
         const mappedRooms: RoomDto[] = data.map((r: any) => ({

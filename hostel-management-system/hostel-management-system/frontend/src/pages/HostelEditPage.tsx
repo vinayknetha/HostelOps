@@ -62,8 +62,8 @@ const HostelEditPage: React.FC = () => {
     setIsLoading(true);
     try {
       const [hostelRes, galleryRes] = await Promise.all([
-        fetch(`/api/hostels/${id}`),
-        fetch(`/api/hostels/${id}/gallery`),
+        fetch(`/api/v1/hostels/${id}`),
+        fetch(`/api/v1/hostels/${id}/gallery`),
       ]);
       
       const hostelData = hostelRes.ok ? await hostelRes.json() : null;
@@ -680,7 +680,7 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
 
   const uploadFileToStorage = async (file: File): Promise<string | null> => {
     try {
-      const response = await fetch('/api/uploads/request-url', {
+      const response = await fetch('/api/v1/uploads/request-url', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -711,7 +711,7 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     if (!hostel.hostelId) return null;
     
     try {
-      const response = await fetch(`/api/hostels/${hostel.hostelId}/gallery`, {
+      const response = await fetch(`/api/v1/hostels/${hostel.hostelId}/gallery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -785,7 +785,7 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     const image = gallery[index];
     if (image.id && hostel.hostelId) {
       try {
-        await fetch(`/api/gallery/${image.id}`, { method: 'DELETE' });
+        await fetch(`/api/v1/gallery/${image.id}`, { method: 'DELETE' });
       } catch (error) {
         console.error('Delete error:', error);
       }

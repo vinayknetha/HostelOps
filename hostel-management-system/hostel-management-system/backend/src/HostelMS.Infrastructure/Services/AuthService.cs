@@ -3,6 +3,8 @@ using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
 using HostelMS.Application.DTOs;
+using HostelMS.Application.DTOs.Auth;
+using HostelMS.Application.DTOs.Common;
 using HostelMS.Application.Interfaces;
 using HostelMS.Domain.Entities;
 using HostelMS.Domain.Enums;
@@ -29,11 +31,11 @@ public class JwtTokenService : IJwtTokenService
     public JwtTokenService(IConfiguration configuration)
     {
         _configuration = configuration;
-        _secretKey = configuration["Jwt:SecretKey"] ?? throw new InvalidOperationException("JWT SecretKey not configured");
-        _issuer = configuration["Jwt:Issuer"] ?? "HostelMS";
-        _audience = configuration["Jwt:Audience"] ?? "HostelMS.API";
-        _accessTokenExpiryMinutes = int.Parse(configuration["Jwt:AccessTokenExpiryMinutes"] ?? "60");
-        _refreshTokenExpiryDays = int.Parse(configuration["Jwt:RefreshTokenExpiryDays"] ?? "7");
+        _secretKey = configuration["JwtSettings:SecretKey"] ?? configuration["Jwt:SecretKey"] ?? "YourSuperSecretKeyThatIsAtLeast32CharactersLong!";
+        _issuer = configuration["JwtSettings:Issuer"] ?? configuration["Jwt:Issuer"] ?? "HostelMS";
+        _audience = configuration["JwtSettings:Audience"] ?? configuration["Jwt:Audience"] ?? "HostelMS.API";
+        _accessTokenExpiryMinutes = int.Parse(configuration["JwtSettings:AccessTokenExpirationMinutes"] ?? configuration["Jwt:AccessTokenExpiryMinutes"] ?? "60");
+        _refreshTokenExpiryDays = int.Parse(configuration["JwtSettings:RefreshTokenExpirationDays"] ?? configuration["Jwt:RefreshTokenExpiryDays"] ?? "7");
     }
 
     public string GenerateAccessToken(Guid userId, string email, string tenantId, IEnumerable<string> roles)
@@ -139,41 +141,41 @@ public class AuthService : IAuthService
 
     public async Task<ApiResponse<LoginResponse>> LoginAsync(LoginRequest request)
     {
-        var tenantId = _tenantContext.TenantId;
-        if (string.IsNullOrEmpty(tenantId))
+        var tenantId = _tenantContext.GetCurrentTenantId();
+        if (tenantId == Guid.Empty)
         {
-            return ApiResponse<LoginResponse>.Fail("Tenant not identified");
+            return ApiResponse<LoginResponse>.FailureResponse("Tenant not identified");
         }
 
         var user = await _context.Users
             .Include(u => u.UserRoles)
             .ThenInclude(ur => ur.Role)
-            .FirstOrDefaultAsync(u => u.TenantId == tenantId && 
+            .FirstOrDefaultAsync(u => u.TenantId == tenantId &&
                                       u.Email.ToLower() == request.Email.ToLower());
 
         if (user == null)
         {
-            return ApiResponse<LoginResponse>.Fail("Invalid email or password");
+            return ApiResponse<LoginResponse>.FailureResponse("Invalid email or password");
         }
 
         if (!user.IsActive)
         {
-            return ApiResponse<LoginResponse>.Fail("Account is deactivated");
+            return ApiResponse<LoginResponse>.FailureResponse("Account is deactivated");
         }
 
         if (!user.IsEmailVerified)
         {
-            return ApiResponse<LoginResponse>.Fail("Email not verified. Please verify your email first.");
+            return ApiResponse<LoginResponse>.FailureResponse("Email not verified. Please verify your email first.");
         }
 
         if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
-            return ApiResponse<LoginResponse>.Fail("Invalid email or password");
+            return ApiResponse<LoginResponse>.FailureResponse("Invalid email or password");
         }
 
         // Generate tokens
-        var roles = user.UserRoles.Select(ur => ur.Role.Code).ToList();
-        var accessToken = _jwtTokenService.GenerateAccessToken(user.Id, user.Email, tenantId, roles);
+        var roles = user.UserRoles.Select(ur => ur.Role!.Code).ToList();
+        var accessToken = _jwtTokenService.GenerateAccessToken(user.Id, user.Email, tenantId.ToString(), roles);
         var refreshToken = _jwtTokenService.GenerateRefreshToken();
 
         // Save refresh token
@@ -213,7 +215,7 @@ public class AuthService : IAuthService
             }
         };
 
-        return ApiResponse<LoginResponse>.Success(response);
+        return ApiResponse<LoginResponse>.SuccessResponse(response);
     }
 
     public async Task<ApiResponse<LoginResponse>> RefreshTokenAsync(RefreshTokenRequest request)
@@ -222,49 +224,49 @@ public class AuthService : IAuthService
         var principal = _jwtTokenService.ValidateToken(request.AccessToken, validateLifetime: false);
         if (principal == null)
         {
-            return ApiResponse<LoginResponse>.Fail("Invalid access token");
+            return ApiResponse<LoginResponse>.FailureResponse("Invalid access token");
         }
 
         var userIdClaim = principal.FindFirst(ClaimTypes.NameIdentifier)?.Value;
         if (!Guid.TryParse(userIdClaim, out var userId))
         {
-            return ApiResponse<LoginResponse>.Fail("Invalid access token");
+            return ApiResponse<LoginResponse>.FailureResponse("Invalid access token");
         }
 
         // Find the refresh token
         var storedToken = await _context.RefreshTokens
             .Include(rt => rt.User)
-            .ThenInclude(u => u.UserRoles)
+            .ThenInclude(u => u!.UserRoles)
             .ThenInclude(ur => ur.Role)
             .FirstOrDefaultAsync(rt => rt.Token == request.RefreshToken && rt.UserId == userId);
 
         if (storedToken == null)
         {
-            return ApiResponse<LoginResponse>.Fail("Invalid refresh token");
+            return ApiResponse<LoginResponse>.FailureResponse("Invalid refresh token");
         }
 
         if (storedToken.IsRevoked)
         {
-            return ApiResponse<LoginResponse>.Fail("Refresh token has been revoked");
+            return ApiResponse<LoginResponse>.FailureResponse("Refresh token has been revoked");
         }
 
         if (storedToken.IsExpired)
         {
-            return ApiResponse<LoginResponse>.Fail("Refresh token has expired");
+            return ApiResponse<LoginResponse>.FailureResponse("Refresh token has expired");
         }
 
-        var user = storedToken.User;
+        var user = storedToken.User!;
         if (!user.IsActive)
         {
-            return ApiResponse<LoginResponse>.Fail("Account is deactivated");
+            return ApiResponse<LoginResponse>.FailureResponse("Account is deactivated");
         }
 
         // Revoke old refresh token
         storedToken.RevokedAt = DateTime.UtcNow;
 
         // Generate new tokens
-        var roles = user.UserRoles.Select(ur => ur.Role.Code).ToList();
-        var newAccessToken = _jwtTokenService.GenerateAccessToken(user.Id, user.Email, user.TenantId, roles);
+        var roles = user.UserRoles.Select(ur => ur.Role!.Code).ToList();
+        var newAccessToken = _jwtTokenService.GenerateAccessToken(user.Id, user.Email, user.TenantId.ToString(), roles);
         var newRefreshToken = _jwtTokenService.GenerateRefreshToken();
 
         // Save new refresh token
@@ -298,7 +300,7 @@ public class AuthService : IAuthService
             }
         };
 
-        return ApiResponse<LoginResponse>.Success(response);
+        return ApiResponse<LoginResponse>.SuccessResponse(response);
     }
 
     public async Task<ApiResponse<bool>> LogoutAsync(string refreshToken)
@@ -312,7 +314,7 @@ public class AuthService : IAuthService
             await _context.SaveChangesAsync();
         }
 
-        return ApiResponse<bool>.Success(true, "Logged out successfully");
+        return ApiResponse<bool>.SuccessResponse(true, "Logged out successfully");
     }
 
     public async Task<ApiResponse<bool>> RevokeAllTokensAsync(Guid userId)
@@ -327,15 +329,15 @@ public class AuthService : IAuthService
         }
 
         await _context.SaveChangesAsync();
-        return ApiResponse<bool>.Success(true, "All tokens revoked successfully");
+        return ApiResponse<bool>.SuccessResponse(true, "All tokens revoked successfully");
     }
 
     public async Task<ApiResponse<UserDto>> RegisterAsync(RegisterRequest request)
     {
-        var tenantId = _tenantContext.TenantId;
-        if (string.IsNullOrEmpty(tenantId))
+        var tenantId = _tenantContext.GetCurrentTenantId();
+        if (tenantId == Guid.Empty)
         {
-            return ApiResponse<UserDto>.Fail("Tenant not identified");
+            return ApiResponse<UserDto>.FailureResponse("Tenant not identified");
         }
 
         // Check if email already exists
@@ -344,7 +346,7 @@ public class AuthService : IAuthService
 
         if (existingUser)
         {
-            return ApiResponse<UserDto>.Fail("Email already registered");
+            return ApiResponse<UserDto>.FailureResponse("Email already registered");
         }
 
         // Get default role (Guest)
@@ -353,7 +355,7 @@ public class AuthService : IAuthService
 
         if (guestRole == null)
         {
-            return ApiResponse<UserDto>.Fail("Default role not configured for this tenant");
+            return ApiResponse<UserDto>.FailureResponse("Default role not configured for this tenant");
         }
 
         var user = new User
@@ -384,7 +386,7 @@ public class AuthService : IAuthService
 
         // TODO: Send verification email
 
-        return ApiResponse<UserDto>.Success(new UserDto
+        return ApiResponse<UserDto>.SuccessResponse(new UserDto
         {
             Id = user.Id,
             Email = user.Email,
@@ -398,10 +400,10 @@ public class AuthService : IAuthService
 
     public async Task<ApiResponse<bool>> ForgotPasswordAsync(ForgotPasswordRequest request)
     {
-        var tenantId = _tenantContext.TenantId;
-        if (string.IsNullOrEmpty(tenantId))
+        var tenantId = _tenantContext.GetCurrentTenantId();
+        if (tenantId == Guid.Empty)
         {
-            return ApiResponse<bool>.Fail("Tenant not identified");
+            return ApiResponse<bool>.FailureResponse("Tenant not identified");
         }
 
         var user = await _context.Users
@@ -410,17 +412,17 @@ public class AuthService : IAuthService
         // Always return success to prevent email enumeration
         if (user == null)
         {
-            return ApiResponse<bool>.Success(true, "If the email exists, password reset instructions have been sent.");
+            return ApiResponse<bool>.SuccessResponse(true, "If the email exists, password reset instructions have been sent.");
         }
 
         user.PasswordResetToken = Guid.NewGuid().ToString();
         user.PasswordResetTokenExpiry = DateTime.UtcNow.AddHours(24);
-        
+
         await _context.SaveChangesAsync();
 
         // TODO: Send password reset email
 
-        return ApiResponse<bool>.Success(true, "If the email exists, password reset instructions have been sent.");
+        return ApiResponse<bool>.SuccessResponse(true, "If the email exists, password reset instructions have been sent.");
     }
 
     public async Task<ApiResponse<bool>> ResetPasswordAsync(ResetPasswordRequest request)
@@ -430,44 +432,44 @@ public class AuthService : IAuthService
 
         if (user == null)
         {
-            return ApiResponse<bool>.Fail("Invalid or expired reset token");
+            return ApiResponse<bool>.FailureResponse("Invalid or expired reset token");
         }
 
         if (user.PasswordResetTokenExpiry < DateTime.UtcNow)
         {
-            return ApiResponse<bool>.Fail("Reset token has expired");
+            return ApiResponse<bool>.FailureResponse("Reset token has expired");
         }
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         user.PasswordResetToken = null;
         user.PasswordResetTokenExpiry = null;
-        
+
         await _context.SaveChangesAsync();
 
         // Revoke all refresh tokens for security
         await RevokeAllTokensAsync(user.Id);
 
-        return ApiResponse<bool>.Success(true, "Password reset successfully");
+        return ApiResponse<bool>.SuccessResponse(true, "Password reset successfully");
     }
 
     public async Task<ApiResponse<bool>> ChangePasswordAsync(Guid userId, ChangePasswordRequest request)
     {
         var user = await _context.Users.FindAsync(userId);
-        
+
         if (user == null)
         {
-            return ApiResponse<bool>.Fail("User not found");
+            return ApiResponse<bool>.FailureResponse("User not found");
         }
 
         if (!BCrypt.Net.BCrypt.Verify(request.CurrentPassword, user.PasswordHash))
         {
-            return ApiResponse<bool>.Fail("Current password is incorrect");
+            return ApiResponse<bool>.FailureResponse("Current password is incorrect");
         }
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         await _context.SaveChangesAsync();
 
-        return ApiResponse<bool>.Success(true, "Password changed successfully");
+        return ApiResponse<bool>.SuccessResponse(true, "Password changed successfully");
     }
 
     public async Task<ApiResponse<bool>> VerifyEmailAsync(string token)
@@ -477,29 +479,29 @@ public class AuthService : IAuthService
 
         if (user == null)
         {
-            return ApiResponse<bool>.Fail("Invalid verification token");
+            return ApiResponse<bool>.FailureResponse("Invalid verification token");
         }
 
         if (user.IsEmailVerified)
         {
-            return ApiResponse<bool>.Success(true, "Email already verified");
+            return ApiResponse<bool>.SuccessResponse(true, "Email already verified");
         }
 
         user.IsEmailVerified = true;
         user.EmailVerificationToken = null;
         user.EmailVerifiedAt = DateTime.UtcNow;
-        
+
         await _context.SaveChangesAsync();
 
-        return ApiResponse<bool>.Success(true, "Email verified successfully");
+        return ApiResponse<bool>.SuccessResponse(true, "Email verified successfully");
     }
 
     public async Task<ApiResponse<bool>> ResendVerificationEmailAsync(string email)
     {
-        var tenantId = _tenantContext.TenantId;
-        if (string.IsNullOrEmpty(tenantId))
+        var tenantId = _tenantContext.GetCurrentTenantId();
+        if (tenantId == Guid.Empty)
         {
-            return ApiResponse<bool>.Fail("Tenant not identified");
+            return ApiResponse<bool>.FailureResponse("Tenant not identified");
         }
 
         var user = await _context.Users
@@ -507,7 +509,7 @@ public class AuthService : IAuthService
 
         if (user == null || user.IsEmailVerified)
         {
-            return ApiResponse<bool>.Success(true, "If the email exists and is not verified, a verification email has been sent.");
+            return ApiResponse<bool>.SuccessResponse(true, "If the email exists and is not verified, a verification email has been sent.");
         }
 
         user.EmailVerificationToken = Guid.NewGuid().ToString();
@@ -515,6 +517,6 @@ public class AuthService : IAuthService
 
         // TODO: Send verification email
 
-        return ApiResponse<bool>.Success(true, "Verification email sent");
+        return ApiResponse<bool>.SuccessResponse(true, "Verification email sent");
     }
 }

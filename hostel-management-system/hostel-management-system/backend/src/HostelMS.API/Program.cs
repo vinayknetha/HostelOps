@@ -7,6 +7,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -28,8 +29,6 @@ var builder = WebApplication.CreateBuilder(args);
 Log.Logger = new LoggerConfiguration()
     .ReadFrom.Configuration(builder.Configuration)
     .Enrich.FromLogContext()
-    .Enrich.WithMachineName()
-    .Enrich.WithEnvironmentName()
     .Enrich.WithProperty("Application", "HostelMS.API")
     .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}")
     .WriteTo.File(
@@ -53,20 +52,20 @@ builder.Services.Configure<TenantSettings>(builder.Configuration.GetSection("Ten
 // =============================================================================
 // DATABASE CONFIGURATION
 // =============================================================================
-builder.Services.AddDbContext<HostelMSDbContext>(options =>
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
 {
-    options.UseSqlServer(
+    options.UseNpgsql(
         builder.Configuration.GetConnectionString("DefaultConnection"),
-        sqlOptions =>
+        npgsqlOptions =>
         {
-            sqlOptions.EnableRetryOnFailure(
+            npgsqlOptions.EnableRetryOnFailure(
                 maxRetryCount: 3,
                 maxRetryDelay: TimeSpan.FromSeconds(30),
-                errorNumbersToAdd: null);
-            sqlOptions.CommandTimeout(60);
-            sqlOptions.MigrationsAssembly("HostelMS.Infrastructure");
+                errorCodesToAdd: null);
+            npgsqlOptions.CommandTimeout(60);
+            npgsqlOptions.MigrationsAssembly("HostelMS.Infrastructure");
         });
-    
+
     if (builder.Environment.IsDevelopment())
     {
         options.EnableSensitiveDataLogging();
@@ -185,12 +184,13 @@ builder.Services.AddHttpClient("SMSGateway", client =>
 // =============================================================================
 // DEPENDENCY INJECTION - REPOSITORIES
 // =============================================================================
-builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+builder.Services.AddScoped(typeof(IRepository<>), typeof(Repository<>));
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
-builder.Services.AddScoped<IUserRepository, UserRepository>();
-builder.Services.AddScoped<IRoomRepository, RoomRepository>();
-builder.Services.AddScoped<IBookingRepository, BookingRepository>();
-builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
+
+// =============================================================================
+// HTTP CONTEXT ACCESSOR
+// =============================================================================
+builder.Services.AddHttpContextAccessor();
 
 // =============================================================================
 // DEPENDENCY INJECTION - SERVICES
@@ -200,6 +200,7 @@ builder.Services.AddScoped<ITenantContextService, TenantContextService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
 
 // Auth & User Services
+builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRoleService, RoleService>();
@@ -252,7 +253,6 @@ builder.Services.AddCors(options =>
 // =============================================================================
 builder.Services.AddControllers(options =>
 {
-    options.Filters.Add<ValidateModelAttribute>();
     options.SuppressAsyncSuffixInActionNames = true;
 })
 .AddJsonOptions(options =>
@@ -353,48 +353,18 @@ builder.Services.AddSwaggerGen(options =>
         options.IncludeXmlComments(xmlPath);
     }
     
-    // Custom operation filters
-    options.OperationFilter<SwaggerTenantHeaderOperationFilter>();
 });
 
 // =============================================================================
 // HEALTH CHECKS
 // =============================================================================
-builder.Services.AddHealthChecks()
-    .AddDbContextCheck<HostelMSDbContext>("database")
-    .AddCheck<PaymentGatewayHealthCheck>("payment-gateway")
-    .AddCheck<EmailServiceHealthCheck>("email-service");
+builder.Services.AddHealthChecks();
 
 // =============================================================================
 // RATE LIMITING
 // =============================================================================
 builder.Services.AddRateLimiter(options =>
 {
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-    {
-        var tenantId = context.Request.Headers["X-Tenant-Id"].FirstOrDefault() ?? "global";
-        var userId = context.User?.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "anonymous";
-        
-        return RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: $"{tenantId}:{userId}",
-            factory: _ => new FixedWindowRateLimiterOptions
-            {
-                AutoReplenishment = true,
-                PermitLimit = 100,
-                Window = TimeSpan.FromMinutes(1)
-            });
-    });
-    
-    options.AddPolicy("AuthPolicy", context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            factory: _ => new FixedWindowRateLimiterOptions
-            {
-                AutoReplenishment = true,
-                PermitLimit = 10,
-                Window = TimeSpan.FromMinutes(1)
-            }));
-    
     options.OnRejected = async (context, token) =>
     {
         context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
@@ -402,11 +372,33 @@ builder.Services.AddRateLimiter(options =>
         {
             success = false,
             message = "Too many requests. Please try again later.",
-            retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) 
-                ? retryAfter.TotalSeconds 
-                : 60
+            retryAfter = 60
         }, cancellationToken: token);
     };
+
+    // Auth endpoints - stricter rate limiting (5 requests per minute)
+    options.AddPolicy("AuthPolicy", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            factory: _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                QueueLimit = 2
+            }));
+
+    // General API endpoints (100 requests per minute)
+    options.AddPolicy("ApiPolicy", httpContext =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: httpContext.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
+            factory: _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 100,
+                Window = TimeSpan.FromMinutes(1),
+                QueueProcessingOrder = System.Threading.RateLimiting.QueueProcessingOrder.OldestFirst,
+                QueueLimit = 10
+            }));
 });
 
 // =============================================================================
@@ -512,17 +504,13 @@ app.MapGet("/", () => Results.Redirect("/api-docs"));
 if (app.Environment.IsDevelopment())
 {
     using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<HostelMSDbContext>();
-    
+    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
     try
     {
         // Ensure database is created and migrations applied
         await dbContext.Database.MigrateAsync();
         Log.Information("Database migration completed successfully");
-        
-        // Seed initial data if needed
-        await DatabaseSeeder.SeedAsync(dbContext);
-        Log.Information("Database seeding completed successfully");
     }
     catch (Exception ex)
     {

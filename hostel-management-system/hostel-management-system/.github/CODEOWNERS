@@ -1,0 +1,27 @@
+# =============================================================================
+# CODEOWNERS - Define who is responsible for code review
+# =============================================================================
+
+# Default owners for everything
+* @vinay
+
+# Backend code
+/hostel-management-system/hostel-management-system/backend/ @vinay
+
+# Frontend code
+/hostel-management-system/hostel-management-system/frontend/ @vinay
+
+# Infrastructure and DevOps
+/.github/ @vinay
+/hostel-management-system/hostel-management-system/docker-compose*.yml @vinay
+/hostel-management-system/hostel-management-system/nginx/ @vinay
+**/Dockerfile @vinay
+
+# Security-sensitive files (require explicit approval)
+**/appsettings*.json @vinay
+**/.env* @vinay
+**/Middleware/ @vinay
+**/Filters/ @vinay
+
+# Database migrations
+**/Migrations/ @vinay

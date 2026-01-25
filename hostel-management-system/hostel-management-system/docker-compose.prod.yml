@@ -1,0 +1,156 @@
+# =============================================================================
+# Production Docker Compose Override
+# Usage: docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# =============================================================================
+
+version: '3.8'
+
+services:
+  # Override API for production
+  api:
+    image: ${API_IMAGE:-hostelms-api:latest}
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Production
+      - ASPNETCORE_URLS=http://+:5000
+      - ConnectionStrings__DefaultConnection=${DATABASE_URL}
+      - JwtSettings__SecretKey=${JWT_SECRET}
+      - JwtSettings__Issuer=${JWT_ISSUER:-HostelMS}
+      - JwtSettings__Audience=${JWT_AUDIENCE:-HostelMS}
+      - JwtSettings__AccessTokenExpirationMinutes=${JWT_EXPIRATION:-60}
+      - EmailSettings__SmtpHost=${SMTP_HOST}
+      - EmailSettings__SmtpPort=${SMTP_PORT:-587}
+      - EmailSettings__Username=${SMTP_USERNAME}
+      - EmailSettings__Password=${SMTP_PASSWORD}
+      - EmailSettings__FromEmail=${SMTP_FROM}
+      - EmailSettings__FromName=${SMTP_FROM_NAME:-NITC Hostel Management}
+      - PaymentGateway__RazorpayKeyId=${RAZORPAY_KEY_ID}
+      - PaymentGateway__RazorpayKeySecret=${RAZORPAY_KEY_SECRET}
+      - Storage__AzureBlobConnectionString=${AZURE_BLOB_CONNECTION}
+      - Storage__ContainerName=${AZURE_BLOB_CONTAINER:-uploads}
+      - TenantSettings__DefaultTenantCode=${DEFAULT_TENANT:-NITC}
+      - Cors__AllowedOrigins__0=https://nitchostel.in
+      - Cors__AllowedOrigins__1=https://www.nitchostel.in
+      - Cors__AllowedOrigins__2=https://api.nitchostel.in
+    deploy:
+      mode: replicated
+      replicas: 2
+      resources:
+        limits:
+          cpus: '1'
+          memory: 1G
+        reservations:
+          cpus: '0.5'
+          memory: 512M
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+        window: 120s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Override Web for production
+  web:
+    image: ${WEB_IMAGE:-hostelms-web:latest}
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=${VITE_API_URL:-https://api.nitchostel.in/api/v1}
+    deploy:
+      mode: replicated
+      replicas: 2
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 256M
+        reservations:
+          cpus: '0.25'
+          memory: 128M
+      restart_policy:
+        condition: on-failure
+        delay: 5s
+        max_attempts: 3
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Production Nginx with SSL
+  nginx:
+    image: nginx:alpine
+    container_name: hostelms-nginx
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/nginx.prod.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/ssl:/etc/nginx/ssl:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - nginx-cache:/var/cache/nginx
+      - ./certbot/www:/var/www/certbot:ro
+      - ./certbot/conf:/etc/letsencrypt:ro
+    depends_on:
+      - api
+      - web
+    networks:
+      - hostelms-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 128M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    restart: unless-stopped
+
+  # Redis for production caching
+  redis:
+    image: redis:7-alpine
+    container_name: hostelms-redis
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    networks:
+      - hostelms-network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.25'
+          memory: 256M
+    restart: unless-stopped
+
+  # Certbot for SSL certificate management
+  certbot:
+    image: certbot/certbot:latest
+    container_name: hostelms-certbot
+    volumes:
+      - ./certbot/www:/var/www/certbot
+      - ./certbot/conf:/etc/letsencrypt
+    entrypoint: "/bin/sh -c 'trap exit TERM; while :; do certbot renew; sleep 12h & wait $${!}; done;'"
+    profiles:
+      - ssl
+
+networks:
+  hostelms-network:
+    driver: bridge
+
+volumes:
+  nginx-cache:
+  redis-data:

@@ -191,7 +191,7 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
   useEffect(() => {
     const fetchHostels = async () => {
       try {
-        const response = await fetch('/api/hostels');
+        const response = await fetch('/api/v1/hostels');
         if (response.ok) {
           const data = await response.json();
           setHostels(data);
@@ -216,7 +216,7 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
     formData.append('file', file);
 
     try {
-      const response = await fetch('/api/parse-excel', {
+      const response = await fetch('/api/v1/parse-excel', {
         method: 'POST',
         body: formData
       });
@@ -251,7 +251,7 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
 
   const downloadTemplate = () => {
     const link = document.createElement('a');
-    link.href = '/api/excel-template';
+    link.href = '/api/v1/excel-template';
     link.download = 'guest_list_template.xlsx';
     link.click();
   };
@@ -282,7 +282,7 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
     setIsSubmitting(true);
 
     try {
-      const response = await fetch('/api/bookings/bulk', {
+      const response = await fetch('/api/v1/bookings/bulk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -988,7 +988,7 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
     const fetchGallery = async () => {
       setIsLoadingGallery(true);
       try {
-        const response = await fetch(`/api/hostels/${hostel.hostelid}/gallery`);
+        const response = await fetch(`/api/v1/hostels/${hostel.hostelid}/gallery`);
         if (response.ok) {
           const data = await response.json();
           setGalleryImages(data);
@@ -1237,7 +1237,7 @@ const HostelsSection: React.FC = () => {
     const fetchHostels = async () => {
       setIsLoading(true);
       try {
-        const response = await fetch('/api/hostels');
+        const response = await fetch('/api/v1/hostels');
         if (response.ok) {
           const data = await response.json();
           setHostels(data);

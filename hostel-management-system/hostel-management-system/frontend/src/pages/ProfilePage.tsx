@@ -13,7 +13,7 @@ const ProfilePage: React.FC = () => {
 
   useEffect(() => {
     if (user?.hostelId) {
-      fetch(`/api/hostels/${user.hostelId}`)
+      fetch(`/api/v1/hostels/${user.hostelId}`)
         .then(res => res.json())
         .then(data => {
           if (data && data.hostelname) {

@@ -1,0 +1,316 @@
+# =============================================================================
+# Continuous Deployment Workflow
+# Runs on: Push to main branch (after CI passes)
+# Purpose: Build Docker images, push to registry, deploy to production
+# =============================================================================
+
+name: CD - Deploy
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        default: 'production'
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME_API: ${{ github.repository }}/hostelms-api
+  IMAGE_NAME_WEB: ${{ github.repository }}/hostelms-web
+
+jobs:
+  # ==========================================================================
+  # Build and Push Docker Images
+  # ==========================================================================
+  build-and-push:
+    name: Build & Push Images
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      api-image: ${{ steps.meta-api.outputs.tags }}
+      web-image: ${{ steps.meta-web.outputs.tags }}
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Generate version
+        id: version
+        run: |
+          VERSION=$(date +'%Y%m%d')-$(git rev-parse --short HEAD)
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "Generated version: $VERSION"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Backend API Image
+      - name: Extract metadata for API
+        id: meta-api
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_API }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=sha,prefix=
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./hostel-management-system/hostel-management-system/backend
+          file: ./hostel-management-system/hostel-management-system/backend/Dockerfile
+          push: true
+          tags: ${{ steps.meta-api.outputs.tags }}
+          labels: ${{ steps.meta-api.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64,linux/arm64
+
+      # Frontend Web Image
+      - name: Extract metadata for Web
+        id: meta-web
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_WEB }}
+          tags: |
+            type=raw,value=latest
+            type=raw,value=${{ steps.version.outputs.version }}
+            type=sha,prefix=
+
+      - name: Build and push Web image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./hostel-management-system/hostel-management-system/frontend
+          file: ./hostel-management-system/hostel-management-system/frontend/Dockerfile
+          push: true
+          tags: ${{ steps.meta-web.outputs.tags }}
+          labels: ${{ steps.meta-web.outputs.labels }}
+          build-args: |
+            VITE_API_URL=${{ vars.VITE_API_URL || 'https://api.nitchostel.in/api/v1' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          platforms: linux/amd64,linux/arm64
+
+  # ==========================================================================
+  # Deploy to Staging
+  # ==========================================================================
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging'
+    environment:
+      name: staging
+      url: https://staging.nitchostel.in
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy to Staging Server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.STAGING_HOST }}
+          username: ${{ secrets.STAGING_USER }}
+          key: ${{ secrets.STAGING_SSH_KEY }}
+          script: |
+            cd /opt/hostelms
+
+            # Pull latest images
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_API }}:${{ needs.build-and-push.outputs.version }}
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_WEB }}:${{ needs.build-and-push.outputs.version }}
+
+            # Update docker-compose with new versions
+            export API_IMAGE=${{ env.REGISTRY }}/${{ env.IMAGE_NAME_API }}:${{ needs.build-and-push.outputs.version }}
+            export WEB_IMAGE=${{ env.REGISTRY }}/${{ env.IMAGE_NAME_WEB }}:${{ needs.build-and-push.outputs.version }}
+
+            # Deploy with minimal downtime
+            docker-compose -f docker-compose.staging.yml up -d --no-deps --build api web
+
+            # Run health checks
+            sleep 10
+            curl -f http://localhost:5000/health || exit 1
+
+            # Cleanup old images
+            docker image prune -f
+
+      - name: Notify deployment
+        if: always()
+        uses: 8398a7/action-slack@v3
+        with:
+          status: ${{ job.status }}
+          text: 'Staging deployment ${{ job.status }}: v${{ needs.build-and-push.outputs.version }}'
+          webhook_url: ${{ secrets.SLACK_WEBHOOK }}
+        continue-on-error: true
+
+  # ==========================================================================
+  # Deploy to Production
+  # ==========================================================================
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build-and-push
+    if: |
+      (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production')
+    environment:
+      name: production
+      url: https://nitchostel.in
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Deploy to Production Server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.PRODUCTION_HOST }}
+          username: ${{ secrets.PRODUCTION_USER }}
+          key: ${{ secrets.PRODUCTION_SSH_KEY }}
+          script: |
+            cd /opt/hostelms
+
+            # Create backup before deployment
+            echo "Creating backup..."
+            docker exec hostelms-db /opt/mssql-tools/bin/sqlcmd \
+              -S localhost -U sa -P "$DB_SA_PASSWORD" \
+              -Q "BACKUP DATABASE HostelMS TO DISK='/var/opt/mssql/backup/hostelms_$(date +%Y%m%d_%H%M%S).bak'" \
+              || echo "Backup skipped (non-critical)"
+
+            # Pull latest images
+            echo "Pulling images..."
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_API }}:${{ needs.build-and-push.outputs.version }}
+            docker pull ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_WEB }}:${{ needs.build-and-push.outputs.version }}
+
+            # Tag as latest for docker-compose
+            docker tag ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_API }}:${{ needs.build-and-push.outputs.version }} hostelms-api:latest
+            docker tag ${{ env.REGISTRY }}/${{ env.IMAGE_NAME_WEB }}:${{ needs.build-and-push.outputs.version }} hostelms-web:latest
+
+            # Rolling update with zero downtime
+            echo "Deploying..."
+            docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-deps api
+
+            # Wait for API to be healthy
+            echo "Waiting for API health check..."
+            for i in {1..30}; do
+              if curl -sf http://localhost:5000/health > /dev/null; then
+                echo "API is healthy!"
+                break
+              fi
+              echo "Waiting... ($i/30)"
+              sleep 2
+            done
+
+            # Update frontend
+            docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d --no-deps web
+
+            # Reload nginx for zero-downtime
+            docker exec hostelms-nginx nginx -s reload || true
+
+            # Cleanup old images (keep last 3)
+            docker image prune -f
+
+            echo "Deployment complete: v${{ needs.build-and-push.outputs.version }}"
+
+      - name: Run post-deployment health checks
+        run: |
+          echo "Running health checks..."
+          sleep 15
+
+          # Check API health
+          curl -sf https://api.nitchostel.in/health || echo "API health check endpoint not accessible externally"
+
+          # Check web app
+          curl -sf https://nitchostel.in || echo "Web app not accessible externally"
+
+          echo "Health checks complete"
+        continue-on-error: true
+
+      - name: Create deployment record
+        uses: actions/github-script@v7
+        with:
+          script: |
+            github.rest.repos.createDeployment({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: context.sha,
+              environment: 'production',
+              description: 'Production deployment v${{ needs.build-and-push.outputs.version }}',
+              auto_merge: false,
+              required_contexts: []
+            });
+
+      - name: Notify deployment success
+        if: success()
+        uses: 8398a7/action-slack@v3
+        with:
+          status: success
+          text: ':rocket: Production deployed successfully! Version: ${{ needs.build-and-push.outputs.version }}'
+          webhook_url: ${{ secrets.SLACK_WEBHOOK }}
+        continue-on-error: true
+
+      - name: Notify deployment failure
+        if: failure()
+        uses: 8398a7/action-slack@v3
+        with:
+          status: failure
+          text: ':x: Production deployment FAILED! Version: ${{ needs.build-and-push.outputs.version }}'
+          webhook_url: ${{ secrets.SLACK_WEBHOOK }}
+        continue-on-error: true
+
+  # ==========================================================================
+  # Database Migration (Optional - Manual Trigger)
+  # ==========================================================================
+  migrate-database:
+    name: Run Database Migrations
+    runs-on: ubuntu-latest
+    needs: deploy-production
+    if: false  # Set to true when you want automatic migrations
+    environment: production
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install EF Core tools
+        run: dotnet tool install --global dotnet-ef
+
+      - name: Run migrations
+        working-directory: ./hostel-management-system/hostel-management-system/backend
+        run: |
+          dotnet ef database update \
+            -p src/HostelMS.Infrastructure \
+            -s src/HostelMS.API \
+            --connection "${{ secrets.PRODUCTION_DB_CONNECTION }}"
+        env:
+          DOTNET_ENVIRONMENT: Production

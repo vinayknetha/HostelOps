@@ -143,8 +143,8 @@ const PublicBookingPage: React.FC = () => {
   const fetchData = async () => {
     try {
       const [hostelsRes, roomTypesRes] = await Promise.all([
-        fetch('/api/hostels'),
-        fetch('/api/room-types')
+        fetch('/api/v1/hostels'),
+        fetch('/api/v1/room-types')
       ]);
       
       if (hostelsRes.ok) {
@@ -298,7 +298,7 @@ const PublicBookingPage: React.FC = () => {
     setIsSubmitting(true);
     
     try {
-      const response = await fetch('/api/bookings', {
+      const response = await fetch('/api/v1/bookings', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

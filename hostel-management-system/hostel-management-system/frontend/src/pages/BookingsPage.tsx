@@ -103,7 +103,7 @@ const BookingsPage: React.FC = () => {
 
   useEffect(() => {
     if (hostelId) {
-      fetch(`/api/hostels/${hostelId}`)
+      fetch(`/api/v1/hostels/${hostelId}`)
         .then(res => res.json())
         .then(data => setHostelName(data.hostelname))
         .catch(() => {});
@@ -118,7 +118,7 @@ const BookingsPage: React.FC = () => {
     setIsLoading(true);
     try {
       const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
-      const response = await fetch(`/api/bookings${queryParam}`);
+      const response = await fetch(`/api/v1/bookings${queryParam}`);
       const data: Booking[] = await response.json();
       
       const counts = {

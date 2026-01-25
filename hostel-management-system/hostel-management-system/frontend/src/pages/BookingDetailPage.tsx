@@ -181,7 +181,7 @@ const BookingDetailPage: React.FC = () => {
   const loadBookingDetail = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(`/api/bookings/${id}`);
+      const response = await fetch(`/api/v1/bookings/${id}`);
       if (response.ok) {
         const data = await response.json();
         setBooking(data);
@@ -200,7 +200,7 @@ const BookingDetailPage: React.FC = () => {
   const loadApprovalHistory = async () => {
     setHistoryLoading(true);
     try {
-      const response = await fetch(`/api/bookings/${id}/approval-history`);
+      const response = await fetch(`/api/v1/bookings/${id}/approval-history`);
       if (response.ok) {
         const data = await response.json();
         setApprovalHistory(data);
@@ -217,7 +217,7 @@ const BookingDetailPage: React.FC = () => {
     const comments = prompt('Add approval comments (optional):') || 'Approved';
 
     try {
-      const response = await fetch(`/api/bookings/${id}/approve`, {
+      const response = await fetch(`/api/v1/bookings/${id}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -246,7 +246,7 @@ const BookingDetailPage: React.FC = () => {
     if (reason === null) return;
 
     try {
-      const response = await fetch(`/api/bookings/${id}/reject`, {
+      const response = await fetch(`/api/v1/bookings/${id}/reject`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -272,7 +272,7 @@ const BookingDetailPage: React.FC = () => {
     if (!confirm('Are you sure you want to cancel this booking?')) return;
 
     try {
-      const response = await fetch(`/api/bookings/${id}/cancel`, {
+      const response = await fetch(`/api/v1/bookings/${id}/cancel`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
       });
