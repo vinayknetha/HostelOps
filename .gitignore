@@ -530,3 +530,6 @@ docs/api/
 # Local development overrides
 *.local.json
 *.local.config
+
+# Claude Code local settings
+.claude/
