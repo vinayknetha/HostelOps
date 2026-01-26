@@ -1701,7 +1701,6 @@ app.get(['/api/v1/superadmin/tenants', '/api/superadmin/tenants'], async (req, r
         t.tenantname as name,
         t.tenantcode as code,
         t.subdomain,
-        t.domain,
         t.contactemail,
         t.isactive,
         t.createdat,
@@ -1717,7 +1716,7 @@ app.get(['/api/v1/superadmin/tenants', '/api/superadmin/tenants'], async (req, r
       name: t.name,
       code: t.code,
       subdomain: t.subdomain,
-      domain: t.domain,
+      domain: t.subdomain, // Use subdomain as domain for backwards compatibility
       contactEmail: t.contactemail,
       userCount: parseInt(t.usercount) || 0,
       hostelCount: parseInt(t.hostelcount) || 0,
