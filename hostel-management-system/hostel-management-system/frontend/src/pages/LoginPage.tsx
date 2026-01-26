@@ -236,16 +236,19 @@ const LoginPage: React.FC = () => {
             </Button>
           </form>
 
-          {/* Demo credentials by role */}
+          {/* Demo credentials by role - NITC Role Matrix */}
           <div className="mt-8">
             <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3 text-center">
               Click a role to fill Demo Credentials
             </p>
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-3 gap-2">
               {[
-                { role: 'Staff', email: 'staff@nitc.ac.in', password: 'Staff@123', icon: Icons.Briefcase, color: 'bg-blue-500' },
-                { role: 'Warden', email: 'warden@nitc.ac.in', password: 'Warden@123', icon: Icons.CheckCircle, color: 'bg-amber-500' },
-                { role: 'Admin', email: 'admin@nitc.ac.in', password: 'Admin@123', icon: Icons.Shield, color: 'bg-red-500' },
+                { role: 'Admin', email: 'admin@nitc.ac.in', password: 'Admin@123', icon: Icons.Shield, color: 'bg-red-500', desc: 'Full access' },
+                { role: 'Warden', email: 'warden@nitc.ac.in', password: 'Warden@123', icon: Icons.CheckCircle, color: 'bg-amber-500', desc: 'Hostel management' },
+                { role: 'Caretaker', email: 'caretaker@nitc.ac.in', password: 'Caretaker@123', icon: Icons.Home, color: 'bg-green-500', desc: 'Operations' },
+                { role: 'Faculty', email: 'faculty@nitc.ac.in', password: 'Faculty@123', icon: Icons.Users, color: 'bg-purple-500', desc: 'Bulk bookings' },
+                { role: 'Student', email: 'student@nitc.ac.in', password: 'Student@123', icon: Icons.User, color: 'bg-blue-500', desc: 'NITC student' },
+                { role: 'Guest', email: 'guest@nitc.ac.in', password: 'Guest@123', icon: Icons.UserPlus, color: 'bg-neutral-500', desc: 'External guest' },
               ].map((item) => (
                 <button
                   key={item.role}
@@ -254,10 +257,10 @@ const LoginPage: React.FC = () => {
                     setValue('email', item.email);
                     setValue('password', item.password);
                   }}
-                  className="flex flex-col items-center gap-2 p-3 bg-neutral-50 dark:bg-neutral-800 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-all cursor-pointer border-2 border-transparent hover:border-primary-500 hover:scale-105"
+                  className="flex flex-col items-center gap-1 p-2 bg-neutral-50 dark:bg-neutral-800 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-all cursor-pointer border-2 border-transparent hover:border-primary-500 hover:scale-105"
                 >
-                  <div className={`w-10 h-10 ${item.color} rounded-full flex items-center justify-center`}>
-                    <item.icon className="w-5 h-5 text-white" />
+                  <div className={`w-8 h-8 ${item.color} rounded-full flex items-center justify-center`}>
+                    <item.icon className="w-4 h-4 text-white" />
                   </div>
                   <span className="text-xs font-medium text-neutral-600 dark:text-neutral-300">{item.role}</span>
                 </button>

@@ -53,12 +53,13 @@ const HostelEditPage: React.FC = () => {
   });
 
   useEffect(() => {
-    if (!isNew) {
+    if (!isNew && id) {
       loadHostel();
     }
   }, [id]);
 
   const loadHostel = async () => {
+    if (!id) return;
     setIsLoading(true);
     try {
       const [hostelRes, galleryRes] = await Promise.all([

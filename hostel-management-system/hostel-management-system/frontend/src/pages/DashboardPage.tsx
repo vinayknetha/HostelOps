@@ -6,6 +6,7 @@ import {
   Card, CardContent, CardHeader, StatsCard, Badge, Avatar, Button, Spinner, PageHeader, Icons
 } from '../components/ui';
 import { useAuthStore } from '../store';
+import { authFetch } from '../utils/authFetch';
 
 interface DashboardStats {
   bookings: {
@@ -106,9 +107,12 @@ const DashboardPage: React.FC = () => {
 
   useEffect(() => {
     if (hostelId) {
-      fetch(`/api/v1/hostels/${hostelId}`)
+      authFetch(`/api/v1/hostels/${hostelId}`)
         .then(res => res.json())
-        .then(data => setHostelName(data.hostelname))
+        .then(jsonData => {
+          const data = jsonData?.data || jsonData;
+          setHostelName(data.hostelname);
+        })
         .catch(() => {});
     }
   }, [hostelId]);
@@ -118,15 +122,17 @@ const DashboardPage: React.FC = () => {
     try {
       const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
       const [statsResponse, bookingsResponse] = await Promise.all([
-        fetch(`/api/v1/dashboard/stats${queryParam}`),
-        fetch(`/api/v1/dashboard/recent-bookings${queryParam}`),
+        authFetch(`/api/v1/dashboard/stats${queryParam}`),
+        authFetch(`/api/v1/dashboard/recent-bookings${queryParam}`),
       ]);
-      
+
       const statsData = await statsResponse.json();
       const bookingsData = await bookingsResponse.json();
-      
-      setStats(statsData);
-      setRecentBookings(bookingsData);
+
+      // Handle wrapped responses { success: true, data: ... }
+      setStats(statsData?.data || statsData);
+      const bookings = Array.isArray(bookingsData) ? bookingsData : (bookingsData?.data || []);
+      setRecentBookings(bookings);
     } catch (error) {
       console.error('Failed to load dashboard data:', error);
     } finally {
@@ -218,10 +224,10 @@ const DashboardPage: React.FC = () => {
                 </div>
               ) : (
                 <div className="divide-y divide-slate-200 dark:divide-slate-700/50">
-                  {recentBookings.slice(0, 5).map((booking) => {
+                  {recentBookings.slice(0, 5).map((booking, index) => {
                     const guestName = `${booking.guest_firstname || ''} ${booking.guest_lastname || ''}`.trim() || 'Guest';
                     return (
-                      <div key={booking.bookingid} className="p-4 hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                      <div key={booking.bookingid || `booking-${index}`} className="p-4 hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3">
                             <Avatar name={guestName} size="sm" />

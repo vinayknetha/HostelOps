@@ -78,8 +78,6 @@ describe('API Services', () => {
 
         mockAxiosInstance.post.mockResolvedValueOnce(mockResponse);
 
-        const credentials = { email: 'test@example.com', password: 'password123' };
-
         // The service internally uses the mocked axios
         // We're testing the service layer here
         expect(authService.login).toBeDefined();

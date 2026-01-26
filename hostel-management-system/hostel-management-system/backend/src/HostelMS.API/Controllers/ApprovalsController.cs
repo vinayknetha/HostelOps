@@ -60,9 +60,10 @@ public class ApprovalsController : BaseController
 
     /// <summary>
     /// Get bookings pending approval for current user
+    /// Only Admin and Warden can view pending approvals (NITC requirement)
     /// </summary>
     [HttpGet("pending")]
-    [Authorize(Policy = "Staff")]
+    [Authorize(Policy = "CanApproveBookings")]
     [ProducesResponseType(typeof(PagedResponse<BookingDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<PagedResponse<BookingDto>>> GetPendingApprovals(
         [FromQuery] ApprovalFilterRequest filter)
@@ -100,9 +101,10 @@ public class ApprovalsController : BaseController
 
     /// <summary>
     /// Approve a booking
+    /// Only Admin and Warden can approve bookings (NITC requirement)
     /// </summary>
     [HttpPost("{bookingId:guid}/approve")]
-    [Authorize(Policy = "Staff")]
+    [Authorize(Policy = "CanApproveBookings")]
     [AuditLog("APPROVE", "Approval")]
     [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
@@ -123,9 +125,10 @@ public class ApprovalsController : BaseController
 
     /// <summary>
     /// Reject a booking
+    /// Only Admin and Warden can reject bookings (NITC requirement)
     /// </summary>
     [HttpPost("{bookingId:guid}/reject")]
-    [Authorize(Policy = "Staff")]
+    [Authorize(Policy = "CanApproveBookings")]
     [AuditLog("REJECT", "Approval")]
     [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<BookingDto>>> RejectBooking(
@@ -177,9 +180,10 @@ public class ApprovalsController : BaseController
 
     /// <summary>
     /// Get pending approval count for current user
+    /// Only Admin and Warden can view pending counts (NITC requirement)
     /// </summary>
     [HttpGet("pending/count")]
-    [Authorize(Policy = "Staff")]
+    [Authorize(Policy = "CanApproveBookings")]
     [ProducesResponseType(typeof(ApiResponse<int>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<int>>> GetPendingCount()
     {

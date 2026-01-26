@@ -45,12 +45,23 @@ public class GuestsController : BaseController
         _logger.LogInformation("Fetching guests with pagination: Page={Page}, PageSize={PageSize}",
             pagination.Page, pagination.PageSize);
 
-        var result = await _guestService.GetAllAsync(pagination);
+        try
+        {
+            var result = await _guestService.GetAllAsync(pagination);
 
-        if (!result.Success)
-            return BadRequest(ApiResponse<PagedResponse<GuestDto>>.FailureResponse(result.Message ?? "Failed to retrieve guests"));
+            if (!result.Success)
+            {
+                _logger.LogError("Guest service failed: {Message}", result.Message);
+                return BadRequest(new { success = false, error = result.Message });
+            }
 
-        return Ok(result);
+            return Ok(result);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Exception in GetGuests");
+            return BadRequest(new { success = false, error = ex.Message, inner = ex.InnerException?.Message });
+        }
     }
 
     /// <summary>

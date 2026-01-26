@@ -6,6 +6,7 @@ import {
 } from '../components/ui';
 import { RoomDto } from '../services/api';
 import { useAuthStore } from '../store';
+import { authFetch } from '../utils/authFetch';
 
 interface Hostel {
   hostelid: string;
@@ -310,10 +311,7 @@ const RoomsPage: React.FC = () => {
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem('accessToken');
-      const headers: HeadersInit = token ? { 'Authorization': `Bearer ${token}` } : {};
-
-      const hostelsRes = await fetch('/api/v1/hostels', { headers });
+      const hostelsRes = await authFetch('/api/v1/hostels');
 
       if (hostelsRes.ok) {
         const hostelsResponse = await hostelsRes.json();
@@ -365,10 +363,7 @@ const RoomsPage: React.FC = () => {
 
   const loadRoomsForHostel = async (hostelId: string) => {
     try {
-      const token = localStorage.getItem('accessToken');
-      const headers: HeadersInit = token ? { 'Authorization': `Bearer ${token}` } : {};
-
-      const res = await fetch(`/api/v1/rooms?hostelId=${hostelId}`, { headers });
+      const res = await authFetch(`/api/v1/rooms?hostelId=${hostelId}`);
       if (res.ok) {
         const response = await res.json();
         // API returns { success, data: { items: [...] } } or { items: [...] }

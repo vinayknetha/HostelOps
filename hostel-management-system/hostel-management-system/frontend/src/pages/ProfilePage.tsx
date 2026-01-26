@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useAuthStore } from '../store';
 import { User, Mail, Phone, Building2, Shield, Calendar, MapPin, Briefcase } from 'lucide-react';
+import { authFetch } from '../utils/authFetch';
 
 interface HostelInfo {
   hostelid: string;
@@ -13,9 +14,11 @@ const ProfilePage: React.FC = () => {
 
   useEffect(() => {
     if (user?.hostelId) {
-      fetch(`/api/v1/hostels/${user.hostelId}`)
+      authFetch(`/api/v1/hostels/${user.hostelId}`)
         .then(res => res.json())
-        .then(data => {
+        .then(jsonData => {
+          // Handle wrapped responses
+          const data = jsonData?.data || jsonData;
           if (data && data.hostelname) {
             setHostelInfo(data);
           }

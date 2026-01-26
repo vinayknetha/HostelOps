@@ -7,7 +7,10 @@ using HostelMS.Application.DTOs;
 using HostelMS.Application.DTOs.Auth;
 using HostelMS.Application.DTOs.Common;
 using HostelMS.Application.Interfaces;
+using HostelMS.Domain.Entities;
 using HostelMS.Domain.Enums;
+using HostelMS.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace HostelMS.Infrastructure.Services;
 
@@ -302,29 +305,200 @@ public class RoomTypeService : IRoomTypeService
 // =============================================================================
 public class GuestService : IGuestService
 {
-    public Task<ApiResponse<GuestDto>> GetByIdAsync(Guid id)
-        => Task.FromResult(ApiResponse<GuestDto>.FailureResponse("Not implemented"));
+    private readonly ApplicationDbContext _context;
 
-    public Task<ApiResponse<GuestDto>> GetByEmailAsync(string email)
-        => Task.FromResult(ApiResponse<GuestDto>.FailureResponse("Not implemented"));
+    public GuestService(ApplicationDbContext context)
+    {
+        _context = context;
+    }
 
-    public Task<ApiResponse<PagedResponse<GuestDto>>> GetAllAsync(PaginationParams pagination)
-        => Task.FromResult(ApiResponse<PagedResponse<GuestDto>>.FailureResponse("Not implemented"));
+    public async Task<ApiResponse<GuestDto>> GetByIdAsync(Guid id)
+    {
+        var guest = await _context.Guests.FindAsync(id);
+        if (guest == null)
+            return ApiResponse<GuestDto>.FailureResponse($"Guest with ID '{id}' not found");
 
-    public Task<ApiResponse<PagedResponse<GuestDto>>> SearchAsync(string searchTerm, PaginationParams pagination)
-        => Task.FromResult(ApiResponse<PagedResponse<GuestDto>>.FailureResponse("Not implemented"));
+        return ApiResponse<GuestDto>.SuccessResponse(MapToDto(guest));
+    }
 
-    public Task<ApiResponse<GuestDto>> CreateAsync(CreateGuestRequest request)
-        => Task.FromResult(ApiResponse<GuestDto>.FailureResponse("Not implemented"));
+    public async Task<ApiResponse<GuestDto>> GetByEmailAsync(string email)
+    {
+        var guest = await _context.Guests
+            .FirstOrDefaultAsync(g => g.Email.ToLower() == email.ToLower());
 
-    public Task<ApiResponse<GuestDto>> UpdateAsync(Guid id, CreateGuestRequest request)
-        => Task.FromResult(ApiResponse<GuestDto>.FailureResponse("Not implemented"));
+        if (guest == null)
+            return ApiResponse<GuestDto>.FailureResponse($"Guest with email '{email}' not found");
 
-    public Task<ApiResponse<GuestDto>> CreateOrUpdateAsync(CreateGuestRequest request)
-        => Task.FromResult(ApiResponse<GuestDto>.FailureResponse("Not implemented"));
+        return ApiResponse<GuestDto>.SuccessResponse(MapToDto(guest));
+    }
 
-    public Task<ApiResponse<List<BookingDto>>> GetGuestBookingsAsync(Guid guestId)
-        => Task.FromResult(ApiResponse<List<BookingDto>>.FailureResponse("Not implemented"));
+    public async Task<ApiResponse<PagedResponse<GuestDto>>> GetAllAsync(PaginationParams pagination)
+    {
+        try
+        {
+            var query = _context.Guests.AsQueryable();
+
+            // Apply search if provided
+            if (!string.IsNullOrWhiteSpace(pagination.SearchTerm))
+            {
+                var search = pagination.SearchTerm.ToLower();
+                query = query.Where(g =>
+                    g.FirstName.ToLower().Contains(search) ||
+                    (g.LastName != null && g.LastName.ToLower().Contains(search)) ||
+                    g.Email.ToLower().Contains(search) ||
+                    g.Phone.Contains(search));
+            }
+
+            // Apply sorting
+            query = pagination.SortBy?.ToLower() switch
+            {
+                "firstname" => pagination.SortDescending ? query.OrderByDescending(g => g.FirstName) : query.OrderBy(g => g.FirstName),
+                "email" => pagination.SortDescending ? query.OrderByDescending(g => g.Email) : query.OrderBy(g => g.Email),
+                "createdat" => pagination.SortDescending ? query.OrderByDescending(g => g.CreatedAt) : query.OrderBy(g => g.CreatedAt),
+                _ => query.OrderByDescending(g => g.CreatedAt)
+            };
+
+            var totalCount = await query.CountAsync();
+            var guestEntities = await query
+                .Skip((pagination.Page - 1) * pagination.PageSize)
+                .Take(pagination.PageSize)
+                .ToListAsync();
+            var items = guestEntities.Select(g => MapToDto(g)).ToList();
+
+            var response = new PagedResponse<GuestDto>
+            {
+                Items = items,
+                Page = pagination.Page,
+                PageSize = pagination.PageSize,
+                TotalCount = totalCount
+            };
+
+            return ApiResponse<PagedResponse<GuestDto>>.SuccessResponse(response);
+        }
+        catch (Exception ex)
+        {
+            // Return error with details for debugging
+            return ApiResponse<PagedResponse<GuestDto>>.FailureResponse($"Database error: {ex.Message} | Inner: {ex.InnerException?.Message}");
+        }
+    }
+
+    public async Task<ApiResponse<PagedResponse<GuestDto>>> SearchAsync(string searchTerm, PaginationParams pagination)
+    {
+        pagination.SearchTerm = searchTerm;
+        return await GetAllAsync(pagination);
+    }
+
+    public async Task<ApiResponse<GuestDto>> CreateAsync(CreateGuestRequest request)
+    {
+        var guest = new Guest
+        {
+            Id = Guid.NewGuid(),
+            FirstName = request.FirstName,
+            LastName = request.LastName,
+            Email = request.Email,
+            Phone = request.Phone,
+            AlternatePhone = request.AlternatePhone,
+            Gender = request.Gender,
+            DateOfBirth = request.DateOfBirth,
+            IdProofType = request.IdProofType,
+            IdProofNumber = request.IdProofNumber,
+            Address = request.Address,
+            City = request.City,
+            State = request.State,
+            Country = request.Country ?? "India",
+            PinCode = request.PinCode,
+            Organization = request.Organization,
+            Designation = request.Designation,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.Guests.Add(guest);
+        await _context.SaveChangesAsync();
+
+        return ApiResponse<GuestDto>.SuccessResponse(MapToDto(guest), "Guest created successfully");
+    }
+
+    public async Task<ApiResponse<GuestDto>> UpdateAsync(Guid id, CreateGuestRequest request)
+    {
+        var guest = await _context.Guests.FindAsync(id);
+        if (guest == null)
+            return ApiResponse<GuestDto>.FailureResponse($"Guest with ID '{id}' not found");
+
+        guest.FirstName = request.FirstName;
+        guest.LastName = request.LastName;
+        guest.Email = request.Email;
+        guest.Phone = request.Phone;
+        guest.AlternatePhone = request.AlternatePhone;
+        guest.Gender = request.Gender;
+        guest.DateOfBirth = request.DateOfBirth;
+        guest.IdProofType = request.IdProofType;
+        guest.IdProofNumber = request.IdProofNumber;
+        guest.Address = request.Address;
+        guest.City = request.City;
+        guest.State = request.State;
+        guest.Country = request.Country ?? guest.Country;
+        guest.PinCode = request.PinCode;
+        guest.Organization = request.Organization;
+        guest.Designation = request.Designation;
+        guest.UpdatedAt = DateTime.UtcNow;
+
+        await _context.SaveChangesAsync();
+
+        return ApiResponse<GuestDto>.SuccessResponse(MapToDto(guest), "Guest updated successfully");
+    }
+
+    public async Task<ApiResponse<GuestDto>> CreateOrUpdateAsync(CreateGuestRequest request)
+    {
+        var existingGuest = await _context.Guests
+            .FirstOrDefaultAsync(g => g.Email.ToLower() == request.Email.ToLower());
+
+        if (existingGuest != null)
+        {
+            return await UpdateAsync(existingGuest.Id, request);
+        }
+
+        return await CreateAsync(request);
+    }
+
+    public async Task<ApiResponse<List<BookingDto>>> GetGuestBookingsAsync(Guid guestId)
+    {
+        var bookings = await _context.Bookings
+            .Where(b => b.PrimaryGuestId == guestId)
+            .OrderByDescending(b => b.CreatedAt)
+            .Select(b => new BookingDto
+            {
+                Id = b.Id,
+                BookingNumber = b.BookingNumber,
+                Status = b.Status.ToString(),
+                CheckInDate = b.CheckInDate,
+                CheckOutDate = b.CheckOutDate,
+                TotalAmount = b.TotalAmount,
+                CreatedAt = b.CreatedAt
+            })
+            .ToListAsync();
+
+        return ApiResponse<List<BookingDto>>.SuccessResponse(bookings);
+    }
+
+    private static GuestDto MapToDto(Guest guest)
+    {
+        return new GuestDto
+        {
+            Id = guest.Id,
+            FirstName = guest.FirstName,
+            LastName = guest.LastName,
+            Email = guest.Email,
+            Phone = guest.Phone,
+            Gender = guest.Gender,
+            IdProofType = guest.IdProofType?.ToString(),
+            IdProofNumber = guest.IdProofNumber,
+            Organization = guest.Organization,
+            Designation = guest.Designation,
+            City = guest.City,
+            State = guest.State,
+            Country = guest.Country
+        };
+    }
 }
 
 // =============================================================================
@@ -338,13 +512,16 @@ public class BookingService : IBookingService
     public Task<ApiResponse<BookingDto>> GetByBookingNumberAsync(string bookingNumber)
         => Task.FromResult(ApiResponse<BookingDto>.FailureResponse("Not implemented"));
 
-    public Task<ApiResponse<PagedResponse<BookingDto>>> GetAllAsync(PaginationParams pagination, BookingStatus? status = null, DateTime? fromDate = null, DateTime? toDate = null)
+    public Task<ApiResponse<PagedResponse<BookingDto>>> GetAllAsync(PaginationParams pagination, BookingStatus? status = null, DateTime? fromDate = null, DateTime? toDate = null, Guid? hostelId = null)
         => Task.FromResult(ApiResponse<PagedResponse<BookingDto>>.FailureResponse("Not implemented"));
 
     public Task<ApiResponse<PagedResponse<BookingDto>>> GetByDepartmentAsync(string department, PaginationParams pagination)
         => Task.FromResult(ApiResponse<PagedResponse<BookingDto>>.FailureResponse("Not implemented"));
 
     public Task<ApiResponse<PagedResponse<BookingDto>>> GetByInvitedUserAsync(Guid userId, PaginationParams pagination)
+        => Task.FromResult(ApiResponse<PagedResponse<BookingDto>>.FailureResponse("Not implemented"));
+
+    public Task<ApiResponse<PagedResponse<BookingDto>>> GetByHostelAsync(Guid hostelId, PaginationParams pagination, BookingStatus? status = null, DateTime? fromDate = null, DateTime? toDate = null)
         => Task.FromResult(ApiResponse<PagedResponse<BookingDto>>.FailureResponse("Not implemented"));
 
     public Task<ApiResponse<BookingDto>> CreateAsync(CreateBookingRequest request)
@@ -480,6 +657,43 @@ public class NotificationService : INotificationService
 
     public Task<ApiResponse<int>> GetUnreadCountAsync(Guid userId)
         => Task.FromResult(ApiResponse<int>.FailureResponse("Not implemented"));
+
+    // NITC-specific notification methods
+    public Task<ApiResponse<bool>> SendToRecipientGroupAsync(string templateCode, Dictionary<string, string> placeholders, string[] recipientGroup, Guid? bookingId = null)
+        => Task.FromResult(ApiResponse<bool>.FailureResponse("Not implemented - will send to: " + string.Join(", ", recipientGroup)));
+
+    public Task<ApiResponse<bool>> SendPaymentCompletedNotificationsAsync(Guid bookingId, decimal amount, string paymentId)
+    {
+        // NITC Requirement: Notify Admin, Caretaker, and hostelaccounts@nitc.ac.in on payment completion
+        Console.WriteLine($"[STUB] Payment completed notification for booking {bookingId}:");
+        Console.WriteLine($"  - Would notify: Admin, Caretaker, hostelaccounts@nitc.ac.in");
+        Console.WriteLine($"  - Amount: {amount:C}, PaymentId: {paymentId}");
+        return Task.FromResult(ApiResponse<bool>.SuccessResponse(true, "Payment notification sent (stub)"));
+    }
+
+    public Task<ApiResponse<bool>> SendBookingApprovedNotificationsAsync(Guid bookingId)
+    {
+        // NITC Requirement: Notify Guest, Admin, Caretaker on booking approval
+        Console.WriteLine($"[STUB] Booking approved notification for booking {bookingId}:");
+        Console.WriteLine($"  - Would notify: Guest, Admin, Caretaker");
+        return Task.FromResult(ApiResponse<bool>.SuccessResponse(true, "Approval notification sent (stub)"));
+    }
+
+    public Task<ApiResponse<bool>> SendCheckInNotificationsAsync(Guid bookingId)
+    {
+        // NITC Requirement: Notify relevant parties on check-in
+        Console.WriteLine($"[STUB] Check-in notification for booking {bookingId}:");
+        Console.WriteLine($"  - Would notify: Guest, Admin, Caretaker, Warden");
+        return Task.FromResult(ApiResponse<bool>.SuccessResponse(true, "Check-in notification sent (stub)"));
+    }
+
+    public Task<ApiResponse<bool>> SendCheckOutNotificationsAsync(Guid bookingId)
+    {
+        // NITC Requirement: Notify relevant parties on check-out
+        Console.WriteLine($"[STUB] Check-out notification for booking {bookingId}:");
+        Console.WriteLine($"  - Would notify: Guest, Admin, Caretaker, hostelaccounts@nitc.ac.in");
+        return Task.FromResult(ApiResponse<bool>.SuccessResponse(true, "Check-out notification sent (stub)"));
+    }
 }
 
 // =============================================================================

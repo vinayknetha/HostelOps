@@ -6,6 +6,7 @@ import {
 } from '../components/ui';
 import { useAuthStore } from '../store';
 import toast from 'react-hot-toast';
+import { authFetch } from '../utils/authFetch';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -401,8 +402,10 @@ const ApprovalsPage: React.FC = () => {
   const loadApprovals = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/v1/approvals');
-      const data = await response.json();
+      const response = await authFetch('/api/v1/approvals');
+      const jsonData = await response.json();
+      // Handle wrapped responses { success: true, data: [...] }
+      const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
       setApprovals(data);
     } catch (error) {
       console.error('Failed to load approvals:', error);
@@ -414,8 +417,10 @@ const ApprovalsPage: React.FC = () => {
   const loadApprovalHistory = async (bookingId: string) => {
     setHistoryLoading(true);
     try {
-      const response = await fetch(`/api/v1/bookings/${bookingId}/approval-history`);
-      const data = await response.json();
+      const response = await authFetch(`/api/v1/bookings/${bookingId}/approval-history`);
+      const jsonData = await response.json();
+      // Handle wrapped responses { success: true, data: [...] }
+      const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
       setApprovalHistory(data);
     } catch (error) {
       console.error('Failed to load approval history:', error);
@@ -434,10 +439,9 @@ const ApprovalsPage: React.FC = () => {
     const comments = prompt('Add approval comments (optional):') || 'Approved';
     
     try {
-      const response = await fetch(`/api/v1/bookings/${bookingId}/approve`, {
+      const response = await authFetch(`/api/v1/bookings/${bookingId}/approve`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           approverId: user?.id,
           approverName,
           comments
@@ -462,10 +466,9 @@ const ApprovalsPage: React.FC = () => {
     if (reason === null) return;
     
     try {
-      const response = await fetch(`/api/v1/bookings/${bookingId}/reject`, {
+      const response = await authFetch(`/api/v1/bookings/${bookingId}/reject`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ 
+        body: JSON.stringify({
           approverId: user?.id,
           approverName,
           comments: reason || 'Rejected'

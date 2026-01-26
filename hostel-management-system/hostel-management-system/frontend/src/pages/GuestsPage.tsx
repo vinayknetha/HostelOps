@@ -5,6 +5,7 @@ import {
   PageHeader, Spinner, EmptyState, Pagination, Icons
 } from '../components/ui';
 import { useAuthStore } from '../store';
+import { authFetch } from '../utils/authFetch';
 
 interface Guest {
   guestid: string;
@@ -133,8 +134,10 @@ const GuestDetailsModal: React.FC<{ guest: Guest | null; onClose: () => void }> 
     if (!guest) return;
     setLoadingBookings(true);
     try {
-      const response = await fetch(`/api/v1/guests/${guest.guestid}/bookings`);
-      const data = await response.json();
+      const response = await authFetch(`/api/v1/guests/${guest.guestid}/bookings`);
+      const jsonData = await response.json();
+      // Handle wrapped responses { success: true, data: [...] }
+      const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
       setBookings(data);
       setShowBookings(true);
     } catch (error) {
@@ -317,9 +320,12 @@ const GuestsPage: React.FC = () => {
 
   useEffect(() => {
     if (hostelId) {
-      fetch(`/api/v1/hostels/${hostelId}`)
+      authFetch(`/api/v1/hostels/${hostelId}`)
         .then(res => res.json())
-        .then(data => setHostelName(data.hostelname))
+        .then(jsonData => {
+          const data = jsonData?.data || jsonData;
+          setHostelName(data.hostelname);
+        })
         .catch(() => {});
     }
   }, [hostelId]);
@@ -332,8 +338,12 @@ const GuestsPage: React.FC = () => {
     setIsLoading(true);
     try {
       const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
-      const response = await fetch(`/api/v1/guests${queryParam}`);
-      const data = await response.json();
+      const response = await authFetch(`/api/v1/guests${queryParam}`);
+      const jsonData = await response.json();
+      // Handle paginated responses { success: true, data: { items: [...], page, pageSize, totalCount } }
+      const data = Array.isArray(jsonData)
+        ? jsonData
+        : (jsonData?.data?.items || jsonData?.data || []);
       setGuests(data);
     } catch (error) {
       console.error('Failed to load guests:', error);

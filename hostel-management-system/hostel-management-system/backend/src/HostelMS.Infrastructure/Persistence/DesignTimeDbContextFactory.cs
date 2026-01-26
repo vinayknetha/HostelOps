@@ -60,4 +60,6 @@ internal class DesignTimeCurrentUserService : ICurrentUserService
     public List<string> GetUserRoles() => new List<string>();
     public bool IsInRole(string role) => false;
     public bool IsAuthenticated() => false;
+    public Guid? GetAssignedHostelId() => null;
+    public bool IsHostelScoped() => false;
 }

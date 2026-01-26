@@ -38,12 +38,18 @@ PRINT 'Roles created: 8';
 GO
 
 -- ============================================================================
--- SECTION 3: USERS (Password: Admin@123)
+-- SECTION 3: USERS
+-- Regular users password: Admin@123
+-- SuperAdmin password: SuperAdmin@123
 -- ============================================================================
 DECLARE @PasswordHash NVARCHAR(500) = '$2a$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/X4.V0QrLBpGZ7i/Ey';
+DECLARE @SuperAdminPasswordHash NVARCHAR(500) = '$2a$10$x8R.fofYjAb5xbYg0zfwnuhiaDAMCBL/BbI14a624M89hhJagavZe';
 
 SET IDENTITY_INSERT Users ON;
 INSERT INTO Users (Id, TenantId, Email, NormalizedEmail, PasswordHash, FirstName, LastName, DisplayName, Phone, Department, Designation, EmployeeId, EmailConfirmed, IsActive, CreatedAt, CreatedBy) VALUES
+-- SuperAdmin (cross-tenant, TenantId is NULL for system-wide access)
+(100, NULL, 'superadmin@hostelops.in', 'SUPERADMIN@HOSTELOPS.IN', @SuperAdminPasswordHash, 'Super', 'Admin', 'Super Admin', '+91-9000000000', 'System', 'Super Administrator', 'SA001', 1, 1, GETUTCDATE(), 100),
+-- Tenant users
 (1, 1, 'admin@nitc.ac.in', 'ADMIN@NITC.AC.IN', @PasswordHash, 'System', 'Admin', 'System Admin', '+91-9876543210', 'IT', 'System Administrator', 'NITC001', 1, 1, GETUTCDATE(), 1),
 (2, 1, 'hostel.admin@nitc.ac.in', 'HOSTEL.ADMIN@NITC.AC.IN', @PasswordHash, 'Rajesh', 'Kumar', 'Rajesh Kumar', '+91-9876543211', 'Hostel Office', 'Chief Warden', 'NITC002', 1, 1, GETUTCDATE(), 1),
 (3, 1, 'warden.mega@nitc.ac.in', 'WARDEN.MEGA@NITC.AC.IN', @PasswordHash, 'Suresh', 'Menon', 'Suresh Menon', '+91-9876543212', 'Hostel Office', 'Warden', 'NITC003', 1, 1, GETUTCDATE(), 1),
@@ -55,23 +61,32 @@ INSERT INTO Users (Id, TenantId, Email, NormalizedEmail, PasswordHash, FirstName
 (9, 1, 'prof.sanjay@nitc.ac.in', 'PROF.SANJAY@NITC.AC.IN', @PasswordHash, 'Prof. Sanjay', 'Gupta', 'Prof. Sanjay Gupta', '+91-9876543218', 'CSE', 'Professor', 'NITC009', 1, 1, GETUTCDATE(), 1),
 (10, 1, 'placement@nitc.ac.in', 'PLACEMENT@NITC.AC.IN', @PasswordHash, 'Manoj', 'K', 'Manoj K', '+91-9876543219', 'T&P', 'Placement Officer', 'NITC010', 1, 1, GETUTCDATE(), 1);
 SET IDENTITY_INSERT Users OFF;
-PRINT 'Users created: 10';
+PRINT 'Users created: 11 (including SuperAdmin)';
 GO
 
 -- ============================================================================
 -- SECTION 4: USER-ROLE MAPPINGS
+-- Role IDs: 1=SUPER_ADMIN, 2=TENANT_ADMIN, 3=HOSTEL_ADMIN, 4=WARDEN, 5=CARETAKER, 6=STAFF, 7=DEPT_HEAD, 8=GUEST
 -- ============================================================================
 SET IDENTITY_INSERT UserRoles ON;
 INSERT INTO UserRoles (Id, UserId, RoleId, AssignedAt, AssignedBy, IsActive) VALUES
-(1, 1, 1, GETUTCDATE(), 1, 1), (2, 1, 2, GETUTCDATE(), 1, 1),
-(3, 2, 2, GETUTCDATE(), 1, 1), (4, 2, 3, GETUTCDATE(), 1, 1),
-(5, 3, 4, GETUTCDATE(), 1, 1), (6, 4, 4, GETUTCDATE(), 1, 1),
-(7, 5, 4, GETUTCDATE(), 1, 1), (8, 6, 5, GETUTCDATE(), 1, 1),
-(9, 7, 7, GETUTCDATE(), 1, 1), (10, 7, 6, GETUTCDATE(), 1, 1),
-(11, 8, 7, GETUTCDATE(), 1, 1), (12, 8, 6, GETUTCDATE(), 1, 1),
-(13, 9, 6, GETUTCDATE(), 1, 1), (14, 10, 6, GETUTCDATE(), 1, 1);
+-- SuperAdmin (User 100) - SUPER_ADMIN role only
+(100, 100, 1, GETUTCDATE(), 100, 1),
+-- User 1 (admin@nitc.ac.in) - TENANT_ADMIN only (no SUPER_ADMIN)
+(1, 1, 2, GETUTCDATE(), 100, 1),
+-- User 2 (hostel.admin) - TENANT_ADMIN + HOSTEL_ADMIN
+(2, 2, 2, GETUTCDATE(), 1, 1), (3, 2, 3, GETUTCDATE(), 1, 1),
+-- Wardens (Users 3,4,5) - WARDEN role
+(4, 3, 4, GETUTCDATE(), 1, 1), (5, 4, 4, GETUTCDATE(), 1, 1), (6, 5, 4, GETUTCDATE(), 1, 1),
+-- Caretaker (User 6) - CARETAKER role
+(7, 6, 5, GETUTCDATE(), 1, 1),
+-- HODs (Users 7,8) - DEPT_HEAD + STAFF roles
+(8, 7, 7, GETUTCDATE(), 1, 1), (9, 7, 6, GETUTCDATE(), 1, 1),
+(10, 8, 7, GETUTCDATE(), 1, 1), (11, 8, 6, GETUTCDATE(), 1, 1),
+-- Staff (Users 9,10) - STAFF role
+(12, 9, 6, GETUTCDATE(), 1, 1), (13, 10, 6, GETUTCDATE(), 1, 1);
 SET IDENTITY_INSERT UserRoles OFF;
-PRINT 'User-Role mappings created: 14';
+PRINT 'User-Role mappings created: 13';
 GO
 
 -- ============================================================================
@@ -273,8 +288,17 @@ PRINT '';
 PRINT '============================================';
 PRINT 'Seed Data Population Complete!';
 PRINT '============================================';
-PRINT 'Tenant: 1 | Roles: 8 | Users: 10';
+PRINT 'Tenant: 1 | Roles: 8 | Users: 11';
 PRINT 'Hostels: 4 | Room Types: 7 | Rooms: 35';
 PRINT 'Guests: 5 | Bookings: 5 | Payments: 4';
+PRINT '============================================';
+PRINT '';
+PRINT 'SuperAdmin Credentials:';
+PRINT '  Email: superadmin@hostelops.in';
+PRINT '  Password: SuperAdmin@123';
+PRINT '';
+PRINT 'Tenant Admin Credentials:';
+PRINT '  Email: admin@nitc.ac.in';
+PRINT '  Password: Admin@123';
 PRINT '============================================';
 GO

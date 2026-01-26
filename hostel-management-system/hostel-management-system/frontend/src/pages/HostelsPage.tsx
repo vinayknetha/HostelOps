@@ -5,6 +5,7 @@ import {
   Card, CardContent, Button, PageHeader, Spinner, Badge, Icons, Avatar
 } from '../components/ui';
 import type { HostelDetails, HostelFloor, HostelContact, HostelAmenity, HostelNotice } from '../types/hostel';
+import { authFetch } from '../utils/authFetch';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -273,9 +274,11 @@ const HostelsPage: React.FC = () => {
   const loadHostels = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/v1/hostels');
+      const response = await authFetch('/api/v1/hostels');
       if (response.ok) {
-        const dbHostels = await response.json();
+        const jsonData = await response.json();
+        // Handle wrapped responses { success: true, data: [...] }
+        const dbHostels = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
         const mappedHostels: HostelDetails[] = dbHostels.map((h: any) => ({
           hostelId: h.hostelid,
           hostelCode: h.hostelcode || h.hostelname?.replace(/\s+/g, '-').toUpperCase(),
@@ -319,9 +322,11 @@ const HostelsPage: React.FC = () => {
   };
 
   const filteredHostels = hostels.filter(hostel => {
-    const matchesSearch = hostel.hostelName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         hostel.hostelCode.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         hostel.shortDescription.toLowerCase().includes(searchTerm.toLowerCase());
+    const searchLower = searchTerm.toLowerCase();
+    const matchesSearch = !searchTerm ||
+                         (hostel.hostelName?.toLowerCase() || '').includes(searchLower) ||
+                         (hostel.hostelCode?.toLowerCase() || '').includes(searchLower) ||
+                         (hostel.shortDescription?.toLowerCase() || '').includes(searchLower);
     const matchesGender = filterGender === 'all' || hostel.gender === filterGender;
     return matchesSearch && matchesGender;
   });
@@ -457,9 +462,9 @@ const HostelsPage: React.FC = () => {
       </motion.div>
 
       <motion.div variants={itemVariants} className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {filteredHostels.map((hostel) => (
+        {filteredHostels.map((hostel, index) => (
           <motion.div
-            key={hostel.hostelId}
+            key={hostel.hostelId || `hostel-${index}`}
             whileHover={{ y: -4 }}
             transition={{ duration: 0.2 }}
           >
@@ -913,9 +918,11 @@ const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
       }
       setIsLoading(true);
       try {
-        const response = await fetch(`/api/v1/hostels/${hostelId}/gallery`);
+        const response = await authFetch(`/api/v1/hostels/${hostelId}/gallery`);
         if (response.ok) {
-          const data = await response.json();
+          const jsonData = await response.json();
+          // Handle wrapped responses
+          const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
           setImages(data);
         }
       } catch (error) {
@@ -1022,8 +1029,10 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
 
   const fetchApprovers = async () => {
     try {
-      const response = await fetch(`/api/v1/hostels/${hostelId}/approvers`);
-      const data = await response.json();
+      const response = await authFetch(`/api/v1/hostels/${hostelId}/approvers`);
+      const jsonData = await response.json();
+      // Handle wrapped responses
+      const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
       setApprovers(data);
     } catch (error) {
       console.error('Failed to fetch approvers:', error);
@@ -1034,8 +1043,10 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
 
   const fetchAvailableUsers = async () => {
     try {
-      const response = await fetch('/api/v1/users/available-approvers');
-      const data = await response.json();
+      const response = await authFetch('/api/v1/users/available-approvers');
+      const jsonData = await response.json();
+      // Handle wrapped responses
+      const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
       setAvailableUsers(data);
     } catch (error) {
       console.error('Failed to fetch available users:', error);
@@ -1044,11 +1055,10 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
 
   const handleAddApprover = async (level: number) => {
     if (!selectedUserId) return;
-    
+
     try {
-      const response = await fetch(`/api/v1/hostels/${hostelId}/approvers`, {
+      const response = await authFetch(`/api/v1/hostels/${hostelId}/approvers`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: selectedUserId, approvalLevel: level }),
       });
       
@@ -1069,9 +1079,9 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
 
   const handleRemoveApprover = async (approverId: string) => {
     if (!confirm('Are you sure you want to remove this approver?')) return;
-    
+
     try {
-      const response = await fetch(`/api/v1/hostels/${hostelId}/approvers/${approverId}`, {
+      const response = await authFetch(`/api/v1/hostels/${hostelId}/approvers/${approverId}`, {
         method: 'DELETE',
       });
       

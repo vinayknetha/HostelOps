@@ -40,6 +40,14 @@ public class JwtTokenService : IJwtTokenService
 
     public string GenerateAccessToken(Guid userId, string email, string tenantId, IEnumerable<string> roles)
     {
+        return GenerateAccessToken(userId, email, tenantId, roles, null);
+    }
+
+    /// <summary>
+    /// Generates an access token with optional assigned hostel ID for Warden/Caretaker roles (NITC requirement)
+    /// </summary>
+    public string GenerateAccessToken(Guid userId, string email, string tenantId, IEnumerable<string> roles, Guid? assignedHostelId)
+    {
         var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_secretKey));
         var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
 
@@ -50,6 +58,12 @@ public class JwtTokenService : IJwtTokenService
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
             new("tenant_id", tenantId)
         };
+
+        // Add assigned hostel ID claim if present (for Warden/Caretaker hostel-scoped access)
+        if (assignedHostelId.HasValue)
+        {
+            claims.Add(new Claim("assigned_hostel_id", assignedHostelId.Value.ToString()));
+        }
 
         // Add role claims
         foreach (var role in roles)
@@ -115,6 +129,57 @@ public class JwtTokenService : IJwtTokenService
     {
         return DateTime.UtcNow.AddMinutes(_accessTokenExpiryMinutes);
     }
+
+    /// <summary>
+    /// Generates an impersonation access token with additional claims for tracking
+    /// </summary>
+    public string GenerateImpersonationToken(
+        Guid targetUserId,
+        string targetEmail,
+        string targetTenantId,
+        IEnumerable<string> targetRoles,
+        Guid? targetAssignedHostelId,
+        Guid originalUserId,
+        Guid sessionId,
+        Domain.Enums.ImpersonationMode mode)
+    {
+        var securityKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_secretKey));
+        var credentials = new SigningCredentials(securityKey, SecurityAlgorithms.HmacSha256);
+
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, targetUserId.ToString()),
+            new(ClaimTypes.Email, targetEmail),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
+            new("tenant_id", targetTenantId),
+            // Impersonation-specific claims
+            new("original_user_id", originalUserId.ToString()),
+            new("impersonation_session_id", sessionId.ToString()),
+            new("impersonation_mode", mode.ToString())
+        };
+
+        // Add assigned hostel ID claim if present
+        if (targetAssignedHostelId.HasValue)
+        {
+            claims.Add(new Claim("assigned_hostel_id", targetAssignedHostelId.Value.ToString()));
+        }
+
+        // Add role claims
+        foreach (var role in targetRoles)
+        {
+            claims.Add(new Claim(ClaimTypes.Role, role));
+        }
+
+        var token = new JwtSecurityToken(
+            issuer: _issuer,
+            audience: _audience,
+            claims: claims,
+            expires: DateTime.UtcNow.AddMinutes(_accessTokenExpiryMinutes),
+            signingCredentials: credentials
+        );
+
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
 }
 
 /// <summary>
@@ -147,6 +212,11 @@ public class AuthService : IAuthService
         if (tenantId == Guid.Empty)
         {
             // Check for test credentials
+            // SuperAdmin - cross-tenant access
+            if (request.Email.ToLower() == "superadmin@hostelops.in" && request.Password == "SuperAdmin@123")
+            {
+                return CreateTestLoginResponse(request.Email, new[] { "SUPER_ADMIN" });
+            }
             if (request.Email.ToLower() == "admin@nitc.ac.in" && request.Password == "Admin@123")
             {
                 return CreateTestLoginResponse(request.Email, new[] { "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN" });
@@ -157,18 +227,35 @@ public class AuthService : IAuthService
             }
             if (request.Email.ToLower() == "warden@nitc.ac.in" && request.Password == "Warden@123")
             {
-                return CreateTestLoginResponse(request.Email, new[] { "WARDEN" });
+                // Warden is hostel-scoped - assign a test hostel ID
+                var testHostelId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+                return CreateTestLoginResponse(request.Email, new[] { "WARDEN" }, testHostelId, "NITC Guest House");
             }
             if (request.Email.ToLower() == "guest@nitc.ac.in" && request.Password == "Guest@123")
             {
                 return CreateTestLoginResponse(request.Email, new[] { "GUEST" });
             }
-            return ApiResponse<LoginResponse>.FailureResponse("Tenant not identified. Use test credentials: admin@nitc.ac.in / Admin@123");
+            if (request.Email.ToLower() == "caretaker@nitc.ac.in" && request.Password == "Caretaker@123")
+            {
+                // Caretaker is hostel-scoped - assign a test hostel ID
+                var testHostelId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+                return CreateTestLoginResponse(request.Email, new[] { "CARETAKER" }, testHostelId, "NITC Guest House");
+            }
+            if (request.Email.ToLower() == "faculty@nitc.ac.in" && request.Password == "Faculty@123")
+            {
+                return CreateTestLoginResponse(request.Email, new[] { "FACULTY" });
+            }
+            if (request.Email.ToLower() == "student@nitc.ac.in" && request.Password == "Student@123")
+            {
+                return CreateTestLoginResponse(request.Email, new[] { "STUDENT" });
+            }
+            return ApiResponse<LoginResponse>.FailureResponse("Tenant not identified. Use test credentials: superadmin@hostelops.in / SuperAdmin@123 or admin@nitc.ac.in / Admin@123");
         }
 
         var user = await _context.Users
             .Include(u => u.UserRoles)
             .ThenInclude(ur => ur.Role)
+            .Include(u => u.AssignedHostel)
             .FirstOrDefaultAsync(u => u.TenantId == tenantId &&
                                       u.Email.ToLower() == request.Email.ToLower());
 
@@ -197,9 +284,10 @@ public class AuthService : IAuthService
             return ApiResponse<LoginResponse>.FailureResponse("Invalid email or password");
         }
 
-        // Generate tokens
+        // Generate tokens (include assigned hostel ID for hostel-scoped access)
         var roles = user.UserRoles.Select(ur => ur.Role!.Code).ToList();
-        var accessToken = _jwtTokenService.GenerateAccessToken(user.Id, user.Email, tenantId.ToString(), roles);
+        var accessToken = ((JwtTokenService)_jwtTokenService).GenerateAccessToken(
+            user.Id, user.Email, tenantId.ToString(), roles, user.AssignedHostelId);
         var refreshToken = _jwtTokenService.GenerateRefreshToken();
 
         // Save refresh token
@@ -235,7 +323,9 @@ public class AuthService : IAuthService
                 Department = user.Department,
                 Designation = user.Designation,
                 Roles = roles,
-                IsActive = user.IsActive
+                IsActive = user.IsActive,
+                AssignedHostelId = user.AssignedHostelId,
+                AssignedHostelName = user.AssignedHostel?.Name
             }
         };
 
@@ -547,11 +637,12 @@ public class AuthService : IAuthService
     /// <summary>
     /// Creates a test login response for development purposes
     /// </summary>
-    private ApiResponse<LoginResponse> CreateTestLoginResponse(string email, string[] roles)
+    private ApiResponse<LoginResponse> CreateTestLoginResponse(string email, string[] roles, Guid? assignedHostelId = null, string? assignedHostelName = null)
     {
         var userId = Guid.NewGuid();
         var tenantId = Guid.NewGuid();
-        var accessToken = _jwtTokenService.GenerateAccessToken(userId, email, tenantId.ToString(), roles);
+        var accessToken = ((JwtTokenService)_jwtTokenService).GenerateAccessToken(
+            userId, email, tenantId.ToString(), roles, assignedHostelId);
         var refreshToken = _jwtTokenService.GenerateRefreshToken();
 
         var nameParts = email.Split('@')[0].Split('.');
@@ -570,7 +661,9 @@ public class AuthService : IAuthService
                 FirstName = firstName,
                 LastName = lastName,
                 Roles = roles.ToList(),
-                IsActive = true
+                IsActive = true,
+                AssignedHostelId = assignedHostelId,
+                AssignedHostelName = assignedHostelName
             }
         };
 

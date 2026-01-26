@@ -6,6 +6,7 @@ import {
 } from '../components/ui';
 import { UserDto } from '../services/api';
 import toast from 'react-hot-toast';
+import { authFetch } from '../utils/authFetch';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -56,9 +57,8 @@ const UserDetailsModal: React.FC<{
   const handleToggleStatus = async () => {
     try {
       const userId = user.userid || user.id;
-      const response = await fetch(`/api/v1/users/${userId}`, {
+      const response = await authFetch(`/api/v1/users/${userId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ isactive: !isActive }),
       });
       if (response.ok) {
@@ -185,8 +185,10 @@ const EditUserModal: React.FC<{
   useEffect(() => {
     const fetchHostels = async () => {
       try {
-        const response = await fetch('/api/v1/hostels');
-        const data = await response.json();
+        const response = await authFetch('/api/v1/hostels');
+        const jsonData = await response.json();
+        // Handle wrapped responses
+        const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
         setHostels(data);
         if ((user as any)?.hostelid) {
           const currentHostel = data.find((h: Hostel) => h.hostelid === (user as any).hostelid);
@@ -217,9 +219,8 @@ const EditUserModal: React.FC<{
     setIsSaving(true);
     try {
       const userId = user.userid || user.id;
-      const response = await fetch(`/api/v1/users/${userId}`, {
+      const response = await authFetch(`/api/v1/users/${userId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
       });
       if (response.ok) {
@@ -378,8 +379,10 @@ const AddUserModal: React.FC<{
   useEffect(() => {
     const fetchHostels = async () => {
       try {
-        const response = await fetch('/api/v1/hostels');
-        const data = await response.json();
+        const response = await authFetch('/api/v1/hostels');
+        const jsonData = await response.json();
+        // Handle wrapped responses
+        const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
         setHostels(data);
       } catch (error) {
         console.error('Failed to fetch hostels:', error);
@@ -405,9 +408,8 @@ const AddUserModal: React.FC<{
     }
     setIsSaving(true);
     try {
-      const response = await fetch('/api/v1/users', {
+      const response = await authFetch('/api/v1/users', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
       });
       if (response.ok) {
@@ -578,9 +580,7 @@ const UsersPage: React.FC = () => {
 
   const loadHostels = async () => {
     try {
-      const token = localStorage.getItem('accessToken');
-      const headers: HeadersInit = token ? { 'Authorization': `Bearer ${token}` } : {};
-      const response = await fetch('/api/v1/hostels', { headers });
+      const response = await authFetch('/api/v1/hostels');
       const result = await response.json();
       // API returns { success, data: { items: [...] } }
       const hostelsData = result.data?.items || result.data || [];
@@ -600,9 +600,7 @@ const UsersPage: React.FC = () => {
   const loadUsers = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem('accessToken');
-      const headers: HeadersInit = token ? { 'Authorization': `Bearer ${token}` } : {};
-      const response = await fetch('/api/v1/users', { headers });
+      const response = await authFetch('/api/v1/users');
       const result = await response.json();
       // API returns { success, data: { items: [...] } }
       const usersData = result.data?.items || result.data || [];

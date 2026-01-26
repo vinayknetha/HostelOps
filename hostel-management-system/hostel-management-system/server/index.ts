@@ -32,6 +32,21 @@ const pool = new Pool({
 
 registerObjectStorageRoutes(app);
 
+// Debug endpoint to check table schema
+app.get('/debug/schema/:table', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT column_name, data_type 
+      FROM information_schema.columns 
+      WHERE table_name = $1
+      ORDER BY ordinal_position
+    `, [req.params.table]);
+    res.json(result.rows);
+  } catch (error: any) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
 app.get('/api/excel-template', (req, res) => {
   const wb = XLSX.utils.book_new();
   const wsData = [
@@ -1671,6 +1686,342 @@ app.get('/api/public/booking-status', async (req, res) => {
     console.error('Error fetching public booking status:', error);
     res.status(500).json({ error: 'Failed to retrieve booking status' });
   }
+});
+
+// =============================================================================
+// SUPERADMIN ENDPOINTS (also handle /api paths for compatibility)
+// =============================================================================
+
+// Get all tenants (SuperAdmin)
+app.get(['/api/v1/superadmin/tenants', '/api/superadmin/tenants'], async (req, res) => {
+  try {
+    const tenantsResult = await pool.query(`
+      SELECT 
+        t.tenantid as id,
+        t.tenantname as name,
+        t.tenantcode as code,
+        t.subdomain,
+        t.domain,
+        t.contactemail,
+        t.isactive,
+        t.createdat,
+        (SELECT COUNT(*) FROM users u WHERE u.tenantid = t.tenantid) as usercount,
+        (SELECT COUNT(*) FROM hostels h WHERE h.tenantid = t.tenantid) as hostelcount,
+        (SELECT COUNT(*) FROM bookings b WHERE b.tenantid = t.tenantid) as bookingcount
+      FROM tenants t
+      ORDER BY t.tenantname
+    `);
+
+    const tenants = tenantsResult.rows.map(t => ({
+      id: t.id,
+      name: t.name,
+      code: t.code,
+      subdomain: t.subdomain,
+      domain: t.domain,
+      contactEmail: t.contactemail,
+      userCount: parseInt(t.usercount) || 0,
+      hostelCount: parseInt(t.hostelcount) || 0,
+      bookingCount: parseInt(t.bookingcount) || 0,
+      isActive: t.isactive,
+      createdAt: t.createdat,
+    }));
+
+    res.json({
+      success: true,
+      data: tenants,
+      message: 'Tenants retrieved successfully',
+    });
+  } catch (error) {
+    console.error('Error fetching tenants:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch tenants' });
+  }
+});
+
+// Get global analytics (SuperAdmin)
+app.get(['/api/v1/superadmin/analytics', '/api/superadmin/analytics'], async (req, res) => {
+  try {
+    // Get counts
+    const tenantsCount = await pool.query('SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE isactive = true) as active FROM tenants');
+    const usersCount = await pool.query('SELECT COUNT(*) as total, COUNT(*) FILTER (WHERE isactive = true) as active FROM users');
+    const bookingsCount = await pool.query(`
+      SELECT 
+        COUNT(*) as total,
+        COUNT(*) FILTER (WHERE status IN ('Confirmed', 'CheckedIn')) as active
+      FROM bookings
+    `);
+    
+    // Get revenue
+    const revenue = await pool.query(`
+      SELECT 
+        COALESCE(SUM(amount), 0) as total,
+        COALESCE(SUM(amount) FILTER (WHERE createdat >= date_trunc('month', CURRENT_DATE)), 0) as monthly
+      FROM payments 
+      WHERE status = 'Completed'
+    `);
+
+    // Get bookings by status
+    const bookingsByStatus = await pool.query(`
+      SELECT status, COUNT(*) as count
+      FROM bookings
+      GROUP BY status
+    `);
+
+    // Get users by role
+    const usersByRole = await pool.query(`
+      SELECT r.rolename, COUNT(ur.userid) as count
+      FROM roles r
+      LEFT JOIN userroles ur ON r.roleid = ur.roleid
+      GROUP BY r.rolename
+    `);
+
+    // Get revenue by tenant
+    const revenueByTenant = await pool.query(`
+      SELECT 
+        t.tenantid,
+        t.tenantname as tenantname,
+        COALESCE(SUM(p.amount), 0) as revenue,
+        COUNT(DISTINCT b.bookingid) as bookingcount
+      FROM tenants t
+      LEFT JOIN bookings b ON b.tenantid = t.tenantid
+      LEFT JOIN payments p ON p.bookingid = b.bookingid AND p.status = 'Completed'
+      GROUP BY t.tenantid, t.tenantname
+      ORDER BY revenue DESC
+      LIMIT 10
+    `);
+
+    // Get daily trend (last 30 days)
+    const dailyTrend = await pool.query(`
+      SELECT 
+        date_trunc('day', createdat)::date as date,
+        COUNT(*) as newbookings,
+        COALESCE(SUM(totalamount), 0) as revenue
+      FROM bookings
+      WHERE createdat >= CURRENT_DATE - INTERVAL '30 days'
+      GROUP BY date_trunc('day', createdat)
+      ORDER BY date
+    `);
+
+    const analytics = {
+      totalTenants: parseInt(tenantsCount.rows[0]?.total) || 0,
+      activeTenants: parseInt(tenantsCount.rows[0]?.active) || 0,
+      totalUsers: parseInt(usersCount.rows[0]?.total) || 0,
+      activeUsers: parseInt(usersCount.rows[0]?.active) || 0,
+      totalBookings: parseInt(bookingsCount.rows[0]?.total) || 0,
+      activeBookings: parseInt(bookingsCount.rows[0]?.active) || 0,
+      totalRevenue: parseFloat(revenue.rows[0]?.total) || 0,
+      monthlyRevenue: parseFloat(revenue.rows[0]?.monthly) || 0,
+      bookingsByStatus: bookingsByStatus.rows.reduce((acc: Record<string, number>, row: any) => {
+        acc[row.status || 'Unknown'] = parseInt(row.count) || 0;
+        return acc;
+      }, {}),
+      usersByRole: usersByRole.rows.reduce((acc: Record<string, number>, row: any) => {
+        acc[row.rolename || 'Unknown'] = parseInt(row.count) || 0;
+        return acc;
+      }, {}),
+      revenueByTenant: revenueByTenant.rows.map((row: any) => ({
+        tenantId: row.tenantid,
+        tenantName: row.tenantname,
+        revenue: parseFloat(row.revenue) || 0,
+        bookingCount: parseInt(row.bookingcount) || 0,
+      })),
+      dailyTrend: dailyTrend.rows.map((row: any) => ({
+        date: row.date,
+        newBookings: parseInt(row.newbookings) || 0,
+        revenue: parseFloat(row.revenue) || 0,
+      })),
+    };
+
+    res.json({
+      success: true,
+      data: analytics,
+      message: 'Analytics retrieved successfully',
+    });
+  } catch (error) {
+    console.error('Error fetching analytics:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch analytics' });
+  }
+});
+
+// Get all users across tenants (SuperAdmin)
+app.get(['/api/v1/superadmin/users', '/api/superadmin/users'], async (req, res) => {
+  try {
+    const { searchTerm, tenantId, role, isActive, page = '1', pageSize = '20' } = req.query;
+    const pageNum = parseInt(page as string) || 1;
+    const pageSizeNum = parseInt(pageSize as string) || 20;
+    const offset = (pageNum - 1) * pageSizeNum;
+
+    let whereConditions: string[] = [];
+    let params: any[] = [];
+    let paramIndex = 1;
+
+    if (searchTerm) {
+      whereConditions.push(`(
+        LOWER(u.email) LIKE LOWER($${paramIndex}) OR
+        LOWER(u.firstname) LIKE LOWER($${paramIndex}) OR
+        LOWER(u.lastname) LIKE LOWER($${paramIndex}) OR
+        LOWER(u.department) LIKE LOWER($${paramIndex})
+      )`);
+      params.push(`%${searchTerm}%`);
+      paramIndex++;
+    }
+
+    if (tenantId) {
+      whereConditions.push(`u.tenantid = $${paramIndex}`);
+      params.push(tenantId);
+      paramIndex++;
+    }
+
+    if (role) {
+      whereConditions.push(`EXISTS (
+        SELECT 1 FROM userroles ur 
+        JOIN roles r ON ur.roleid = r.roleid 
+        WHERE ur.userid = u.userid AND r.rolename = $${paramIndex}
+      )`);
+      params.push(role);
+      paramIndex++;
+    }
+
+    if (isActive === 'true') {
+      whereConditions.push(`u.isactive = true`);
+    }
+
+    const whereClause = whereConditions.length > 0 ? `WHERE ${whereConditions.join(' AND ')}` : '';
+
+    // Get total count
+    const countResult = await pool.query(
+      `SELECT COUNT(*) as total FROM users u ${whereClause}`,
+      params
+    );
+    const totalCount = parseInt(countResult.rows[0]?.total) || 0;
+
+    // Get users with pagination
+    const usersResult = await pool.query(`
+      SELECT 
+        u.userid as id,
+        u.email,
+        u.firstname,
+        u.lastname,
+        u.phone,
+        u.department,
+        u.isactive,
+        u.lastloginat,
+        u.tenantid,
+        t.tenantname as tenantname,
+        ARRAY_AGG(r.rolename) FILTER (WHERE r.rolename IS NOT NULL) as roles
+      FROM users u
+      LEFT JOIN tenants t ON u.tenantid = t.tenantid
+      LEFT JOIN userroles ur ON u.userid = ur.userid
+      LEFT JOIN roles r ON ur.roleid = r.roleid
+      ${whereClause}
+      GROUP BY u.userid, u.email, u.firstname, u.lastname, u.phone, u.department, 
+               u.isactive, u.lastloginat, u.tenantid, t.tenantname
+      ORDER BY u.firstname, u.lastname
+      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+    `, [...params, pageSizeNum, offset]);
+
+    const users = usersResult.rows.map(u => ({
+      id: u.id,
+      email: u.email,
+      firstName: u.firstname,
+      lastName: u.lastname,
+      fullName: `${u.firstname || ''} ${u.lastname || ''}`.trim(),
+      phone: u.phone,
+      department: u.department,
+      isActive: u.isactive,
+      lastLoginAt: u.lastloginat,
+      tenantId: u.tenantid,
+      tenantName: u.tenantname,
+      roles: u.roles || [],
+      canImpersonate: !(u.roles || []).includes('Super Admin'),
+    }));
+
+    res.json({
+      success: true,
+      data: {
+        items: users,
+        page: pageNum,
+        pageSize: pageSizeNum,
+        totalCount,
+        totalPages: Math.ceil(totalCount / pageSizeNum),
+        hasNextPage: pageNum * pageSizeNum < totalCount,
+        hasPreviousPage: pageNum > 1,
+      },
+      message: 'Users retrieved successfully',
+    });
+  } catch (error) {
+    console.error('Error fetching users:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch users' });
+  }
+});
+
+// Start impersonation (SuperAdmin) - placeholder, returns mock response
+app.post(['/api/v1/superadmin/impersonate', '/api/superadmin/impersonate'], async (req, res) => {
+  try {
+    const { targetUserId, mode } = req.body;
+    
+    // Get target user
+    const userResult = await pool.query(`
+      SELECT u.*, t.tenantname as tenantname,
+             ARRAY_AGG(r.rolename) FILTER (WHERE r.rolename IS NOT NULL) as roles
+      FROM users u
+      LEFT JOIN tenants t ON u.tenantid = t.tenantid
+      LEFT JOIN userroles ur ON u.userid = ur.userid
+      LEFT JOIN roles r ON ur.roleid = r.roleid
+      WHERE u.userid = $1
+      GROUP BY u.userid, t.tenantname
+    `, [targetUserId]);
+
+    if (userResult.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+
+    const user = userResult.rows[0];
+    
+    res.json({
+      success: true,
+      data: {
+        session: {
+          id: `session-${Date.now()}`,
+          adminUserId: 'admin-user-id',
+          adminUserName: 'SuperAdmin',
+          targetUserId: user.userid,
+          targetUserName: `${user.firstname} ${user.lastname}`.trim(),
+          targetUserEmail: user.email,
+          targetUserRoles: user.roles || [],
+          targetTenantId: user.tenantid,
+          targetTenantName: user.tenantname,
+          mode: mode || 'view_only',
+          startedAt: new Date().toISOString(),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          isActive: true,
+          remainingMinutes: 60,
+        },
+        impersonatedUser: {
+          id: user.userid,
+          email: user.email,
+          firstName: user.firstname,
+          lastName: user.lastname,
+          roles: user.roles || [],
+          tenantId: user.tenantid,
+        },
+        accessToken: `impersonate-token-${user.userid}`,
+        refreshToken: `impersonate-refresh-${user.userid}`,
+      },
+      message: 'Impersonation started successfully',
+    });
+  } catch (error) {
+    console.error('Error starting impersonation:', error);
+    res.status(500).json({ success: false, message: 'Failed to start impersonation' });
+  }
+});
+
+// End impersonation (SuperAdmin)
+app.post(['/api/v1/superadmin/impersonate/end', '/api/superadmin/impersonate/end'], async (req, res) => {
+  res.json({
+    success: true,
+    data: null,
+    message: 'Impersonation ended successfully',
+  });
 });
 
 // Start server immediately to satisfy deployment health checks

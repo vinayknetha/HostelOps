@@ -4,10 +4,11 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 interface Hostel {
   hostelid: string;
-  hostelcode: string;
+  hostelcode?: string;
   hostelname: string;
   hosteltype: string;
-  totalrooms: number;
+  totalrooms?: number;
+  location?: string;
   description?: string;
 }
 

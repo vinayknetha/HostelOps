@@ -6,6 +6,7 @@ import {
 } from '../components/ui';
 import { useAuthStore } from '../store';
 import toast from 'react-hot-toast';
+import { authFetch } from '../utils/authFetch';
 
 interface BookingDetail {
   bookingid: string;
@@ -169,7 +170,10 @@ const BookingDetailPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
 
-  const isAdmin = hasAnyRole(['ADMIN', 'WARDEN', 'CARETAKER']);
+  // NITC Role-based permissions (per NITC role matrix)
+  const isAdmin = hasAnyRole(['HOSTEL_ADMIN', 'TENANT_ADMIN', 'SUPER_ADMIN']);
+  // Only Admin and Warden can approve/reject bookings
+  const canApprove = hasAnyRole(['HOSTEL_ADMIN', 'TENANT_ADMIN', 'SUPER_ADMIN', 'WARDEN']);
 
   useEffect(() => {
     if (id) {
@@ -181,9 +185,11 @@ const BookingDetailPage: React.FC = () => {
   const loadBookingDetail = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(`/api/v1/bookings/${id}`);
+      const response = await authFetch(`/api/v1/bookings/${id}`);
       if (response.ok) {
-        const data = await response.json();
+        const jsonData = await response.json();
+        // Handle wrapped responses { success: true, data: {...} }
+        const data = jsonData?.data || jsonData;
         setBooking(data);
       } else {
         toast.error('Booking not found');
@@ -200,9 +206,11 @@ const BookingDetailPage: React.FC = () => {
   const loadApprovalHistory = async () => {
     setHistoryLoading(true);
     try {
-      const response = await fetch(`/api/v1/bookings/${id}/approval-history`);
+      const response = await authFetch(`/api/v1/bookings/${id}/approval-history`);
       if (response.ok) {
-        const data = await response.json();
+        const jsonData = await response.json();
+        // Handle wrapped responses { success: true, data: [...] }
+        const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
         setApprovalHistory(data);
       }
     } catch (error) {
@@ -217,9 +225,8 @@ const BookingDetailPage: React.FC = () => {
     const comments = prompt('Add approval comments (optional):') || 'Approved';
 
     try {
-      const response = await fetch(`/api/v1/bookings/${id}/approve`, {
+      const response = await authFetch(`/api/v1/bookings/${id}/approve`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           approverId: user?.id,
           approverName,
@@ -246,9 +253,8 @@ const BookingDetailPage: React.FC = () => {
     if (reason === null) return;
 
     try {
-      const response = await fetch(`/api/v1/bookings/${id}/reject`, {
+      const response = await authFetch(`/api/v1/bookings/${id}/reject`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           approverId: user?.id,
           approverName,
@@ -272,9 +278,8 @@ const BookingDetailPage: React.FC = () => {
     if (!confirm('Are you sure you want to cancel this booking?')) return;
 
     try {
-      const response = await fetch(`/api/v1/bookings/${id}/cancel`, {
+      const response = await authFetch(`/api/v1/bookings/${id}/cancel`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
       });
 
       if (response.ok) {
@@ -304,8 +309,9 @@ const BookingDetailPage: React.FC = () => {
   const nights = calculateNights(booking.checkindate, booking.checkoutdate);
   const status = statusConfig[booking.status] || { variant: 'neutral' as const, label: booking.status };
   const payment = paymentStatusConfig[booking.paymentstatus] || { variant: 'neutral' as const, label: booking.paymentstatus };
-  const isPending = booking.status === 'Pending';
-  const canTakeAction = isPending && isAdmin;
+  const isPending = booking.status === 'Pending' || booking.status === 'PendingApproval';
+  // Only Admin and Warden can approve/reject (NITC requirement)
+  const canTakeAction = isPending && canApprove;
 
   return (
     <motion.div

@@ -6,6 +6,7 @@ import {
   SearchInput, Pagination, PageHeader, EmptyState, Spinner, cn, Icons
 } from '../components/ui';
 import { useAuthStore } from '../store';
+import { authFetch } from '../utils/authFetch';
 
 interface Booking {
   bookingid: string;
@@ -103,9 +104,12 @@ const BookingsPage: React.FC = () => {
 
   useEffect(() => {
     if (hostelId) {
-      fetch(`/api/v1/hostels/${hostelId}`)
+      authFetch(`/api/v1/hostels/${hostelId}`)
         .then(res => res.json())
-        .then(data => setHostelName(data.hostelname))
+        .then(jsonData => {
+          const data = jsonData?.data || jsonData;
+          setHostelName(data.hostelname);
+        })
         .catch(() => {});
     }
   }, [hostelId]);
@@ -118,9 +122,11 @@ const BookingsPage: React.FC = () => {
     setIsLoading(true);
     try {
       const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
-      const response = await fetch(`/api/v1/bookings${queryParam}`);
-      const data: Booking[] = await response.json();
-      
+      const response = await authFetch(`/api/v1/bookings${queryParam}`);
+      const jsonData = await response.json();
+      // Handle wrapped responses { success: true, data: [...] }
+      const data: Booking[] = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
+
       const counts = {
         all: data.length,
         active: data.filter(b => b.status === 'Confirmed' || b.status === 'Checked In').length,

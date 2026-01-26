@@ -222,6 +222,10 @@ namespace HostelMS.Application.DTOs
         public bool IsActive { get; set; }
         public List<string> Roles { get; set; } = new();
         public DateTime? LastLoginAt { get; set; }
+
+        // Hostel assignment for Warden/Caretaker roles (NITC requirement)
+        public Guid? AssignedHostelId { get; set; }
+        public string? AssignedHostelName { get; set; }
     }
 
     /// <summary>
@@ -249,6 +253,9 @@ namespace HostelMS.Application.DTOs
 
         [Required]
         public List<Guid> RoleIds { get; set; } = new();
+
+        // Hostel assignment for Warden/Caretaker roles
+        public Guid? AssignedHostelId { get; set; }
     }
 
     /// <summary>
@@ -270,6 +277,9 @@ namespace HostelMS.Application.DTOs
         public string? Designation { get; set; }
         public bool? IsActive { get; set; }
         public List<Guid>? RoleIds { get; set; }
+
+        // Hostel assignment for Warden/Caretaker roles
+        public Guid? AssignedHostelId { get; set; }
     }
 
     /// <summary>

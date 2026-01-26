@@ -129,9 +129,10 @@ public class BookingsController : BaseController
 
     /// <summary>
     /// Create bulk booking for event/program
+    /// Only Admin and Faculty can create bulk bookings (NITC requirement)
     /// </summary>
     [HttpPost("bulk")]
-    [Authorize(Policy = "Staff")]
+    [Authorize(Policy = "CanCreateBulkBookings")]
     [AuditLog("CREATE_BULK", "Booking")]
     [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status201Created)]
     public async Task<ActionResult<ApiResponse<BookingDto>>> CreateBulkBooking(
@@ -149,9 +150,10 @@ public class BookingsController : BaseController
 
     /// <summary>
     /// Upload guest list for bulk booking (Excel file)
+    /// Only Admin and Faculty can upload guest lists (NITC requirement)
     /// </summary>
     [HttpPost("{id:guid}/upload-guests")]
-    [Authorize(Policy = "Staff")]
+    [Authorize(Policy = "CanCreateBulkBookings")]
     [AuditLog("UPLOAD_GUESTS", "Booking")]
     [ProducesResponseType(typeof(ApiResponse<bool>), StatusCodes.Status200OK)]
     public async Task<ActionResult<ApiResponse<bool>>> UploadGuestList(
@@ -175,9 +177,10 @@ public class BookingsController : BaseController
 
     /// <summary>
     /// Download guest list template
+    /// Only Admin and Faculty can download guest list templates (NITC requirement)
     /// </summary>
     [HttpGet("templates/guest-list")]
-    [Authorize(Policy = "Staff")]
+    [Authorize(Policy = "CanCreateBulkBookings")]
     [ProducesResponseType(typeof(FileContentResult), StatusCodes.Status200OK)]
     public async Task<IActionResult> DownloadGuestListTemplate()
     {
