@@ -72,20 +72,158 @@ public class ApplicationDbContext : DbContext
     // Audit
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
 
+    // SuperAdmin / Impersonation
+    public DbSet<ImpersonationSession> ImpersonationSessions => Set<ImpersonationSession>();
+
     #endregion
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
 
+        // Ignore CreatedBy/UpdatedBy for entities that don't have them in the database
+        // Only User and ImpersonationSession have CreatedBy
+        // Only WebsiteSection and ImpersonationSession have UpdatedBy
+        IgnoreMissingAuditColumns(modelBuilder);
+
         // Apply all configurations
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(ApplicationDbContext).Assembly);
+
+        // Apply lowercase naming convention for PostgreSQL
+        ApplyLowercaseNamingConvention(modelBuilder);
 
         // Apply global tenant filter
         ApplyTenantQueryFilters(modelBuilder);
 
         // Apply soft delete filter
         ApplySoftDeleteFilter(modelBuilder);
+    }
+
+    private void IgnoreMissingAuditColumns(ModelBuilder modelBuilder)
+    {
+        // Entities that have CreatedBy column in database
+        var entitiesWithCreatedBy = new HashSet<string> { "User", "ImpersonationSession" };
+        // Entities that have UpdatedBy column in database
+        var entitiesWithUpdatedBy = new HashSet<string> { "WebsiteSection", "ImpersonationSession" };
+
+        // Ignore CreatedBy for all entities except those that have it
+        modelBuilder.Entity<Tenant>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<SystemConfiguration>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<Role>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy).Ignore(e => e.Permissions);
+        modelBuilder.Entity<UserRole>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy).Ignore(e => e.CreatedAt).Ignore(e => e.UpdatedAt);
+        modelBuilder.Entity<RefreshToken>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<Hostel>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<RoomType>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<Room>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<RoomTariff>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<RoomAvailability>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<Guest>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<Booking>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<BookingGuest>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<BookingRoom>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<ApprovalWorkflow>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<ApprovalLevel>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<ApprovalHistory>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<Payment>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<PaymentLink>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<NotificationTemplate>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<Notification>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<GalleryImage>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<Banner>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<Facility>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        modelBuilder.Entity<ContactPoint>().Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+        // Note: AuditLog doesn't inherit from BaseEntity, so no CreatedBy/UpdatedBy
+
+        // User has CreatedBy but not UpdatedBy
+        modelBuilder.Entity<User>().Ignore(e => e.UpdatedBy);
+
+        // WebsiteSection has UpdatedBy but not CreatedBy
+        modelBuilder.Entity<WebsiteSection>().Ignore(e => e.CreatedBy);
+    }
+
+    private void ApplyLowercaseNamingConvention(ModelBuilder modelBuilder)
+    {
+        // Map entity-specific ID column names (legacy database schema)
+        var entityIdMappings = new Dictionary<string, string>
+        {
+            { "User", "userid" },
+            { "Tenant", "tenantid" },
+            { "Booking", "bookingid" },
+            { "Role", "roleid" },
+            { "UserRole", "userroleid" },
+            { "Hostel", "hostelid" },
+            { "Room", "roomid" },
+            { "RoomType", "roomtypeid" },
+            { "Guest", "guestid" },
+            { "Payment", "paymentid" },
+            { "BookingGuest", "bookingguestid" },
+            { "BookingRoom", "bookingroomid" },
+            { "RoomTariff", "tariffid" },
+            { "RoomAvailability", "availabilityid" },
+            { "ApprovalWorkflow", "workflowid" },
+            { "ApprovalLevel", "levelid" },
+            { "ApprovalHistory", "approvalid" },
+            { "PaymentLink", "linkid" },
+            { "NotificationTemplate", "templateid" },
+            { "Notification", "notificationid" },
+            { "WebsiteSection", "websitesectionid" },
+            { "GalleryImage", "galleryimageid" },
+            { "Banner", "bannerid" },
+            { "Facility", "facilityid" },
+            { "ContactPoint", "contactpointid" },
+            { "AuditLog", "auditlogid" },
+            { "RefreshToken", "refreshtokenid" },
+            { "SystemConfiguration", "systemconfigurationid" },
+            { "ImpersonationSession", "impersonationsessionid" }
+        };
+
+        // Map property names to legacy column names
+        var columnMappings = new Dictionary<string, string>
+        {
+            // Tenant
+            { "Tenant.Code", "tenantcode" },
+            { "Tenant.Name", "tenantname" },
+            // User - standard columns are already lowercase
+            // Role
+            { "Role.Code", "rolecode" },
+            { "Role.Name", "rolename" },
+            // Hostel
+            { "Hostel.Code", "hostelcode" },
+            { "Hostel.Name", "hostelname" },
+            { "Hostel.Type", "hosteltype" },
+            // Booking
+            { "Booking.PrimaryGuestId", "guestid" },
+            { "Booking.RequestedById", "bookedbyuserid" },
+            // Guest
+            { "Guest.IdProofImageUrl", "idproofdocurl" },
+        };
+
+        foreach (var entity in modelBuilder.Model.GetEntityTypes())
+        {
+            var entityName = entity.ClrType.Name;
+
+            foreach (var property in entity.GetProperties())
+            {
+                var propertyName = property.Name;
+                var fullKey = $"{entityName}.{propertyName}";
+
+                // Check for specific column mapping first
+                if (columnMappings.TryGetValue(fullKey, out var mappedName))
+                {
+                    property.SetColumnName(mappedName);
+                }
+                // Check if it's the primary key Id
+                else if (propertyName == "Id" && entityIdMappings.TryGetValue(entityName, out var idColumnName))
+                {
+                    property.SetColumnName(idColumnName);
+                }
+                // For other columns, just lowercase
+                else
+                {
+                    property.SetColumnName(propertyName.ToLower());
+                }
+            }
+        }
     }
 
     private void ApplyTenantQueryFilters(ModelBuilder modelBuilder)

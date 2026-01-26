@@ -156,6 +156,9 @@ public class CurrentUserService : ICurrentUserService
 {
     private readonly IHttpContextAccessor _httpContextAccessor;
 
+    // Custom claim type for assigned hostel ID
+    public const string AssignedHostelIdClaimType = "assigned_hostel_id";
+
     public CurrentUserService(IHttpContextAccessor httpContextAccessor)
     {
         _httpContextAccessor = httpContextAccessor;
@@ -190,6 +193,39 @@ public class CurrentUserService : ICurrentUserService
     public bool IsAuthenticated()
     {
         return _httpContextAccessor.HttpContext?.User?.Identity?.IsAuthenticated ?? false;
+    }
+
+    /// <summary>
+    /// Gets the assigned hostel ID for Warden/Caretaker roles (NITC requirement)
+    /// Returns null if user is not hostel-scoped (Admin can see all)
+    /// </summary>
+    public Guid? GetAssignedHostelId()
+    {
+        var hostelIdString = _httpContextAccessor.HttpContext?.User?.FindFirst(AssignedHostelIdClaimType)?.Value;
+        if (Guid.TryParse(hostelIdString, out var hostelId))
+        {
+            return hostelId;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Checks if the current user is hostel-scoped (Warden or Caretaker)
+    /// Hostel-scoped users can only view/manage bookings for their assigned hostel
+    /// </summary>
+    public bool IsHostelScoped()
+    {
+        var roles = GetUserRoles();
+        // Warden and Caretaker are hostel-scoped, but only if they have an assigned hostel
+        var isHostelScopedRole = roles.Contains("WARDEN") || roles.Contains("CARETAKER");
+
+        // Admin and Super Admin are never hostel-scoped - they see everything
+        if (roles.Contains("HOSTEL_ADMIN") || roles.Contains("SUPER_ADMIN") || roles.Contains("TENANT_ADMIN"))
+        {
+            return false;
+        }
+
+        return isHostelScopedRole && GetAssignedHostelId().HasValue;
     }
 }
 

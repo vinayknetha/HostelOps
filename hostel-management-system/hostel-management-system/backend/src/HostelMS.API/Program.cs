@@ -64,7 +64,8 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
                 errorCodesToAdd: null);
             npgsqlOptions.CommandTimeout(60);
             npgsqlOptions.MigrationsAssembly("HostelMS.Infrastructure");
-        });
+        })
+;
 
     if (builder.Environment.IsDevelopment())
     {
@@ -137,33 +138,93 @@ builder.Services.AddAuthentication(options =>
 
 builder.Services.AddAuthorization(options =>
 {
-    // Role-based policies
+    // ==========================================================================
+    // NITC Role-based Policies (as per NITC Role Matrix)
+    // ==========================================================================
+
+    // System admin roles
     options.AddPolicy("SuperAdmin", policy => policy.RequireRole("SUPER_ADMIN"));
+    options.AddPolicy("SuperAdminOnly", policy => policy.RequireRole("SUPER_ADMIN"));
     options.AddPolicy("TenantAdmin", policy => policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN"));
+
+    // NITC-specific role policies
     options.AddPolicy("HostelAdmin", policy => policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN"));
     options.AddPolicy("Warden", policy => policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN"));
-    options.AddPolicy("Staff", policy => policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "STAFF", "DEPARTMENT_HEAD"));
-    
-    // Feature-based policies
-    options.AddPolicy("CanManageBookings", policy => 
-        policy.RequireAssertion(context =>
-            context.User.HasClaim(c => c.Type == "Permission" && 
-                (c.Value == "booking.manage" || c.Value == "booking.full"))));
-    
+    options.AddPolicy("Caretaker", policy => policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "CARETAKER"));
+    options.AddPolicy("Faculty", policy => policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "FACULTY"));
+    options.AddPolicy("Staff", policy => policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "CARETAKER", "STAFF", "FACULTY"));
+
+    // ==========================================================================
+    // NITC Permission-based Policies (matching Role Matrix exactly)
+    // ==========================================================================
+
+    // Create/Modify Hostel Policies - Admin only
+    options.AddPolicy("CanManageHostelPolicies", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN"));
+
+    // Add/Remove Hostels - Admin only
+    options.AddPolicy("CanManageHostels", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN"));
+
+    // Enable/Disable Guest Booking - Admin only
+    options.AddPolicy("CanToggleBookingSystem", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN"));
+
+    // View All Bookings (Hostel-wide) - Admin only
+    options.AddPolicy("CanViewAllBookings", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN"));
+
+    // View Hostel-Specific Bookings - Admin, Warden, Caretaker, Faculty
+    options.AddPolicy("CanViewHostelBookings", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "CARETAKER", "FACULTY"));
+
+    // Approve/Reject Guest Booking - Admin, Warden only (NOT Caretaker)
     options.AddPolicy("CanApproveBookings", policy =>
-        policy.RequireAssertion(context =>
-            context.User.HasClaim(c => c.Type == "Permission" && 
-                (c.Value == "approval.approve" || c.Value == "approval.full"))));
-    
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN"));
+
+    // Modify Booking Dates/Details - Admin, Warden, Faculty
+    options.AddPolicy("CanModifyBookings", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "FACULTY"));
+
+    // Assign Rooms to Guests - Admin, Warden, Caretaker
+    options.AddPolicy("CanAssignRooms", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "CARETAKER"));
+
+    // Check-in/Check-out Confirmation - All roles (including Student, Guest)
+    options.AddPolicy("CanConfirmCheckInOut", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "CARETAKER", "FACULTY", "STUDENT", "GUEST"));
+
+    // Update Room Availability Status - Admin, Warden, Caretaker
+    options.AddPolicy("CanUpdateRoomStatus", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "CARETAKER"));
+
+    // Generate Reports (Usage/Revenue) - Admin, Warden, Caretaker
+    options.AddPolicy("CanGenerateReports", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "CARETAKER"));
+
+    // User Management (Add/Remove Staff) - Admin only
+    options.AddPolicy("CanManageUsers", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN"));
+
+    // Bulk Bookings - Admin, Faculty
+    options.AddPolicy("CanCreateBulkBookings", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "FACULTY"));
+
+    // Block Rooms - Admin only
+    options.AddPolicy("CanBlockRooms", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN"));
+
+    // ==========================================================================
+    // Legacy feature-based policies (kept for compatibility)
+    // ==========================================================================
+    options.AddPolicy("CanManageBookings", policy =>
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN"));
+
     options.AddPolicy("CanManagePayments", policy =>
-        policy.RequireAssertion(context =>
-            context.User.HasClaim(c => c.Type == "Permission" && 
-                (c.Value == "payment.manage" || c.Value == "payment.full"))));
-    
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN"));
+
     options.AddPolicy("CanViewReports", policy =>
-        policy.RequireAssertion(context =>
-            context.User.HasClaim(c => c.Type == "Permission" && 
-                (c.Value == "report.view" || c.Value == "report.full"))));
+        policy.RequireRole("SUPER_ADMIN", "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN", "CARETAKER"));
 });
 
 // =============================================================================
@@ -223,6 +284,11 @@ builder.Services.AddScoped<IEmailService, EmailService>();
 builder.Services.AddScoped<ISmsService, SmsService>();
 builder.Services.AddScoped<IFileStorageService, FileStorageService>();
 
+// SuperAdmin Services
+builder.Services.AddScoped<SuperAdminRepository>();
+builder.Services.AddScoped<IImpersonationService, ImpersonationService>();
+builder.Services.AddScoped<ISuperAdminService, SuperAdminService>();
+
 // =============================================================================
 // CORS CONFIGURATION
 // =============================================================================
@@ -254,6 +320,8 @@ builder.Services.AddCors(options =>
 builder.Services.AddControllers(options =>
 {
     options.SuppressAsyncSuffixInActionNames = true;
+    // Add global filter to enforce view-only mode for impersonation
+    options.Filters.Add<HostelMS.API.Filters.EnforceViewOnlyModeAttribute>();
 })
 .AddJsonOptions(options =>
 {

@@ -119,9 +119,13 @@ namespace HostelMS.Application.Interfaces
     {
         Task<ApiResponse<BookingDto>> GetByIdAsync(Guid id);
         Task<ApiResponse<BookingDto>> GetByBookingNumberAsync(string bookingNumber);
-        Task<ApiResponse<PagedResponse<BookingDto>>> GetAllAsync(PaginationParams pagination, BookingStatus? status = null, DateTime? fromDate = null, DateTime? toDate = null);
+        Task<ApiResponse<PagedResponse<BookingDto>>> GetAllAsync(PaginationParams pagination, BookingStatus? status = null, DateTime? fromDate = null, DateTime? toDate = null, Guid? hostelId = null);
         Task<ApiResponse<PagedResponse<BookingDto>>> GetByDepartmentAsync(string department, PaginationParams pagination);
         Task<ApiResponse<PagedResponse<BookingDto>>> GetByInvitedUserAsync(Guid userId, PaginationParams pagination);
+        /// <summary>
+        /// Gets bookings filtered by hostel (for Warden/Caretaker roles - NITC requirement)
+        /// </summary>
+        Task<ApiResponse<PagedResponse<BookingDto>>> GetByHostelAsync(Guid hostelId, PaginationParams pagination, BookingStatus? status = null, DateTime? fromDate = null, DateTime? toDate = null);
         Task<ApiResponse<BookingDto>> CreateAsync(CreateBookingRequest request);
         Task<ApiResponse<BookingDto>> UpdateAsync(Guid id, CreateBookingRequest request);
         Task<ApiResponse<bool>> CancelAsync(Guid id, string reason);
@@ -217,6 +221,34 @@ namespace HostelMS.Application.Interfaces
         Task<ApiResponse<List<NotificationDto>>> GetUserNotificationsAsync(Guid userId, bool unreadOnly = false);
         Task<ApiResponse<bool>> MarkAsReadAsync(Guid notificationId);
         Task<ApiResponse<int>> GetUnreadCountAsync(Guid userId);
+
+        /// <summary>
+        /// Send notifications to a recipient group (NITC requirement)
+        /// Supports sending to multiple stakeholders based on booking flow
+        /// </summary>
+        Task<ApiResponse<bool>> SendToRecipientGroupAsync(string templateCode, Dictionary<string, string> placeholders, string[] recipientGroup, Guid? bookingId = null);
+
+        /// <summary>
+        /// Send payment completion notifications to all stakeholders (NITC requirement)
+        /// Notifies: Admin, Caretaker, hostelaccounts@nitc.ac.in
+        /// </summary>
+        Task<ApiResponse<bool>> SendPaymentCompletedNotificationsAsync(Guid bookingId, decimal amount, string paymentId);
+
+        /// <summary>
+        /// Send booking approved notifications to all stakeholders (NITC requirement)
+        /// Notifies: Guest, Admin, Caretaker
+        /// </summary>
+        Task<ApiResponse<bool>> SendBookingApprovedNotificationsAsync(Guid bookingId);
+
+        /// <summary>
+        /// Send check-in confirmation notifications (NITC requirement)
+        /// </summary>
+        Task<ApiResponse<bool>> SendCheckInNotificationsAsync(Guid bookingId);
+
+        /// <summary>
+        /// Send check-out confirmation notifications (NITC requirement)
+        /// </summary>
+        Task<ApiResponse<bool>> SendCheckOutNotificationsAsync(Guid bookingId);
     }
 
     /// <summary>
@@ -385,6 +417,18 @@ namespace HostelMS.Application.Interfaces
         List<string> GetUserRoles();
         bool IsInRole(string role);
         bool IsAuthenticated();
+
+        /// <summary>
+        /// Gets the assigned hostel ID for Warden/Caretaker roles (NITC requirement)
+        /// Returns null if user is not hostel-scoped (Admin can see all)
+        /// </summary>
+        Guid? GetAssignedHostelId();
+
+        /// <summary>
+        /// Checks if the current user is hostel-scoped (Warden or Caretaker)
+        /// Hostel-scoped users can only view/manage bookings for their assigned hostel
+        /// </summary>
+        bool IsHostelScoped();
     }
 
     /// <summary>
@@ -396,5 +440,87 @@ namespace HostelMS.Application.Interfaces
         Task<Stream> DownloadAsync(string filePath);
         Task<bool> DeleteAsync(string filePath);
         string GetPublicUrl(string filePath);
+    }
+
+    /// <summary>
+    /// Impersonation service for SuperAdmin user impersonation feature
+    /// </summary>
+    public interface IImpersonationService
+    {
+        /// <summary>
+        /// Start impersonating a target user
+        /// </summary>
+        Task<ApiResponse<DTOs.SuperAdmin.ImpersonationStartResponse>> StartImpersonationAsync(
+            Guid adminUserId,
+            Guid targetUserId,
+            Domain.Enums.ImpersonationMode mode);
+
+        /// <summary>
+        /// End the current impersonation session
+        /// </summary>
+        Task<ApiResponse<bool>> EndImpersonationAsync(Guid sessionId, string reason = "manual");
+
+        /// <summary>
+        /// Get the active impersonation session for an admin user
+        /// </summary>
+        Task<ApiResponse<DTOs.SuperAdmin.ImpersonationSessionDto?>> GetActiveSessionAsync(Guid adminUserId);
+
+        /// <summary>
+        /// Get an impersonation session by ID
+        /// </summary>
+        Task<ApiResponse<DTOs.SuperAdmin.ImpersonationSessionDto?>> GetSessionByIdAsync(Guid sessionId);
+
+        /// <summary>
+        /// Validate if a session is still active and not expired
+        /// </summary>
+        Task<bool> ValidateSessionAsync(Guid sessionId);
+
+        /// <summary>
+        /// Expire all stale sessions (for background job)
+        /// </summary>
+        Task<int> ExpireStaleSessionsAsync();
+
+        /// <summary>
+        /// Get impersonation history with filtering
+        /// </summary>
+        Task<ApiResponse<PagedResponse<DTOs.SuperAdmin.ImpersonationSessionDto>>> GetHistoryAsync(
+            DTOs.SuperAdmin.ImpersonationHistoryParams historyParams);
+    }
+
+    /// <summary>
+    /// SuperAdmin service for cross-tenant operations
+    /// </summary>
+    public interface ISuperAdminService
+    {
+        /// <summary>
+        /// Get all tenants summary
+        /// </summary>
+        Task<ApiResponse<List<DTOs.SuperAdmin.TenantSummaryDto>>> GetAllTenantsAsync();
+
+        /// <summary>
+        /// Get detailed tenant information
+        /// </summary>
+        Task<ApiResponse<DTOs.SuperAdmin.TenantDetailDto>> GetTenantDetailAsync(Guid tenantId);
+
+        /// <summary>
+        /// Get all users across tenants with search/filter
+        /// </summary>
+        Task<ApiResponse<PagedResponse<DTOs.SuperAdmin.UserSummaryDto>>> GetAllUsersAsync(
+            DTOs.SuperAdmin.UserSearchParams searchParams);
+
+        /// <summary>
+        /// Get detailed user information
+        /// </summary>
+        Task<ApiResponse<DTOs.SuperAdmin.UserDetailDto>> GetUserDetailAsync(Guid userId);
+
+        /// <summary>
+        /// Get global analytics across all tenants
+        /// </summary>
+        Task<ApiResponse<DTOs.SuperAdmin.GlobalAnalyticsDto>> GetGlobalAnalyticsAsync();
+
+        /// <summary>
+        /// Get system health status
+        /// </summary>
+        Task<ApiResponse<DTOs.SuperAdmin.SystemHealthDto>> GetSystemHealthAsync();
     }
 }

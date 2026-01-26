@@ -212,19 +212,41 @@ namespace HostelMS.Domain.Enums
     }
 
     /// <summary>
-    /// User roles (predefined)
+    /// Impersonation mode for SuperAdmin user impersonation
+    /// </summary>
+    public enum ImpersonationMode
+    {
+        /// <summary>
+        /// View-only mode - all write operations are blocked
+        /// </summary>
+        ViewOnly = 0,
+
+        /// <summary>
+        /// Full access mode - can perform all actions as the impersonated user
+        /// </summary>
+        FullAccess = 1
+    }
+
+    /// <summary>
+    /// User roles (predefined) - Aligned with NITC requirements
     /// </summary>
     public static class RoleCodes
     {
+        // System roles
         public const string SuperAdmin = "SUPER_ADMIN";
         public const string TenantAdmin = "TENANT_ADMIN";
-        public const string HostelAdmin = "HOSTEL_ADMIN";
-        public const string Warden = "WARDEN";
-        public const string Caretaker = "CARETAKER";
+
+        // NITC-specific roles (as per role matrix)
+        public const string HostelAdmin = "HOSTEL_ADMIN";    // Full admin access
+        public const string Warden = "WARDEN";               // Hostel-specific management
+        public const string Caretaker = "CARETAKER";         // Operational staff
+        public const string Faculty = "FACULTY";             // Centres/Faculties - bulk bookings
+        public const string Student = "STUDENT";             // NITC Students
+        public const string Guest = "GUEST";                 // External guests (non-NITC)
+
+        // Legacy roles (kept for compatibility)
         public const string Staff = "STAFF";
         public const string DepartmentHead = "DEPT_HEAD";
-        public const string Faculty = "FACULTY";
-        public const string Guest = "GUEST";
     }
 
     /// <summary>
@@ -298,5 +320,55 @@ namespace HostelMS.Domain.Enums
         // Approval settings
         public const string ApprovalEscalationHours = "APPROVAL_ESCALATION_HOURS";
         public const string AutoApproveForFaculty = "AUTO_APPROVE_FOR_FACULTY";
+
+        // NITC-specific notification recipients (as per NITC requirements)
+        public const string HostelAccountsEmail = "HOSTEL_ACCOUNTS_EMAIL";    // hostelaccounts@nitc.ac.in
+        public const string HostelEnquiryEmail = "HOSTEL_ENQUIRY_EMAIL";      // hostelenquiry@nitc.ac.in
+        public const string HostelDuesEmail = "HOSTEL_DUES_EMAIL";            // hosteldues@nitc.ac.in
+        public const string HostelSupportEmail = "HOSTEL_SUPPORT_EMAIL";      // Supporthostels@nitc.ac.in
+        public const string SuperintendentEmail = "SUPERINTENDENT_EMAIL";     // superintendent.hostels@nitc.ac.in
+        public const string ARHostelsEmail = "AR_HOSTELS_EMAIL";              // arhostels@nitc.ac.in
+        public const string ChairpersonEmail = "CHAIRPERSON_EMAIL";           // chairperson.cow@nitc.ac.in
+    }
+
+    /// <summary>
+    /// NITC-specific notification recipient groups
+    /// Based on NITC booking flow requirements
+    /// </summary>
+    public static class NotificationRecipientGroups
+    {
+        // Payment completion notification recipients
+        public static readonly string[] PaymentCompleted = new[]
+        {
+            "ADMIN",           // Admin receives all notifications
+            "CARETAKER",       // Caretaker arranges check-in after payment
+            "HOSTEL_ACCOUNTS"  // hostelaccounts@nitc.ac.in
+        };
+
+        // Booking approval notification recipients
+        public static readonly string[] BookingApproved = new[]
+        {
+            "GUEST",           // Guest receives confirmation
+            "ADMIN",           // Admin copy
+            "CARETAKER"        // For preparation
+        };
+
+        // Check-in notification recipients
+        public static readonly string[] CheckInConfirmed = new[]
+        {
+            "GUEST",
+            "ADMIN",
+            "CARETAKER",
+            "WARDEN"
+        };
+
+        // Check-out notification recipients
+        public static readonly string[] CheckOutConfirmed = new[]
+        {
+            "GUEST",
+            "ADMIN",
+            "CARETAKER",
+            "HOSTEL_ACCOUNTS"  // For billing/settlement
+        };
     }
 }

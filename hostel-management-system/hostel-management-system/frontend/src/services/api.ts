@@ -265,6 +265,181 @@ export interface PaymentInitiationResponse {
   gatewayOrderId?: string;
 }
 
+// SuperAdmin Types
+export type ImpersonationMode = 'view_only' | 'full_access';
+
+export interface ImpersonationSessionDto {
+  id: string;
+  adminUserId: string;
+  adminUserName: string;
+  adminUserEmail: string;
+  targetUserId: string;
+  targetUserName: string;
+  targetUserEmail: string;
+  targetUserRoles: string[];
+  targetTenantId?: string;
+  targetTenantName?: string;
+  mode: ImpersonationMode;
+  modeDisplay: string;
+  startedAt: string;
+  expiresAt: string;
+  endedAt?: string;
+  endReason?: string;
+  isActive: boolean;
+  remainingMinutes: number;
+}
+
+export interface StartImpersonationRequest {
+  targetUserId: string;
+  mode: ImpersonationMode;
+}
+
+export interface ImpersonationStartResponse {
+  session: ImpersonationSessionDto;
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string;
+  impersonatedUser: UserDto;
+}
+
+export interface EndImpersonationRequest {
+  reason?: string;
+}
+
+export interface TenantSummaryDto {
+  id: string;
+  name: string;
+  code: string;
+  subdomain?: string;
+  domain?: string;
+  contactEmail?: string;
+  userCount: number;
+  hostelCount: number;
+  bookingCount: number;
+  isActive: boolean;
+  createdAt: string;
+}
+
+export interface TenantDetailDto extends TenantSummaryDto {
+  contactPhone?: string;
+  address?: string;
+  logoUrl?: string;
+  totalRevenue: number;
+  activeBookings: number;
+  totalRooms: number;
+  availableRooms: number;
+  recentUsers: UserSummaryDto[];
+  hostels: HostelSummaryDto[];
+}
+
+export interface HostelSummaryDto {
+  id: string;
+  name: string;
+  code: string;
+  type: string;
+  totalRooms: number;
+  availableRooms: number;
+  isActive: boolean;
+}
+
+export interface UserSummaryDto {
+  id: string;
+  email: string;
+  firstName: string;
+  lastName?: string;
+  fullName: string;
+  phone?: string;
+  department?: string;
+  roles: string[];
+  tenantId?: string;
+  tenantName?: string;
+  assignedHostelId?: string;
+  assignedHostelName?: string;
+  isActive: boolean;
+  lastLoginAt?: string;
+  canImpersonate: boolean;
+}
+
+export interface UserDetailDto extends UserSummaryDto {
+  employeeId?: string;
+  designation?: string;
+  profileImageUrl?: string;
+  createdAt: string;
+  bookingCount: number;
+  recentActivity: UserActivityDto[];
+}
+
+export interface UserActivityDto {
+  action: string;
+  entityType: string;
+  entityId?: string;
+  description?: string;
+  timestamp: string;
+}
+
+export interface UserSearchParams {
+  searchTerm?: string;
+  tenantId?: string;
+  role?: string;
+  isActive?: boolean;
+  page?: number;
+  pageSize?: number;
+  sortBy?: string;
+  sortDescending?: boolean;
+}
+
+export interface GlobalAnalyticsDto {
+  totalTenants: number;
+  activeTenants: number;
+  totalUsers: number;
+  activeUsers: number;
+  totalHostels: number;
+  totalRooms: number;
+  totalBookings: number;
+  activeBookings: number;
+  totalRevenue: number;
+  monthlyRevenue: number;
+  bookingsByStatus: Record<string, number>;
+  usersByRole: Record<string, number>;
+  bookingsByTenant: Record<string, number>;
+  revenueByTenant: TenantRevenueDto[];
+  dailyTrend: DailyAnalyticsDto[];
+}
+
+export interface TenantRevenueDto {
+  tenantId: string;
+  tenantName: string;
+  revenue: number;
+  bookingCount: number;
+}
+
+export interface DailyAnalyticsDto {
+  date: string;
+  newBookings: number;
+  checkins: number;
+  checkouts: number;
+  revenue: number;
+}
+
+export interface ImpersonationHistoryParams {
+  adminUserId?: string;
+  targetUserId?: string;
+  fromDate?: string;
+  toDate?: string;
+  activeOnly?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface SystemHealthDto {
+  status: string;
+  checkedAt: string;
+  services: Record<string, string>;
+  databaseLatencyMs: number;
+  memoryUsageMb: number;
+  cpuUsagePercent: number;
+}
+
 // ============================================
 // API Client Configuration
 // ============================================
@@ -287,13 +462,50 @@ class ApiClient {
   }
 
   private setupInterceptors() {
-    // Request interceptor - add auth token
+    // Request interceptor - add auth token and check view-only mode
     this.client.interceptors.request.use(
       (config: InternalAxiosRequestConfig) => {
         const token = localStorage.getItem('accessToken');
         if (token && config.headers) {
           config.headers.Authorization = `Bearer ${token}`;
         }
+
+        // Check for view-only mode and block write operations
+        const impersonationSessionId = localStorage.getItem('impersonation_session_id');
+        if (impersonationSessionId) {
+          // Parse the auth storage to check impersonation mode
+          try {
+            const authStorage = localStorage.getItem('auth-storage');
+            if (authStorage) {
+              const parsed = JSON.parse(authStorage);
+              const state = parsed?.state;
+              if (state?.isImpersonating && state?.impersonationMode === 'view_only') {
+                const method = config.method?.toUpperCase();
+                // Block write operations in view-only mode
+                if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
+                  // Allow specific endpoints even in view-only mode
+                  const allowedEndpoints = ['/superadmin/impersonate/end', '/superadmin/impersonate/validate'];
+                  const isAllowed = allowedEndpoints.some(endpoint => config.url?.includes(endpoint));
+
+                  if (!isAllowed) {
+                    return Promise.reject({
+                      response: {
+                        status: 403,
+                        data: {
+                          success: false,
+                          message: 'Write operations are not allowed in view-only impersonation mode. Switch to full access mode or end impersonation to perform this action.'
+                        }
+                      }
+                    });
+                  }
+                }
+              }
+            }
+          } catch {
+            // Ignore parse errors
+          }
+        }
+
         return config;
       },
       (error: AxiosError) => Promise.reject(error)
@@ -525,6 +737,39 @@ export const usersService = {
   update: (id: number, data: unknown) => apiClient.put<UserDto>(`/users/${id}`, data),
   deactivate: (id: number) => apiClient.patch(`/users/${id}/deactivate`),
   activate: (id: number) => apiClient.patch(`/users/${id}/activate`),
+};
+
+// SuperAdmin Service
+export const superAdminService = {
+  // Tenant Management
+  getAllTenants: () =>
+    apiClient.get<TenantSummaryDto[]>('/superadmin/tenants'),
+  getTenantDetail: (id: string) =>
+    apiClient.get<TenantDetailDto>(`/superadmin/tenants/${id}`),
+
+  // User Management (Cross-tenant)
+  getAllUsers: (params?: UserSearchParams) =>
+    apiClient.get<PagedResponse<UserSummaryDto>>('/superadmin/users', { params }),
+  getUserDetail: (id: string) =>
+    apiClient.get<UserDetailDto>(`/superadmin/users/${id}`),
+
+  // Analytics
+  getGlobalAnalytics: () =>
+    apiClient.get<GlobalAnalyticsDto>('/superadmin/analytics'),
+  getSystemHealth: () =>
+    apiClient.get<SystemHealthDto>('/superadmin/health'),
+
+  // Impersonation
+  startImpersonation: (request: StartImpersonationRequest) =>
+    apiClient.post<ImpersonationStartResponse>('/superadmin/impersonate', request),
+  endImpersonation: (request?: EndImpersonationRequest) =>
+    apiClient.post<boolean>('/superadmin/impersonate/end', request || {}),
+  getCurrentSession: () =>
+    apiClient.get<ImpersonationSessionDto | null>('/superadmin/impersonate/current'),
+  getImpersonationHistory: (params?: ImpersonationHistoryParams) =>
+    apiClient.get<PagedResponse<ImpersonationSessionDto>>('/superadmin/impersonate/history', { params }),
+  validateSession: (sessionId: string) =>
+    apiClient.get<boolean>(`/superadmin/impersonate/validate/${sessionId}`),
 };
 
 export default apiClient;

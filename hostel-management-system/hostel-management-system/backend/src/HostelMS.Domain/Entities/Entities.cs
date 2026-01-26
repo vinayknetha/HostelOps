@@ -113,6 +113,10 @@ namespace HostelMS.Domain.Entities
         public DateTime? LastLoginAt { get; set; }
         public DateTime? PasswordChangedAt { get; set; }
 
+        // Hostel assignment for Warden/Caretaker roles (NITC requirement)
+        // When set, this user can only view/manage bookings for this hostel
+        public Guid? AssignedHostelId { get; set; }
+
         // Email verification and password reset
         public string? EmailVerificationToken { get; set; }
         public DateTime? EmailVerifiedAt { get; set; }
@@ -124,6 +128,7 @@ namespace HostelMS.Domain.Entities
 
         // Navigation properties
         public virtual Tenant? Tenant { get; set; }
+        public virtual Hostel? AssignedHostel { get; set; }
         public virtual ICollection<UserRole> UserRoles { get; set; } = new List<UserRole>();
         public virtual ICollection<RefreshToken> RefreshTokens { get; set; } = new List<RefreshToken>();
     }
@@ -631,6 +636,79 @@ namespace HostelMS.Domain.Entities
         public virtual NotificationTemplate? Template { get; set; }
         public virtual User? User { get; set; }
         public virtual Booking? Booking { get; set; }
+    }
+}
+
+namespace HostelMS.Domain.Entities
+{
+    using HostelMS.Domain.Entities.Common;
+    using HostelMS.Domain.Enums;
+
+    /// <summary>
+    /// Impersonation session for SuperAdmin user impersonation feature
+    /// Tracks when a SuperAdmin impersonates another user for support purposes
+    /// </summary>
+    public class ImpersonationSession : BaseEntity
+    {
+        /// <summary>
+        /// The SuperAdmin user who is impersonating
+        /// </summary>
+        public Guid AdminUserId { get; set; }
+
+        /// <summary>
+        /// The user being impersonated
+        /// </summary>
+        public Guid TargetUserId { get; set; }
+
+        /// <summary>
+        /// The tenant of the target user (for cross-tenant visibility)
+        /// </summary>
+        public Guid? TargetTenantId { get; set; }
+
+        /// <summary>
+        /// Impersonation mode: ViewOnly or FullAccess
+        /// </summary>
+        public ImpersonationMode Mode { get; set; }
+
+        /// <summary>
+        /// When the impersonation session started
+        /// </summary>
+        public DateTime StartedAt { get; set; } = DateTime.UtcNow;
+
+        /// <summary>
+        /// When the session expires (default 1 hour from start)
+        /// </summary>
+        public DateTime ExpiresAt { get; set; }
+
+        /// <summary>
+        /// When the session was ended (null if still active or expired naturally)
+        /// </summary>
+        public DateTime? EndedAt { get; set; }
+
+        /// <summary>
+        /// Reason for ending the session: "manual", "expired", "new_session"
+        /// </summary>
+        public string? EndReason { get; set; }
+
+        /// <summary>
+        /// IP address from which impersonation was initiated
+        /// </summary>
+        public string? IpAddress { get; set; }
+
+        /// <summary>
+        /// User agent of the browser/client
+        /// </summary>
+        public string? UserAgent { get; set; }
+
+        /// <summary>
+        /// Whether the session is currently active
+        /// </summary>
+        public bool IsActive => EndedAt == null && ExpiresAt > DateTime.UtcNow;
+
+        // Navigation properties
+        public virtual User? AdminUser { get; set; }
+        public virtual User? TargetUser { get; set; }
+        public virtual Tenant? TargetTenant { get; set; }
     }
 }
 

@@ -28,6 +28,9 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const UserSettingsPage = lazy(() => import('./pages/UserSettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 
+// SuperAdmin pages
+const SuperAdminDashboardPage = lazy(() => import('./pages/SuperAdminDashboardPage'));
+
 // Query Client configuration
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -57,15 +60,37 @@ interface ProtectedRouteProps {
 }
 
 const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles }) => {
-  const { isAuthenticated, user, isLoading } = useAuthStore();
+  const { isAuthenticated, user, isLoading, accessToken, logout } = useAuthStore();
   const location = useLocation();
+
+  // Check for corrupted auth state: isAuthenticated but no token
+  const hasToken = accessToken || localStorage.getItem('accessToken');
+  const isCorruptedState = isAuthenticated && !hasToken;
+
+  // Handle corrupted auth state in useEffect to avoid setState during render
+  useEffect(() => {
+    if (isCorruptedState) {
+      logout();
+    }
+  }, [isCorruptedState, logout]);
 
   if (isLoading) {
     return <PageLoader />;
   }
 
+  // If auth state is corrupted, redirect to login
+  if (isCorruptedState) {
+    return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location }} replace />;
+  }
+
+  // SuperAdmin should be redirected to /superadmin if they try to access /dashboard
+  const isSuperAdmin = user?.roles?.includes('SUPER_ADMIN');
+  if (isSuperAdmin && location.pathname === '/dashboard') {
+    return <Navigate to="/superadmin" replace />;
   }
 
   if (allowedRoles && allowedRoles.length > 0) {
@@ -80,7 +105,7 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles 
 
 // Public Route wrapper (redirects authenticated users)
 const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, isLoading } = useAuthStore();
+  const { isAuthenticated, isLoading, user } = useAuthStore();
   const location = useLocation();
 
   if (isLoading) {
@@ -88,7 +113,10 @@ const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   }
 
   if (isAuthenticated) {
-    const from = (location.state as { from?: { pathname: string } })?.from?.pathname || '/dashboard';
+    // SuperAdmin goes to /superadmin, others go to /dashboard or their previous location
+    const isSuperAdmin = user?.roles?.includes('SUPER_ADMIN');
+    const defaultRedirect = isSuperAdmin ? '/superadmin' : '/dashboard';
+    const from = (location.state as { from?: { pathname: string } })?.from?.pathname || defaultRedirect;
     return <Navigate to={from} replace />;
   }
 
@@ -177,6 +205,16 @@ const App: React.FC = () => {
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/user-settings" element={<UserSettingsPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
+
+                {/* SuperAdmin routes */}
+                <Route
+                  path="/superadmin"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN']}>
+                      <SuperAdminDashboardPage />
+                    </ProtectedRoute>
+                  }
+                />
               </Route>
 
               {/* Catch all - redirect to dashboard or login */}

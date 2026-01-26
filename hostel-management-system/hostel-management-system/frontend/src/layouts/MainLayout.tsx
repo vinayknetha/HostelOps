@@ -3,6 +3,8 @@ import { Link, useLocation, Outlet, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { cn, Button, Avatar, Badge, IconButton, Icons } from '../components/ui';
 import { useAuthStore, useUIStore } from '../store';
+import { ImpersonationBanner } from '../components/ImpersonationBanner';
+import { authFetch } from '../utils/authFetch';
 
 // Navigation items configuration
 const navigationItems = [
@@ -62,6 +64,22 @@ const navigationItems = [
   },
 ];
 
+// SuperAdmin-only navigation items
+const superAdminNavItems = [
+  {
+    label: 'SuperAdmin',
+    icon: Icons.Shield,
+    path: '/superadmin',
+    roles: ['SUPER_ADMIN'],
+  },
+  {
+    label: 'User Browser',
+    icon: Icons.Search,
+    path: '/superadmin/users',
+    roles: ['SUPER_ADMIN'],
+  },
+];
+
 // Sidebar Component
 const Sidebar: React.FC = () => {
   const location = useLocation();
@@ -81,20 +99,36 @@ const Sidebar: React.FC = () => {
         const isWarden = hasAnyRole(['WARDEN', 'CARETAKER']);
         const hostelId = isWarden && user?.hostelId ? user.hostelId : null;
         const hostelParam = hostelId ? `?hostelId=${hostelId}` : '';
-        
+
+        // Helper to extract count from response (handles wrapped and paginated responses)
+        const extractCount = (res: unknown): number => {
+          if (Array.isArray(res)) return res.length;
+          if (res && typeof res === 'object' && 'data' in res) {
+            const data = (res as { data: unknown }).data;
+            if (Array.isArray(data)) return data.length;
+            // Handle paginated response { data: { items: [...], totalCount, ... } }
+            if (data && typeof data === 'object') {
+              const paged = data as { totalCount?: number; items?: unknown[] };
+              if (typeof paged.totalCount === 'number') return paged.totalCount;
+              if (Array.isArray(paged.items)) return paged.items.length;
+            }
+          }
+          return 0;
+        };
+
         const [bookingsRes, approvalsRes, roomsRes, guestsRes, hostelsRes] = await Promise.all([
-          fetch(`/api/v1/bookings${hostelParam}`).then(r => r.json()).catch(() => []),
-          fetch('/api/v1/approvals').then(r => r.json()).catch(() => []),
-          fetch(`/api/v1/rooms${hostelParam}`).then(r => r.json()).catch(() => []),
-          fetch(`/api/v1/guests${hostelParam}`).then(r => r.json()).catch(() => []),
-          fetch('/api/v1/hostels').then(r => r.json()).catch(() => []),
+          authFetch(`/api/v1/bookings${hostelParam}`).then(r => r.json()).catch(() => []),
+          authFetch('/api/v1/approvals').then(r => r.json()).catch(() => []),
+          authFetch(`/api/v1/rooms${hostelParam}`).then(r => r.json()).catch(() => []),
+          authFetch(`/api/v1/guests${hostelParam}`).then(r => r.json()).catch(() => []),
+          authFetch('/api/v1/hostels').then(r => r.json()).catch(() => []),
         ]);
         setCounts({
-          bookings: Array.isArray(bookingsRes) ? bookingsRes.length : 0,
-          pendingApprovals: Array.isArray(approvalsRes) ? approvalsRes.length : 0,
-          rooms: Array.isArray(roomsRes) ? roomsRes.length : 0,
-          guests: Array.isArray(guestsRes) ? guestsRes.length : 0,
-          hostels: Array.isArray(hostelsRes) ? hostelsRes.length : 0,
+          bookings: extractCount(bookingsRes),
+          pendingApprovals: extractCount(approvalsRes),
+          rooms: extractCount(roomsRes),
+          guests: extractCount(guestsRes),
+          hostels: extractCount(hostelsRes),
         });
       } catch (error) {
         console.error('Error fetching counts:', error);
@@ -103,7 +137,7 @@ const Sidebar: React.FC = () => {
     fetchCounts();
     const interval = setInterval(fetchCounts, 30000);
     return () => clearInterval(interval);
-  }, [user?.hostelId, hasAnyRole]);
+  }, [user?.hostelId]);
 
   const getNavItemsWithCounts = () => navigationItems.map(item => {
     if (item.label === 'Bookings') return { ...item, badge: counts.bookings || undefined };
@@ -115,12 +149,15 @@ const Sidebar: React.FC = () => {
   });
 
   const filteredNavItems = getNavItemsWithCounts().filter(item => hasAnyRole(item.roles));
+  const filteredSuperAdminItems = superAdminNavItems.filter(item => hasAnyRole(item.roles));
+  const { isImpersonating } = useAuthStore();
 
   return (
     <aside
       className={cn(
-        'fixed left-0 top-0 z-40 h-screen bg-white dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-800 transition-all duration-300',
-        sidebarCollapsed ? 'w-20' : 'w-64'
+        'fixed left-0 z-40 h-screen bg-white dark:bg-neutral-900 border-r border-neutral-200 dark:border-neutral-800 transition-all duration-300',
+        sidebarCollapsed ? 'w-20' : 'w-64',
+        isImpersonating ? 'top-[88px]' : 'top-0'
       )}
     >
       {/* Logo */}
@@ -192,6 +229,46 @@ const Sidebar: React.FC = () => {
             </Link>
           );
         })}
+
+        {/* SuperAdmin Section */}
+        {filteredSuperAdminItems.length > 0 && (
+          <>
+            <div className="my-3 border-t border-neutral-200 dark:border-neutral-800" />
+            {!sidebarCollapsed && (
+              <div className="px-3 py-1 text-xs font-semibold text-neutral-400 uppercase tracking-wider">
+                SuperAdmin
+              </div>
+            )}
+            {filteredSuperAdminItems.map((item) => {
+              const isActive = location.pathname === item.path || (item.path !== '/superadmin' && location.pathname.startsWith(`${item.path}`));
+              const Icon = item.icon;
+
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={cn(
+                    'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group relative',
+                    isActive
+                      ? 'bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300'
+                      : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white'
+                  )}
+                >
+                  <Icon className={cn('w-5 h-5 flex-shrink-0', isActive && 'text-purple-600 dark:text-purple-400')} />
+                  {!sidebarCollapsed && (
+                    <span className="font-medium flex-1">{item.label}</span>
+                  )}
+                  {/* Tooltip for collapsed state */}
+                  {sidebarCollapsed && (
+                    <div className="absolute left-full ml-2 px-2 py-1 bg-neutral-900 text-white text-sm rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50">
+                      {item.label}
+                    </div>
+                  )}
+                </Link>
+              );
+            })}
+          </>
+        )}
       </nav>
 
       {/* User section */}
@@ -225,7 +302,7 @@ interface NotificationItem {
 
 const Header: React.FC = () => {
   const navigate = useNavigate();
-  const { user, logout } = useAuthStore();
+  const { user, logout, isImpersonating } = useAuthStore();
   const { sidebarCollapsed, setTheme, theme } = useUIStore();
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
@@ -236,9 +313,11 @@ const Header: React.FC = () => {
     if (!user?.id) return;
     setLoadingNotifications(true);
     try {
-      const res = await fetch(`/api/v1/notifications?userId=${user.id}`);
+      const res = await authFetch(`/api/v1/notifications?userId=${user.id}`);
       if (res.ok) {
-        const data = await res.json();
+        const response = await res.json();
+        // Handle both wrapped response { data: [...] } and raw array
+        const data = Array.isArray(response) ? response : (response.data || []);
         setNotifications(data);
       }
     } catch (error) {
@@ -258,7 +337,7 @@ const Header: React.FC = () => {
 
   const markAsRead = async (id: string) => {
     try {
-      await fetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
+      await authFetch(`/api/v1/notifications/${id}/read`, { method: 'PATCH' });
       setNotifications(prev => prev.map(n => n.id === id ? { ...n, readat: new Date().toISOString() } : n));
     } catch (error) {
       console.error('Error marking notification as read:', error);
@@ -286,8 +365,9 @@ const Header: React.FC = () => {
   return (
     <header
       className={cn(
-        'fixed top-0 right-0 z-30 h-16 bg-white/80 dark:bg-neutral-900/80 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800 transition-all duration-300',
-        sidebarCollapsed ? 'left-20' : 'left-64'
+        'fixed right-0 z-30 h-16 bg-white/80 dark:bg-neutral-900/80 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800 transition-all duration-300',
+        sidebarCollapsed ? 'left-20' : 'left-64',
+        isImpersonating ? 'top-[88px]' : 'top-0'
       )}
     >
       <div className="flex items-center justify-end h-full px-6">
@@ -456,18 +536,123 @@ const Header: React.FC = () => {
   );
 };
 
+// SuperAdmin Header Component (simplified, no sidebar dependency)
+const SuperAdminHeader: React.FC = () => {
+  const navigate = useNavigate();
+  const { user, logout } = useAuthStore();
+  const { setTheme, theme } = useUIStore();
+  const [showUserMenu, setShowUserMenu] = useState(false);
+
+  const handleLogout = () => {
+    logout();
+    navigate('/login');
+  };
+
+  return (
+    <header className="fixed left-0 right-0 top-0 z-30 h-16 bg-white/80 dark:bg-neutral-900/80 backdrop-blur-xl border-b border-neutral-200 dark:border-neutral-800">
+      <div className="flex items-center justify-between h-full px-6">
+        {/* Logo */}
+        <Link to="/superadmin" className="flex items-center gap-3">
+          <div className="w-10 h-10 bg-gradient-to-br from-purple-600 to-purple-800 rounded-xl flex items-center justify-center flex-shrink-0">
+            <Icons.Shield className="w-6 h-6 text-white" />
+          </div>
+          <div className="flex flex-col">
+            <span className="font-bold text-neutral-900 dark:text-white">NITC HMS</span>
+            <span className="text-xs text-neutral-500">SuperAdmin Console</span>
+          </div>
+        </Link>
+
+        {/* Actions */}
+        <div className="flex items-center gap-2">
+          {/* Theme Toggle */}
+          <IconButton
+            icon={theme === 'dark' ? <Icons.Sun className="w-5 h-5" /> : <Icons.Moon className="w-5 h-5" />}
+            aria-label="Toggle theme"
+            onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          />
+
+          {/* User Menu */}
+          <div className="relative ml-2">
+            <button
+              onClick={() => setShowUserMenu(!showUserMenu)}
+              className="flex items-center gap-2 p-1.5 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
+            >
+              <Avatar name={user?.displayName} size="sm" />
+              <span className="text-sm font-medium text-neutral-700 dark:text-neutral-300 hidden sm:block">
+                {user?.displayName}
+              </span>
+              <Icons.ChevronDown className="w-4 h-4 text-neutral-500" />
+            </button>
+            <AnimatePresence>
+              {showUserMenu && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 10 }}
+                  className="absolute right-0 mt-2 w-56 bg-white dark:bg-neutral-800 rounded-xl shadow-xl border border-neutral-200 dark:border-neutral-700 overflow-hidden"
+                >
+                  <div className="p-4 border-b border-neutral-200 dark:border-neutral-700">
+                    <p className="font-semibold">{user?.displayName}</p>
+                    <p className="text-sm text-neutral-500">{user?.email}</p>
+                    <span className="mt-2 inline-flex px-2 py-0.5 text-xs font-medium rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-300">
+                      SuperAdmin
+                    </span>
+                  </div>
+                  <div className="p-2">
+                    <button
+                      onClick={handleLogout}
+                      className="flex items-center gap-2 px-3 py-2 text-sm rounded-lg hover:bg-error-50 dark:hover:bg-error-900/20 text-error-600 w-full"
+                    >
+                      <Icons.LogOut className="w-4 h-4" />
+                      Logout
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </div>
+    </header>
+  );
+};
+
 // Main Layout Component
 const MainLayout: React.FC = () => {
   const { sidebarCollapsed } = useUIStore();
+  const { isImpersonating, hasAnyRole } = useAuthStore();
+  const location = useLocation();
 
+  // Check if current user is SuperAdmin - they get simplified layout without sidebar
+  const isSuperAdmin = hasAnyRole(['SUPER_ADMIN']);
+
+  // SuperAdmin gets a simplified full-width layout without sidebar on ALL routes
+  if (isSuperAdmin) {
+    return (
+      <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950">
+        <SuperAdminHeader />
+        <main className="min-h-screen pt-16">
+          <div className="p-6">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Regular layout with sidebar for all other users/routes
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950">
+      {/* Impersonation Banner - fixed at top */}
+      <ImpersonationBanner />
+
       <Sidebar />
       <Header />
       <main
         className={cn(
-          'pt-16 min-h-screen transition-all duration-300',
-          sidebarCollapsed ? 'pl-20' : 'pl-64'
+          'min-h-screen transition-all duration-300',
+          sidebarCollapsed ? 'pl-20' : 'pl-64',
+          isImpersonating ? 'pt-[104px]' : 'pt-16'
         )}
       >
         <div className="p-6">

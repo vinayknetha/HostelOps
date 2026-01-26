@@ -217,6 +217,69 @@ namespace HostelMS.API.Filters
     public class AllowAnonymousAttribute : Attribute { }
 
     // =============================================================================
+    // ENFORCE VIEW-ONLY MODE FILTER (for SuperAdmin impersonation)
+    // =============================================================================
+    /// <summary>
+    /// Blocks write operations (POST, PUT, PATCH, DELETE) when user is impersonating in ViewOnly mode
+    /// </summary>
+    public class EnforceViewOnlyModeAttribute : ActionFilterAttribute
+    {
+        public override void OnActionExecuting(ActionExecutingContext context)
+        {
+            // Skip check if endpoint is marked with AllowInViewOnlyMode
+            var endpoint = context.HttpContext.GetEndpoint();
+            if (endpoint?.Metadata.GetMetadata<AllowInViewOnlyModeAttribute>() != null)
+            {
+                return;
+            }
+
+            // Also check at controller/method level
+            var controllerActionDescriptor = context.ActionDescriptor as Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor;
+            if (controllerActionDescriptor != null)
+            {
+                var hasAllowAttribute = controllerActionDescriptor.MethodInfo
+                    .GetCustomAttributes(typeof(AllowInViewOnlyModeAttribute), true).Any() ||
+                    controllerActionDescriptor.ControllerTypeInfo
+                    .GetCustomAttributes(typeof(AllowInViewOnlyModeAttribute), true).Any();
+
+                if (hasAllowAttribute)
+                {
+                    return;
+                }
+            }
+
+            // Check if user is impersonating in ViewOnly mode
+            var impersonationModeClaim = context.HttpContext.User.FindFirst("impersonation_mode")?.Value;
+
+            if (!string.IsNullOrEmpty(impersonationModeClaim) &&
+                impersonationModeClaim.Equals("ViewOnly", StringComparison.OrdinalIgnoreCase))
+            {
+                var method = context.HttpContext.Request.Method;
+
+                // Block write operations
+                if (method is "POST" or "PUT" or "PATCH" or "DELETE")
+                {
+                    context.Result = new ObjectResult(new ApiResponse<object>
+                    {
+                        Success = false,
+                        Message = "Write operations are not allowed in view-only impersonation mode. " +
+                                  "Switch to full access mode or end impersonation to perform this action."
+                    })
+                    {
+                        StatusCode = StatusCodes.Status403Forbidden
+                    };
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Attribute to skip view-only mode enforcement on specific endpoints
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+    public class AllowInViewOnlyModeAttribute : Attribute { }
+
+    // =============================================================================
     // AUDIT SERVICE INTERFACE & ENTRY
     // =============================================================================
     public interface IAuditService

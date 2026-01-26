@@ -3,6 +3,78 @@ import { persist, createJSONStorage } from 'zustand/middleware';
 import { UserDto, HostelDto, BookingDto } from '../services/api';
 
 // ============================================
+// NITC Role Constants (per NITC role matrix)
+// ============================================
+export const ROLES = {
+  SUPER_ADMIN: 'SUPER_ADMIN',
+  TENANT_ADMIN: 'TENANT_ADMIN',
+  HOSTEL_ADMIN: 'HOSTEL_ADMIN',
+  WARDEN: 'WARDEN',
+  CARETAKER: 'CARETAKER',
+  FACULTY: 'FACULTY',
+  STUDENT: 'STUDENT',
+  GUEST: 'GUEST',
+  STAFF: 'STAFF', // Legacy
+} as const;
+
+// ============================================
+// NITC Permission Groups (per NITC role matrix)
+// ============================================
+export const PERMISSIONS = {
+  // Full admin access
+  ADMIN_ROLES: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN],
+
+  // Can approve/reject bookings - Only Admin and Warden
+  CAN_APPROVE_BOOKINGS: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN, ROLES.WARDEN],
+
+  // Can view hostel-specific bookings - Admin, Warden, Caretaker, Faculty
+  CAN_VIEW_HOSTEL_BOOKINGS: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN, ROLES.WARDEN, ROLES.CARETAKER, ROLES.FACULTY],
+
+  // Can assign rooms - Admin, Warden, Caretaker
+  CAN_ASSIGN_ROOMS: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN, ROLES.WARDEN, ROLES.CARETAKER],
+
+  // Can confirm check-in/out - Everyone (self-service for own bookings, staff for all)
+  CAN_CHECK_IN_OUT: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN, ROLES.WARDEN, ROLES.CARETAKER],
+
+  // Can update room status - Admin, Warden, Caretaker
+  CAN_UPDATE_ROOM_STATUS: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN, ROLES.WARDEN, ROLES.CARETAKER],
+
+  // Can generate reports - Admin, Warden, Caretaker
+  CAN_GENERATE_REPORTS: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN, ROLES.WARDEN, ROLES.CARETAKER],
+
+  // Can manage users - Admin only
+  CAN_MANAGE_USERS: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN],
+
+  // Can create bulk bookings - Admin and Faculty
+  CAN_CREATE_BULK_BOOKINGS: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN, ROLES.FACULTY],
+
+  // Can block rooms - Admin only
+  CAN_BLOCK_ROOMS: [ROLES.SUPER_ADMIN, ROLES.TENANT_ADMIN, ROLES.HOSTEL_ADMIN],
+} as const;
+
+// ============================================
+// Impersonation Types
+// ============================================
+export type ImpersonationMode = 'view_only' | 'full_access';
+
+export interface ImpersonationSession {
+  id: string;
+  adminUserId: string;
+  adminUserName: string;
+  targetUserId: string;
+  targetUserName: string;
+  targetUserEmail: string;
+  targetUserRoles: string[];
+  targetTenantId?: string;
+  targetTenantName?: string;
+  mode: ImpersonationMode;
+  startedAt: string;
+  expiresAt: string;
+  isActive: boolean;
+  remainingMinutes: number;
+}
+
+// ============================================
 // Auth Store
 // ============================================
 interface AuthState {
@@ -11,7 +83,16 @@ interface AuthState {
   refreshToken: string | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  
+
+  // Impersonation state
+  isImpersonating: boolean;
+  impersonationMode: ImpersonationMode | null;
+  impersonationSessionId: string | null;
+  impersonationExpiresAt: string | null;
+  originalUser: UserDto | null;
+  originalAccessToken: string | null;
+  originalRefreshToken: string | null;
+
   // Actions
   setUser: (user: UserDto | null) => void;
   setTokens: (accessToken: string, refreshToken: string) => void;
@@ -20,25 +101,45 @@ interface AuthState {
   setLoading: (isLoading: boolean) => void;
   hasRole: (role: string) => boolean;
   hasAnyRole: (roles: string[]) => boolean;
+
+  // Impersonation actions
+  startImpersonation: (
+    session: ImpersonationSession,
+    impersonatedUser: UserDto,
+    accessToken: string,
+    refreshToken: string
+  ) => void;
+  endImpersonation: () => void;
+  isViewOnlyMode: () => boolean;
 }
 
 export const useAuthStore = create<AuthState>()(
   persist(
     (set, get) => ({
       user: null,
-      accessToken: null,
-      refreshToken: null,
+      // Restore tokens from localStorage on initialization
+      accessToken: typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null,
+      refreshToken: typeof window !== 'undefined' ? localStorage.getItem('refreshToken') : null,
       isAuthenticated: false,
       isLoading: false,
 
+      // Impersonation state
+      isImpersonating: false,
+      impersonationMode: null,
+      impersonationSessionId: null,
+      impersonationExpiresAt: null,
+      originalUser: null,
+      originalAccessToken: null,
+      originalRefreshToken: null,
+
       setUser: (user) => set({ user, isAuthenticated: !!user }),
-      
+
       setTokens: (accessToken, refreshToken) => {
         localStorage.setItem('accessToken', accessToken);
         localStorage.setItem('refreshToken', refreshToken);
         set({ accessToken, refreshToken });
       },
-      
+
       login: (user, accessToken, refreshToken) => {
         localStorage.setItem('accessToken', accessToken);
         localStorage.setItem('refreshToken', refreshToken);
@@ -50,7 +151,7 @@ export const useAuthStore = create<AuthState>()(
           isLoading: false,
         });
       },
-      
+
       logout: () => {
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
@@ -59,19 +160,96 @@ export const useAuthStore = create<AuthState>()(
           accessToken: null,
           refreshToken: null,
           isAuthenticated: false,
+          // Clear impersonation state on logout
+          isImpersonating: false,
+          impersonationMode: null,
+          impersonationSessionId: null,
+          impersonationExpiresAt: null,
+          originalUser: null,
+          originalAccessToken: null,
+          originalRefreshToken: null,
         });
       },
-      
+
       setLoading: (isLoading) => set({ isLoading }),
-      
+
       hasRole: (role) => {
         const { user } = get();
         return user?.roles?.includes(role) ?? false;
       },
-      
+
       hasAnyRole: (roles) => {
         const { user } = get();
         return roles.some(role => user?.roles?.includes(role)) ?? false;
+      },
+
+      // Impersonation actions
+      startImpersonation: (session, impersonatedUser, accessToken, refreshToken) => {
+        const currentState = get();
+
+        // Store original user and tokens
+        set({
+          originalUser: currentState.user,
+          originalAccessToken: currentState.accessToken,
+          originalRefreshToken: currentState.refreshToken,
+
+          // Set impersonated user and tokens
+          user: impersonatedUser,
+          accessToken: accessToken,
+          refreshToken: refreshToken,
+
+          // Set impersonation state
+          isImpersonating: true,
+          impersonationMode: session.mode === 'view_only' ? 'view_only' : 'full_access',
+          impersonationSessionId: session.id,
+          impersonationExpiresAt: session.expiresAt,
+        });
+
+        // Update localStorage with impersonation tokens
+        localStorage.setItem('accessToken', accessToken);
+        localStorage.setItem('refreshToken', refreshToken);
+        localStorage.setItem('impersonation_session_id', session.id);
+      },
+
+      endImpersonation: () => {
+        const currentState = get();
+
+        if (!currentState.isImpersonating || !currentState.originalUser) {
+          return;
+        }
+
+        // Restore original user and tokens
+        const originalAccessToken = currentState.originalAccessToken;
+        const originalRefreshToken = currentState.originalRefreshToken;
+
+        set({
+          user: currentState.originalUser,
+          accessToken: originalAccessToken,
+          refreshToken: originalRefreshToken,
+
+          // Clear impersonation state
+          isImpersonating: false,
+          impersonationMode: null,
+          impersonationSessionId: null,
+          impersonationExpiresAt: null,
+          originalUser: null,
+          originalAccessToken: null,
+          originalRefreshToken: null,
+        });
+
+        // Restore localStorage tokens
+        if (originalAccessToken) {
+          localStorage.setItem('accessToken', originalAccessToken);
+        }
+        if (originalRefreshToken) {
+          localStorage.setItem('refreshToken', originalRefreshToken);
+        }
+        localStorage.removeItem('impersonation_session_id');
+      },
+
+      isViewOnlyMode: () => {
+        const { isImpersonating, impersonationMode } = get();
+        return isImpersonating && impersonationMode === 'view_only';
       },
     }),
     {
@@ -80,7 +258,27 @@ export const useAuthStore = create<AuthState>()(
       partialize: (state) => ({
         user: state.user,
         isAuthenticated: state.isAuthenticated,
+        // Also persist tokens to keep in sync
+        accessToken: state.accessToken,
+        refreshToken: state.refreshToken,
+        // Persist impersonation state
+        isImpersonating: state.isImpersonating,
+        impersonationMode: state.impersonationMode,
+        impersonationSessionId: state.impersonationSessionId,
+        impersonationExpiresAt: state.impersonationExpiresAt,
+        originalUser: state.originalUser,
+        originalAccessToken: state.originalAccessToken,
+        originalRefreshToken: state.originalRefreshToken,
       }),
+      onRehydrateStorage: () => (state) => {
+        // When rehydrating, ensure tokens are also in localStorage for the API client
+        if (state?.accessToken) {
+          localStorage.setItem('accessToken', state.accessToken);
+        }
+        if (state?.refreshToken) {
+          localStorage.setItem('refreshToken', state.refreshToken);
+        }
+      },
     }
   )
 );
