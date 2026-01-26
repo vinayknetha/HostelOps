@@ -194,7 +194,26 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
         const response = await fetch('/api/v1/hostels');
         if (response.ok) {
           const data = await response.json();
-          setHostels(data);
+          // API returns {success, data: {items, ...}, message}
+          if (data.success && data.data?.items) {
+            // Map camelCase API response to lowercase frontend types
+            const mappedHostels = data.data.items.map((h: Record<string, unknown>) => ({
+              hostelid: h.id,
+              hostelcode: h.hostelCode,
+              hostelname: h.hostelName,
+              hosteltype: h.hostelType,
+              description: h.description || '',
+              address: h.address || '',
+              totalrooms: h.totalRooms || 0,
+              totalbeds: h.totalBeds || 0,
+              contactphone: h.contactPhone || '',
+              contactemail: h.contactEmail || '',
+              isactive: h.isActive ?? true,
+            }));
+            setHostels(mappedHostels);
+          } else if (Array.isArray(data)) {
+            setHostels(data);
+          }
         }
       } catch (err) {
         console.error('Failed to fetch hostels');
@@ -1240,7 +1259,28 @@ const HostelsSection: React.FC = () => {
         const response = await fetch('/api/v1/hostels');
         if (response.ok) {
           const data = await response.json();
-          setHostels(data);
+          // API returns {success, data: {items, ...}, message}
+          if (data.success && data.data?.items) {
+            // Map camelCase API response to lowercase frontend types
+            const mappedHostels = data.data.items.map((h: Record<string, unknown>) => ({
+              hostelid: h.id,
+              hostelcode: h.hostelCode,
+              hostelname: h.hostelName,
+              hosteltype: h.hostelType,
+              description: h.description || '',
+              address: h.address || '',
+              totalrooms: h.totalRooms || 0,
+              totalbeds: h.totalBeds || 0,
+              contactphone: h.contactPhone || '',
+              contactemail: h.contactEmail || '',
+              isactive: h.isActive ?? true,
+            }));
+            setHostels(mappedHostels);
+          } else if (Array.isArray(data)) {
+            setHostels(data);
+          } else {
+            setHostels(mockHostelsFromDB);
+          }
         } else {
           setHostels(mockHostelsFromDB);
         }

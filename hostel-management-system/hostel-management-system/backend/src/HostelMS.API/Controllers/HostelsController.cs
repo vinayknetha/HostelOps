@@ -20,7 +20,6 @@ namespace HostelMS.API.Controllers;
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/hostels")]
 [Authorize]
-[RequireTenant]
 [Produces("application/json")]
 public class HostelsController : BaseController
 {

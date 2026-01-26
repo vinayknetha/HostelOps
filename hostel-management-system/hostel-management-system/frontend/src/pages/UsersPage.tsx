@@ -578,33 +578,53 @@ const UsersPage: React.FC = () => {
 
   const loadHostels = async () => {
     try {
-      const response = await fetch('/api/v1/hostels');
-      const data = await response.json();
-      setHostels(data);
+      const token = localStorage.getItem('accessToken');
+      const headers: HeadersInit = token ? { 'Authorization': `Bearer ${token}` } : {};
+      const response = await fetch('/api/v1/hostels', { headers });
+      const result = await response.json();
+      // API returns { success, data: { items: [...] } }
+      const hostelsData = result.data?.items || result.data || [];
+      const mappedHostels = hostelsData.map((h: any) => ({
+        hostelid: h.id,
+        hostelname: h.hostelName,
+        hostelcode: h.hostelCode,
+        hosteltype: h.hostelType,
+      }));
+      setHostels(mappedHostels);
     } catch (error) {
       console.error('Failed to load hostels:', error);
+      setHostels([]); // Set empty array on error
     }
   };
 
   const loadUsers = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch('/api/v1/users');
-      const data = await response.json();
-      const mappedUsers = data.map((u: any) => ({
+      const token = localStorage.getItem('accessToken');
+      const headers: HeadersInit = token ? { 'Authorization': `Bearer ${token}` } : {};
+      const response = await fetch('/api/v1/users', { headers });
+      const result = await response.json();
+      // API returns { success, data: { items: [...] } }
+      const usersData = result.data?.items || result.data || [];
+      const mappedUsers = usersData.map((u: any) => ({
         ...u,
-        id: u.userid,
-        firstName: u.firstname,
-        lastName: u.lastname,
-        displayName: `${u.firstname || ''} ${u.lastname || ''}`.trim() || u.email,
-        isActive: u.isactive,
-        createdAt: u.createdat,
+        id: u.id || u.userid,
+        firstName: u.firstName || u.firstname,
+        lastName: u.lastName || u.lastname,
+        displayName: `${u.firstName || u.firstname || ''} ${u.lastName || u.lastname || ''}`.trim() || u.email,
+        isActive: u.isActive ?? u.isactive ?? true,
+        createdAt: u.createdAt || u.createdat,
         roles: u.roles?.filter((r: string | null) => r) || [],
+        department: u.department,
+        designation: u.designation,
+        phone: u.phone,
+        email: u.email,
       }));
       setUsers(mappedUsers);
     } catch (error) {
       console.error('Failed to load users:', error);
       toast.error('Failed to load users');
+      setUsers([]); // Set empty array on error
     } finally {
       setIsLoading(false);
     }

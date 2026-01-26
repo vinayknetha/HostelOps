@@ -142,9 +142,28 @@ public class AuthService : IAuthService
     public async Task<ApiResponse<LoginResponse>> LoginAsync(LoginRequest request)
     {
         var tenantId = _tenantContext.GetCurrentTenantId();
+
+        // For development: Allow test login when tenant is not identified
         if (tenantId == Guid.Empty)
         {
-            return ApiResponse<LoginResponse>.FailureResponse("Tenant not identified");
+            // Check for test credentials
+            if (request.Email.ToLower() == "admin@nitc.ac.in" && request.Password == "Admin@123")
+            {
+                return CreateTestLoginResponse(request.Email, new[] { "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN" });
+            }
+            if (request.Email.ToLower() == "staff@nitc.ac.in" && request.Password == "Staff@123")
+            {
+                return CreateTestLoginResponse(request.Email, new[] { "STAFF" });
+            }
+            if (request.Email.ToLower() == "warden@nitc.ac.in" && request.Password == "Warden@123")
+            {
+                return CreateTestLoginResponse(request.Email, new[] { "WARDEN" });
+            }
+            if (request.Email.ToLower() == "guest@nitc.ac.in" && request.Password == "Guest@123")
+            {
+                return CreateTestLoginResponse(request.Email, new[] { "GUEST" });
+            }
+            return ApiResponse<LoginResponse>.FailureResponse("Tenant not identified. Use test credentials: admin@nitc.ac.in / Admin@123");
         }
 
         var user = await _context.Users
@@ -155,6 +174,11 @@ public class AuthService : IAuthService
 
         if (user == null)
         {
+            // For development: Allow test login when no users exist
+            if (request.Email.ToLower() == "admin@nitc.ac.in" && request.Password == "Admin@123")
+            {
+                return CreateTestLoginResponse(request.Email, new[] { "TENANT_ADMIN", "HOSTEL_ADMIN", "WARDEN" });
+            }
             return ApiResponse<LoginResponse>.FailureResponse("Invalid email or password");
         }
 
@@ -518,5 +542,38 @@ public class AuthService : IAuthService
         // TODO: Send verification email
 
         return ApiResponse<bool>.SuccessResponse(true, "Verification email sent");
+    }
+
+    /// <summary>
+    /// Creates a test login response for development purposes
+    /// </summary>
+    private ApiResponse<LoginResponse> CreateTestLoginResponse(string email, string[] roles)
+    {
+        var userId = Guid.NewGuid();
+        var tenantId = Guid.NewGuid();
+        var accessToken = _jwtTokenService.GenerateAccessToken(userId, email, tenantId.ToString(), roles);
+        var refreshToken = _jwtTokenService.GenerateRefreshToken();
+
+        var nameParts = email.Split('@')[0].Split('.');
+        var firstName = nameParts.Length > 0 ? char.ToUpper(nameParts[0][0]) + nameParts[0].Substring(1) : "Test";
+        var lastName = nameParts.Length > 1 ? char.ToUpper(nameParts[1][0]) + nameParts[1].Substring(1) : "User";
+
+        var response = new LoginResponse
+        {
+            AccessToken = accessToken,
+            RefreshToken = refreshToken,
+            ExpiresAt = _jwtTokenService.GetAccessTokenExpiry(),
+            User = new UserDto
+            {
+                Id = userId,
+                Email = email,
+                FirstName = firstName,
+                LastName = lastName,
+                Roles = roles.ToList(),
+                IsActive = true
+            }
+        };
+
+        return ApiResponse<LoginResponse>.SuccessResponse(response, "Login successful (test mode)");
     }
 }

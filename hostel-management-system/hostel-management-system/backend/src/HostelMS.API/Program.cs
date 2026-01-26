@@ -237,9 +237,9 @@ builder.Services.AddCors(options =>
     
     options.AddPolicy("Production", policy =>
     {
-        var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() 
-            ?? new[] { "https://hostel.nitc.ac.in" };
-        
+        var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+            ?? new[] { "https://hostel.nitc.ac.in", "http://localhost:3000", "http://localhost:3001", "http://localhost:3002", "http://localhost:5173" };
+
         policy.WithOrigins(allowedOrigins)
               .AllowAnyMethod()
               .AllowAnyHeader()

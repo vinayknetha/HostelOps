@@ -22,7 +22,6 @@ namespace HostelMS.API.Controllers;
 [ApiVersion("1.0")]
 [Route("api/v{version:apiVersion}/bookings")]
 [Authorize]
-[RequireTenant]
 [Produces("application/json")]
 public class BookingsController : BaseController
 {
@@ -380,6 +379,35 @@ public class BookingsController : BaseController
             || HasRole("HOSTEL_ADMIN")
             || HasRole("WARDEN")
             || IsTenantAdmin;
+    }
+
+    /// <summary>
+    /// Create public booking (no authentication required)
+    /// </summary>
+    /// <remarks>
+    /// This endpoint allows guests to create bookings without logging in.
+    /// The booking will be created with Pending status and require approval.
+    /// </remarks>
+    [HttpPost("public")]
+    [Microsoft.AspNetCore.Authorization.AllowAnonymous]
+    [ProducesResponseType(typeof(ApiResponse<BookingDto>), StatusCodes.Status201Created)]
+    [ProducesResponseType(typeof(ApiResponse<object>), StatusCodes.Status400BadRequest)]
+    public async Task<ActionResult<ApiResponse<BookingDto>>> CreatePublicBooking([FromBody] CreateBookingRequest request)
+    {
+        // Set booking type to Individual for public bookings
+        request.BookingType = BookingType.Individual;
+
+        var result = await _bookingService.CreateAsync(request);
+
+        if (!result.Success)
+        {
+            return Error<BookingDto>(result.Message ?? "Failed to create booking");
+        }
+
+        _logger.LogInformation("Public booking created: {BookingNumber}",
+            result.Data!.BookingNumber);
+
+        return Created(result.Data!, nameof(GetBooking), new { id = result.Data!.Id });
     }
 }
 

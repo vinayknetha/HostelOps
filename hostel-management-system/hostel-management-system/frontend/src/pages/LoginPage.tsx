@@ -50,11 +50,13 @@ const LoginPage: React.FC = () => {
 
       const result = await response.json();
 
-      if (!response.ok) {
-        throw new Error(result.error || 'Invalid email or password');
+      if (!response.ok || !result.success) {
+        throw new Error(result.message || result.error || 'Invalid email or password');
       }
 
-      login(result.user, result.accessToken, result.refreshToken);
+      // API returns data wrapped in { success, data: { user, accessToken, refreshToken } }
+      const { user, accessToken, refreshToken } = result.data;
+      login(user, accessToken, refreshToken);
       navigate('/dashboard');
     } catch (err: any) {
       setError(err.message || 'Invalid email or password. Please try again.');
@@ -241,16 +243,16 @@ const LoginPage: React.FC = () => {
             </p>
             <div className="grid grid-cols-3 gap-3">
               {[
-                { role: 'Staff', email: 'guesthouse@nitc.ac.in', icon: Icons.Briefcase, color: 'bg-blue-500' },
-                { role: 'Warden', email: 'lintu@nitc.ac.in', icon: Icons.CheckCircle, color: 'bg-amber-500' },
-                { role: 'Admin', email: 'admin@nitc.ac.in', icon: Icons.Shield, color: 'bg-red-500' },
+                { role: 'Staff', email: 'staff@nitc.ac.in', password: 'Staff@123', icon: Icons.Briefcase, color: 'bg-blue-500' },
+                { role: 'Warden', email: 'warden@nitc.ac.in', password: 'Warden@123', icon: Icons.CheckCircle, color: 'bg-amber-500' },
+                { role: 'Admin', email: 'admin@nitc.ac.in', password: 'Admin@123', icon: Icons.Shield, color: 'bg-red-500' },
               ].map((item) => (
                 <button
                   key={item.role}
                   type="button"
                   onClick={() => {
                     setValue('email', item.email);
-                    setValue('password', 'Admin@123');
+                    setValue('password', item.password);
                   }}
                   className="flex flex-col items-center gap-2 p-3 bg-neutral-50 dark:bg-neutral-800 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-all cursor-pointer border-2 border-transparent hover:border-primary-500 hover:scale-105"
                 >
@@ -261,7 +263,7 @@ const LoginPage: React.FC = () => {
                 </button>
               ))}
             </div>
-            <p className="text-xs text-neutral-400 text-center mt-3">Password: Admin@123</p>
+            <p className="text-xs text-neutral-400 text-center mt-3">Click a role to auto-fill credentials</p>
           </div>
 
           {/* Footer */}

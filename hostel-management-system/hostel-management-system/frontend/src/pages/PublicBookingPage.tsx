@@ -141,29 +141,70 @@ const PublicBookingPage: React.FC = () => {
   }, []);
 
   const fetchData = async () => {
+    // Default room types for fallback
+    const defaultRoomTypes = [
+      { roomtypeid: '1', typename: 'Guest Room - Standard', description: 'Standard AC guest room with attached bathroom, TV, WiFi', maxoccupancy: 2, defaulttariff: 800 },
+      { roomtypeid: '2', typename: 'Guest Room - Deluxe', description: 'Deluxe AC guest room with attached bathroom, fridge, TV, sofa set, balcony', maxoccupancy: 2, defaulttariff: 1200 },
+      { roomtypeid: '3', typename: 'Guest Room - Suite', description: 'Suite with living area, bedroom, dining, and premium amenities', maxoccupancy: 3, defaulttariff: 2000 },
+    ];
+
+    // Default hostels for fallback
+    const defaultHostels = [
+      { hostelid: '1', hostelname: 'NITC Guest House', hosteltype: 'Guest', location: 'Main Campus' },
+    ];
+
     try {
       const [hostelsRes, roomTypesRes] = await Promise.all([
         fetch('/api/v1/hostels'),
-        fetch('/api/v1/room-types')
+        fetch('/api/v1/rooms/types')
       ]);
-      
+
       if (hostelsRes.ok) {
-        const hostelsData = await hostelsRes.json();
-        setHostels(hostelsData);
-      }
-      
-      if (roomTypesRes.ok) {
-        const roomTypesData = await roomTypesRes.json();
-        setRoomTypes(roomTypesData);
+        const hostelsResponse = await hostelsRes.json();
+        // API returns {success, data, message} - extract data.items for paged response
+        if (hostelsResponse.success && hostelsResponse.data?.items) {
+          // Map camelCase API response to lowercase frontend types
+          const mappedHostels = hostelsResponse.data.items.map((h: Record<string, unknown>) => ({
+            hostelid: h.id,
+            hostelname: h.hostelName,
+            hosteltype: h.hostelType,
+            location: h.address || '',
+          }));
+          setHostels(mappedHostels);
+        } else if (Array.isArray(hostelsResponse)) {
+          setHostels(hostelsResponse);
+        } else {
+          setHostels(defaultHostels);
+        }
       } else {
-        setRoomTypes([
-          { roomtypeid: '1', typename: 'Guest Room - Standard', description: 'Standard AC guest room with attached bathroom, TV, WiFi', maxoccupancy: 2, defaulttariff: 800 },
-          { roomtypeid: '2', typename: 'Guest Room - Deluxe', description: 'Deluxe AC guest room with attached bathroom, fridge, TV, sofa set, balcony', maxoccupancy: 2, defaulttariff: 1200 },
-          { roomtypeid: '3', typename: 'Guest Room - Suite', description: 'Suite with living area, bedroom, dining, and premium amenities', maxoccupancy: 3, defaulttariff: 2000 },
-        ]);
+        setHostels(defaultHostels);
+      }
+
+      if (roomTypesRes.ok) {
+        const roomTypesResponse = await roomTypesRes.json();
+        // API returns {success, data, message} - extract data array
+        if (roomTypesResponse.success && Array.isArray(roomTypesResponse.data)) {
+          // Map camelCase API response to lowercase frontend types
+          const mappedRoomTypes = roomTypesResponse.data.map((r: Record<string, unknown>) => ({
+            roomtypeid: r.id,
+            typename: r.typeName,
+            description: r.description || '',
+            maxoccupancy: r.maxOccupancy || 2,
+            defaulttariff: r.defaultTariff || 800,
+          }));
+          setRoomTypes(mappedRoomTypes);
+        } else if (Array.isArray(roomTypesResponse)) {
+          setRoomTypes(roomTypesResponse);
+        } else {
+          setRoomTypes(defaultRoomTypes);
+        }
+      } else {
+        setRoomTypes(defaultRoomTypes);
       }
     } catch (error) {
       console.error('Error fetching data:', error);
+      setHostels(defaultHostels);
+      setRoomTypes(defaultRoomTypes);
     }
   };
 
@@ -298,7 +339,7 @@ const PublicBookingPage: React.FC = () => {
     setIsSubmitting(true);
     
     try {
-      const response = await fetch('/api/v1/bookings', {
+      const response = await fetch('/api/v1/bookings/public', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

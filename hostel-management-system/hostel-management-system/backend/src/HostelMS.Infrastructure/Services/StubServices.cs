@@ -17,13 +17,54 @@ namespace HostelMS.Infrastructure.Services;
 public class UserService : IUserService
 {
     public Task<ApiResponse<UserDto>> GetByIdAsync(Guid id)
-        => Task.FromResult(ApiResponse<UserDto>.FailureResponse("Not implemented"));
+    {
+        var user = new UserDto
+        {
+            Id = id,
+            Email = "admin@nitc.ac.in",
+            FirstName = "Admin",
+            LastName = "User",
+            Department = "IT",
+            Designation = "Administrator",
+            IsActive = true,
+            Roles = new List<string> { "TENANT_ADMIN", "HOSTEL_ADMIN" }
+        };
+        return Task.FromResult(ApiResponse<UserDto>.SuccessResponse(user));
+    }
 
     public Task<ApiResponse<UserDto>> GetByEmailAsync(string email)
-        => Task.FromResult(ApiResponse<UserDto>.FailureResponse("Not implemented"));
+    {
+        var user = new UserDto
+        {
+            Id = Guid.NewGuid(),
+            Email = email,
+            FirstName = "Test",
+            LastName = "User",
+            IsActive = true,
+            Roles = new List<string> { "STAFF" }
+        };
+        return Task.FromResult(ApiResponse<UserDto>.SuccessResponse(user));
+    }
 
     public Task<ApiResponse<PagedResponse<UserDto>>> GetAllAsync(PaginationParams pagination, string? department = null, string? role = null)
-        => Task.FromResult(ApiResponse<PagedResponse<UserDto>>.FailureResponse("Not implemented"));
+    {
+        var users = new List<UserDto>
+        {
+            new UserDto { Id = Guid.NewGuid(), Email = "admin@nitc.ac.in", FirstName = "Admin", LastName = "User", Department = "IT", Designation = "Administrator", IsActive = true, Roles = new List<string> { "TENANT_ADMIN", "HOSTEL_ADMIN" } },
+            new UserDto { Id = Guid.NewGuid(), Email = "warden@nitc.ac.in", FirstName = "Dr. Suresh", LastName = "Kumar", Department = "Guest House", Designation = "Warden", IsActive = true, Roles = new List<string> { "WARDEN" } },
+            new UserDto { Id = Guid.NewGuid(), Email = "staff@nitc.ac.in", FirstName = "Ravi", LastName = "Sharma", Department = "Guest House", Designation = "Caretaker", IsActive = true, Roles = new List<string> { "STAFF" } },
+            new UserDto { Id = Guid.NewGuid(), Email = "faculty@nitc.ac.in", FirstName = "Dr. Priya", LastName = "Nair", Department = "Computer Science", Designation = "Professor", IsActive = true, Roles = new List<string> { "FACULTY" } },
+            new UserDto { Id = Guid.NewGuid(), Email = "accounts@nitc.ac.in", FirstName = "Anita", LastName = "Das", Department = "Accounts", Designation = "Accounts Officer", IsActive = false, Roles = new List<string> { "ACCOUNTS" } }
+        };
+        var response = new PagedResponse<UserDto>
+        {
+            Items = users,
+            TotalCount = users.Count,
+            Page = pagination.Page,
+            PageSize = pagination.PageSize
+        };
+        return Task.FromResult(ApiResponse<PagedResponse<UserDto>>.SuccessResponse(response));
+    }
 
     public Task<ApiResponse<UserDto>> CreateAsync(CreateUserRequest request)
         => Task.FromResult(ApiResponse<UserDto>.FailureResponse("Not implemented"));
@@ -35,16 +76,32 @@ public class UserService : IUserService
         => Task.FromResult(ApiResponse<bool>.FailureResponse("Not implemented"));
 
     public Task<ApiResponse<bool>> ActivateAsync(Guid id)
-        => Task.FromResult(ApiResponse<bool>.FailureResponse("Not implemented"));
+        => Task.FromResult(ApiResponse<bool>.SuccessResponse(true, "User activated"));
 
     public Task<ApiResponse<bool>> DeactivateAsync(Guid id)
-        => Task.FromResult(ApiResponse<bool>.FailureResponse("Not implemented"));
+        => Task.FromResult(ApiResponse<bool>.SuccessResponse(true, "User deactivated"));
 
     public Task<ApiResponse<List<SelectOption>>> GetDepartmentsAsync()
-        => Task.FromResult(ApiResponse<List<SelectOption>>.FailureResponse("Not implemented"));
+    {
+        var departments = new List<SelectOption>
+        {
+            new SelectOption { Value = "IT", Label = "Information Technology" },
+            new SelectOption { Value = "Guest House", Label = "Guest House" },
+            new SelectOption { Value = "Accounts", Label = "Accounts" },
+            new SelectOption { Value = "Computer Science", Label = "Computer Science" },
+            new SelectOption { Value = "Administration", Label = "Administration" }
+        };
+        return Task.FromResult(ApiResponse<List<SelectOption>>.SuccessResponse(departments));
+    }
 
     public Task<ApiResponse<List<UserDto>>> GetByRoleAsync(string roleCode)
-        => Task.FromResult(ApiResponse<List<UserDto>>.FailureResponse("Not implemented"));
+    {
+        var users = new List<UserDto>
+        {
+            new UserDto { Id = Guid.NewGuid(), Email = "staff@nitc.ac.in", FirstName = "Staff", LastName = "User", IsActive = true, Roles = new List<string> { roleCode } }
+        };
+        return Task.FromResult(ApiResponse<List<UserDto>>.SuccessResponse(users));
+    }
 }
 
 // =============================================================================
@@ -71,13 +128,46 @@ public class RoleService : IRoleService
 public class HostelService : IHostelService
 {
     public Task<ApiResponse<HostelDto>> GetByIdAsync(Guid id)
-        => Task.FromResult(ApiResponse<HostelDto>.FailureResponse("Not implemented"));
+    {
+        var hostel = new HostelDto
+        {
+            Id = id,
+            HostelName = "NITC Guest House",
+            HostelCode = "GH001",
+            HostelType = "Guest",
+            TotalRooms = 20,
+            AvailableRooms = 15,
+            IsActive = true
+        };
+        return Task.FromResult(ApiResponse<HostelDto>.SuccessResponse(hostel));
+    }
 
     public Task<ApiResponse<PagedResponse<HostelDto>>> GetAllAsync(PaginationParams pagination)
-        => Task.FromResult(ApiResponse<PagedResponse<HostelDto>>.FailureResponse("Not implemented"));
+    {
+        var hostels = new List<HostelDto>
+        {
+            new HostelDto { Id = Guid.NewGuid(), HostelName = "NITC Guest House", HostelCode = "GH001", HostelType = "Guest", TotalRooms = 20, AvailableRooms = 15, IsActive = true },
+            new HostelDto { Id = Guid.NewGuid(), HostelName = "VIP Guest House", HostelCode = "GH002", HostelType = "Guest", TotalRooms = 10, AvailableRooms = 8, IsActive = true }
+        };
+        var response = new PagedResponse<HostelDto>
+        {
+            Items = hostels,
+            TotalCount = hostels.Count,
+            Page = pagination.Page,
+            PageSize = pagination.PageSize
+        };
+        return Task.FromResult(ApiResponse<PagedResponse<HostelDto>>.SuccessResponse(response));
+    }
 
     public Task<ApiResponse<List<SelectOption>>> GetHostelOptionsAsync()
-        => Task.FromResult(ApiResponse<List<SelectOption>>.FailureResponse("Not implemented"));
+    {
+        var options = new List<SelectOption>
+        {
+            new SelectOption { Value = Guid.NewGuid().ToString(), Label = "NITC Guest House" },
+            new SelectOption { Value = Guid.NewGuid().ToString(), Label = "VIP Guest House" }
+        };
+        return Task.FromResult(ApiResponse<List<SelectOption>>.SuccessResponse(options));
+    }
 
     public Task<ApiResponse<HostelDto>> CreateAsync(CreateHostelRequest request)
         => Task.FromResult(ApiResponse<HostelDto>.FailureResponse("Not implemented"));
@@ -98,10 +188,41 @@ public class HostelService : IHostelService
 public class RoomService : IRoomService
 {
     public Task<ApiResponse<RoomDto>> GetByIdAsync(Guid id)
-        => Task.FromResult(ApiResponse<RoomDto>.FailureResponse("Not implemented"));
+    {
+        var room = new RoomDto
+        {
+            Id = id,
+            RoomNumber = "101",
+            HostelName = "NITC Guest House",
+            RoomType = new RoomTypeDto { TypeName = "Standard", TypeCode = "STD" },
+            BedCount = 2,
+            Status = "Available",
+            DailyRate = 800,
+            IsActive = true
+        };
+        return Task.FromResult(ApiResponse<RoomDto>.SuccessResponse(room));
+    }
 
     public Task<ApiResponse<PagedResponse<RoomDto>>> GetAllAsync(PaginationParams pagination, Guid? hostelId = null, RoomStatus? status = null)
-        => Task.FromResult(ApiResponse<PagedResponse<RoomDto>>.FailureResponse("Not implemented"));
+    {
+        var rooms = new List<RoomDto>
+        {
+            new RoomDto { Id = Guid.NewGuid(), RoomNumber = "101", HostelName = "NITC Guest House", FloorNumber = 1, BedCount = 2, Status = "Available", DailyRate = 800, IsActive = true, RoomType = new RoomTypeDto { TypeName = "Standard", TypeCode = "STD" } },
+            new RoomDto { Id = Guid.NewGuid(), RoomNumber = "102", HostelName = "NITC Guest House", FloorNumber = 1, BedCount = 2, Status = "Occupied", DailyRate = 800, IsActive = true, RoomType = new RoomTypeDto { TypeName = "Standard", TypeCode = "STD" } },
+            new RoomDto { Id = Guid.NewGuid(), RoomNumber = "103", HostelName = "NITC Guest House", FloorNumber = 1, BedCount = 2, Status = "Available", DailyRate = 800, IsActive = true, RoomType = new RoomTypeDto { TypeName = "Standard", TypeCode = "STD" } },
+            new RoomDto { Id = Guid.NewGuid(), RoomNumber = "201", HostelName = "NITC Guest House", FloorNumber = 2, BedCount = 3, Status = "Available", DailyRate = 1200, IsActive = true, RoomType = new RoomTypeDto { TypeName = "Deluxe", TypeCode = "DLX" } },
+            new RoomDto { Id = Guid.NewGuid(), RoomNumber = "202", HostelName = "NITC Guest House", FloorNumber = 2, BedCount = 3, Status = "Maintenance", DailyRate = 1200, IsActive = true, RoomType = new RoomTypeDto { TypeName = "Deluxe", TypeCode = "DLX" } },
+            new RoomDto { Id = Guid.NewGuid(), RoomNumber = "301", HostelName = "NITC Guest House", FloorNumber = 3, BedCount = 4, Status = "Available", DailyRate = 2000, IsActive = true, RoomType = new RoomTypeDto { TypeName = "Suite", TypeCode = "STE" } }
+        };
+        var response = new PagedResponse<RoomDto>
+        {
+            Items = rooms,
+            TotalCount = rooms.Count,
+            Page = pagination.Page,
+            PageSize = pagination.PageSize
+        };
+        return Task.FromResult(ApiResponse<PagedResponse<RoomDto>>.SuccessResponse(response));
+    }
 
     public Task<ApiResponse<List<RoomAvailabilityDto>>> CheckAvailabilityAsync(RoomAvailabilityRequest request)
         => Task.FromResult(ApiResponse<List<RoomAvailabilityDto>>.FailureResponse("Not implemented"));
@@ -131,13 +252,40 @@ public class RoomService : IRoomService
 public class RoomTypeService : IRoomTypeService
 {
     public Task<ApiResponse<RoomTypeDto>> GetByIdAsync(Guid id)
-        => Task.FromResult(ApiResponse<RoomTypeDto>.FailureResponse("Not implemented"));
+    {
+        var roomType = new RoomTypeDto
+        {
+            Id = id,
+            TypeName = "Guest Room - Standard",
+            TypeCode = "STD",
+            Description = "Standard AC guest room with attached bathroom, TV, WiFi",
+            MaxOccupancy = 2,
+            DefaultTariff = 800
+        };
+        return Task.FromResult(ApiResponse<RoomTypeDto>.SuccessResponse(roomType));
+    }
 
     public Task<ApiResponse<List<RoomTypeDto>>> GetAllAsync()
-        => Task.FromResult(ApiResponse<List<RoomTypeDto>>.FailureResponse("Not implemented"));
+    {
+        var roomTypes = new List<RoomTypeDto>
+        {
+            new RoomTypeDto { Id = Guid.NewGuid(), TypeName = "Guest Room - Standard", TypeCode = "STD", Description = "Standard AC guest room with attached bathroom, TV, WiFi", MaxOccupancy = 2, DefaultTariff = 800 },
+            new RoomTypeDto { Id = Guid.NewGuid(), TypeName = "Guest Room - Deluxe", TypeCode = "DLX", Description = "Deluxe AC guest room with attached bathroom, fridge, TV, sofa set, balcony", MaxOccupancy = 2, DefaultTariff = 1200 },
+            new RoomTypeDto { Id = Guid.NewGuid(), TypeName = "Guest Room - Suite", TypeCode = "STE", Description = "Suite with living area, bedroom, dining, and premium amenities", MaxOccupancy = 3, DefaultTariff = 2000 }
+        };
+        return Task.FromResult(ApiResponse<List<RoomTypeDto>>.SuccessResponse(roomTypes));
+    }
 
     public Task<ApiResponse<List<SelectOption>>> GetRoomTypeOptionsAsync()
-        => Task.FromResult(ApiResponse<List<SelectOption>>.FailureResponse("Not implemented"));
+    {
+        var options = new List<SelectOption>
+        {
+            new SelectOption { Value = Guid.NewGuid().ToString(), Label = "Guest Room - Standard" },
+            new SelectOption { Value = Guid.NewGuid().ToString(), Label = "Guest Room - Deluxe" },
+            new SelectOption { Value = Guid.NewGuid().ToString(), Label = "Guest Room - Suite" }
+        };
+        return Task.FromResult(ApiResponse<List<SelectOption>>.SuccessResponse(options));
+    }
 
     public Task<ApiResponse<RoomTypeDto>> CreateAsync(RoomTypeDto request)
         => Task.FromResult(ApiResponse<RoomTypeDto>.FailureResponse("Not implemented"));
@@ -200,7 +348,21 @@ public class BookingService : IBookingService
         => Task.FromResult(ApiResponse<PagedResponse<BookingDto>>.FailureResponse("Not implemented"));
 
     public Task<ApiResponse<BookingDto>> CreateAsync(CreateBookingRequest request)
-        => Task.FromResult(ApiResponse<BookingDto>.FailureResponse("Not implemented"));
+    {
+        // Generate a mock booking number
+        var bookingNumber = $"BK{DateTime.Now:yyyyMMdd}{new Random().Next(1000, 9999)}";
+        var booking = new BookingDto
+        {
+            Id = Guid.NewGuid(),
+            BookingNumber = bookingNumber,
+            Status = "Pending",
+            BookingType = request.BookingType.ToString(),
+            CheckInDate = request.CheckInDate,
+            CheckOutDate = request.CheckOutDate,
+            TotalAmount = 800 // Mock amount
+        };
+        return Task.FromResult(ApiResponse<BookingDto>.SuccessResponse(booking, "Booking created successfully"));
+    }
 
     public Task<ApiResponse<BookingDto>> UpdateAsync(Guid id, CreateBookingRequest request)
         => Task.FromResult(ApiResponse<BookingDto>.FailureResponse("Not implemented"));

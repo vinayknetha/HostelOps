@@ -200,7 +200,7 @@ const DashboardPage: React.FC = () => {
           <Card>
             <CardHeader>
               <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold text-white">Recent Bookings</h3>
+                <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Recent Bookings</h3>
                 <Button variant="ghost" size="sm" onClick={() => navigate('/bookings')}>
                   View All
                   <Icons.ChevronRight className="w-4 h-4 ml-1" />
@@ -209,7 +209,7 @@ const DashboardPage: React.FC = () => {
             </CardHeader>
             <CardContent className="p-0">
               {recentBookings.length === 0 ? (
-                <div className="p-8 text-center text-slate-400">
+                <div className="p-8 text-center text-slate-500 dark:text-slate-400">
                   <Icons.Calendar className="w-12 h-12 mx-auto mb-3 opacity-50" />
                   <p>No bookings yet</p>
                   <Button variant="outline" size="sm" className="mt-3" onClick={() => navigate('/newbooking')}>
@@ -217,24 +217,24 @@ const DashboardPage: React.FC = () => {
                   </Button>
                 </div>
               ) : (
-                <div className="divide-y divide-slate-700/50">
+                <div className="divide-y divide-slate-200 dark:divide-slate-700/50">
                   {recentBookings.slice(0, 5).map((booking) => {
                     const guestName = `${booking.guest_firstname || ''} ${booking.guest_lastname || ''}`.trim() || 'Guest';
                     return (
-                      <div key={booking.bookingid} className="p-4 hover:bg-slate-800/30 transition-colors">
+                      <div key={booking.bookingid} className="p-4 hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3">
                             <Avatar name={guestName} size="sm" />
                             <div>
-                              <p className="font-medium text-white">{guestName}</p>
-                              <p className="text-sm text-slate-400">
+                              <p className="font-medium text-slate-900 dark:text-white">{guestName}</p>
+                              <p className="text-sm text-slate-500 dark:text-slate-400">
                                 {booking.bookingnumber} • {booking.hostelname || 'Guest House'}
                               </p>
                             </div>
                           </div>
                           <div className="text-right">
                             {getStatusBadge(booking.status)}
-                            <p className="text-sm text-slate-400 mt-1">
+                            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
                               {formatDate(booking.checkindate)} - {formatDate(booking.checkoutdate)}
                             </p>
                           </div>
@@ -251,7 +251,7 @@ const DashboardPage: React.FC = () => {
         <motion.div variants={itemVariants}>
           <Card>
             <CardHeader>
-              <h3 className="text-lg font-semibold text-white">Room Distribution</h3>
+              <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Room Distribution</h3>
             </CardHeader>
             <CardContent>
               <div className="h-48">
@@ -272,9 +272,10 @@ const DashboardPage: React.FC = () => {
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: '#1e293b',
-                        border: '1px solid #334155',
+                        backgroundColor: 'var(--tooltip-bg, #1e293b)',
+                        border: '1px solid var(--tooltip-border, #334155)',
                         borderRadius: '8px',
+                        color: 'var(--tooltip-text, #fff)',
                       }}
                     />
                   </PieChart>
@@ -287,7 +288,7 @@ const DashboardPage: React.FC = () => {
                       className="w-3 h-3 rounded-full"
                       style={{ backgroundColor: item.color }}
                     />
-                    <span className="text-sm text-slate-400">{item.name}</span>
+                    <span className="text-sm text-slate-600 dark:text-slate-400">{item.name}</span>
                   </div>
                 ))}
               </div>
@@ -299,25 +300,25 @@ const DashboardPage: React.FC = () => {
       <motion.div variants={itemVariants} className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <h3 className="text-lg font-semibold text-white">Quick Stats</h3>
+            <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Quick Stats</h3>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-4">
-              <div className="p-4 bg-slate-800/50 rounded-xl">
-                <p className="text-slate-400 text-sm">Total Guests</p>
-                <p className="text-2xl font-bold text-white">{totalGuests}</p>
+              <div className="p-4 bg-slate-100 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-transparent">
+                <p className="text-slate-600 dark:text-slate-400 text-sm">Total Guests</p>
+                <p className="text-2xl font-bold text-slate-900 dark:text-white">{totalGuests}</p>
               </div>
-              <div className="p-4 bg-slate-800/50 rounded-xl">
-                <p className="text-slate-400 text-sm">Available Rooms</p>
-                <p className="text-2xl font-bold text-emerald-400">{availableRooms}</p>
+              <div className="p-4 bg-slate-100 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-transparent">
+                <p className="text-slate-600 dark:text-slate-400 text-sm">Available Rooms</p>
+                <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400">{availableRooms}</p>
               </div>
-              <div className="p-4 bg-slate-800/50 rounded-xl">
-                <p className="text-slate-400 text-sm">Confirmed</p>
-                <p className="text-2xl font-bold text-blue-400">{stats?.bookings?.confirmed || 0}</p>
+              <div className="p-4 bg-slate-100 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-transparent">
+                <p className="text-slate-600 dark:text-slate-400 text-sm">Confirmed</p>
+                <p className="text-2xl font-bold text-blue-600 dark:text-blue-400">{stats?.bookings?.confirmed || 0}</p>
               </div>
-              <div className="p-4 bg-slate-800/50 rounded-xl">
-                <p className="text-slate-400 text-sm">Checked In</p>
-                <p className="text-2xl font-bold text-green-400">{stats?.bookings?.checked_in || 0}</p>
+              <div className="p-4 bg-slate-100 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-transparent">
+                <p className="text-slate-600 dark:text-slate-400 text-sm">Checked In</p>
+                <p className="text-2xl font-bold text-green-600 dark:text-green-400">{stats?.bookings?.checked_in || 0}</p>
               </div>
             </div>
           </CardContent>
@@ -325,7 +326,7 @@ const DashboardPage: React.FC = () => {
 
         <Card>
           <CardHeader>
-            <h3 className="text-lg font-semibold text-white">Quick Actions</h3>
+            <h3 className="text-lg font-semibold text-slate-900 dark:text-white">Quick Actions</h3>
           </CardHeader>
           <CardContent>
             <div className="grid grid-cols-2 gap-3">

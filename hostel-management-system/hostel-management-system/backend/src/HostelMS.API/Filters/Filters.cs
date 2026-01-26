@@ -158,6 +158,14 @@ namespace HostelMS.API.Filters
 
         public Task OnAuthorizationAsync(AuthorizationFilterContext context)
         {
+            // Skip tenant check for endpoints marked with AllowAnonymous
+            var endpoint = context.HttpContext.GetEndpoint();
+            if (endpoint?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.AllowAnonymousAttribute>() != null ||
+                endpoint?.Metadata.GetMetadata<AllowAnonymousAttribute>() != null)
+            {
+                return Task.CompletedTask;
+            }
+
             var tenantId = _tenantContextService.GetCurrentTenantId();
             if (tenantId == Guid.Empty)
             {

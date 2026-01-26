@@ -533,3 +533,6 @@ docs/api/
 
 # Claude Code local settings
 .claude/
+
+# Data files (not part of source code)
+NITC-Hostels-Data/
