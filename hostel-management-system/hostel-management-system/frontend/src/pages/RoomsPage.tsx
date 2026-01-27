@@ -392,8 +392,8 @@ const RoomsPage: React.FC = () => {
 
   const filteredHostels = useMemo(() => {
     return hostels.filter((hostel) => {
-      const matchesSearch = hostel.hostelname.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        hostel.hostelcode.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSearch = (hostel.hostelname || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (hostel.hostelcode || '').toLowerCase().includes(searchQuery.toLowerCase());
       const matchesType = hostelTypeFilter === 'all' || hostel.hosteltype === hostelTypeFilter;
       return matchesSearch && matchesType;
     });
@@ -412,8 +412,8 @@ const RoomsPage: React.FC = () => {
   const filteredRooms = useMemo(() => {
     if (!selectedHostel) return [];
     return rooms.filter((room) => {
-      const matchesSearch = room.roomNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        room.roomTypeName?.toLowerCase().includes(searchQuery.toLowerCase());
+      const matchesSearch = (room.roomNumber || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (room.roomTypeName || '').toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = statusFilter === 'all' || room.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
