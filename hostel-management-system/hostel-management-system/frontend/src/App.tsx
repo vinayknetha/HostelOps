@@ -31,6 +31,11 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 // SuperAdmin pages
 const SuperAdminDashboardPage = lazy(() => import('./pages/SuperAdminDashboardPage'));
 
+// Admin pages
+const ApprovalConfigPage = lazy(() => import('./pages/admin/ApprovalConfigPage'));
+const TenantInfoPage = lazy(() => import('./pages/admin/TenantInfoPage'));
+const EmployeesPage = lazy(() => import('./pages/admin/EmployeesPage'));
+
 // Query Client configuration
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -205,6 +210,32 @@ const App: React.FC = () => {
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/user-settings" element={<UserSettingsPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
+
+                {/* Admin configuration routes */}
+                <Route
+                  path="/admin/tenant"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN']}>
+                      <TenantInfoPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/employees"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN']}>
+                      <EmployeesPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/approval-config"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN']}>
+                      <ApprovalConfigPage />
+                    </ProtectedRoute>
+                  }
+                />
 
                 {/* SuperAdmin routes */}
                 <Route
