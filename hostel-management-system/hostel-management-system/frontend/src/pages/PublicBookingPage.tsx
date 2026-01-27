@@ -162,13 +162,19 @@ const PublicBookingPage: React.FC = () => {
 
       if (hostelsRes.ok) {
         const hostelsResponse = await hostelsRes.json();
-        // API returns {success, data, message} - extract data.items for paged response
-        if (hostelsResponse.success && hostelsResponse.data?.items) {
+        // API returns {success, data: [...], pagination: {...}} - extract data array
+        const hostelsData = hostelsResponse.success
+          ? (Array.isArray(hostelsResponse.data) ? hostelsResponse.data : hostelsResponse.data?.items || [])
+          : [];
+        if (hostelsData.length > 0) {
           // Map camelCase API response to lowercase frontend types
-          const mappedHostels = hostelsResponse.data.items.map((h: Record<string, unknown>) => ({
+          // API returns: id, code, name, type, address, totalRooms, etc.
+          const mappedHostels = hostelsData.map((h: Record<string, unknown>) => ({
             hostelid: h.id,
-            hostelname: h.hostelName,
-            hosteltype: h.hostelType,
+            hostelcode: h.code,
+            hostelname: h.name,
+            hosteltype: h.type,
+            totalrooms: h.totalRooms,
             location: h.address || '',
           }));
           setHostels(mappedHostels);
@@ -186,12 +192,13 @@ const PublicBookingPage: React.FC = () => {
         // API returns {success, data, message} - extract data array
         if (roomTypesResponse.success && Array.isArray(roomTypesResponse.data)) {
           // Map camelCase API response to lowercase frontend types
+          // API returns: id, code, name, description, maxOccupancy, basePrice, amenities, isActive
           const mappedRoomTypes = roomTypesResponse.data.map((r: Record<string, unknown>) => ({
             roomtypeid: r.id,
-            typename: r.typeName,
+            typename: r.name,
             description: r.description || '',
             maxoccupancy: r.maxOccupancy || 2,
-            defaulttariff: r.defaultTariff || 800,
+            defaulttariff: r.basePrice || 800,
           }));
           setRoomTypes(mappedRoomTypes);
         } else if (Array.isArray(roomTypesResponse)) {

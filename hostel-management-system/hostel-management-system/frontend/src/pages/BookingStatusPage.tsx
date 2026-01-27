@@ -53,7 +53,9 @@ interface BookingDetails {
   status: string;
   paymentstatus: string;
   purpose: string;
+  department: string;
   invitedby: string;
+  specialrequests: string;
   createdat: string;
   approvalSteps: ApprovalStep[];
   rooms: RoomInfo[];
@@ -328,10 +330,18 @@ const BookingStatusPage: React.FC = () => {
                     <p className="text-white/50 text-xs uppercase tracking-wide">Room(s)</p>
                     <p className="text-white font-medium">{booking.roomnumbers || 'To be assigned'}</p>
                   </div>
-                  <div>
-                    <p className="text-white/50 text-xs uppercase tracking-wide">Invited By</p>
-                    <p className="text-white font-medium">{booking.invitedby}</p>
-                  </div>
+                  {booking.invitedby && (
+                    <div>
+                      <p className="text-white/50 text-xs uppercase tracking-wide">Invited By</p>
+                      <p className="text-white font-medium">{booking.invitedby}</p>
+                    </div>
+                  )}
+                  {booking.department && (
+                    <div>
+                      <p className="text-white/50 text-xs uppercase tracking-wide">Department</p>
+                      <p className="text-white font-medium">{booking.department}</p>
+                    </div>
+                  )}
                 </div>
                 <div className="space-y-4">
                   <div>
@@ -359,6 +369,13 @@ const BookingStatusPage: React.FC = () => {
                   <p className="text-white">{booking.purpose}</p>
                 </div>
               )}
+
+              {booking.specialrequests && booking.specialrequests !== 'None' && (
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <p className="text-white/50 text-xs uppercase tracking-wide mb-2">Preferences / Special Requests</p>
+                  <p className="text-white">{booking.specialrequests}</p>
+                </div>
+              )}
             </div>
 
             <div className="bg-white/5 backdrop-blur-lg rounded-2xl border border-white/10 p-8">
@@ -373,7 +390,7 @@ const BookingStatusPage: React.FC = () => {
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="text-white font-medium">{step.name}</p>
-                            <p className="text-white/50 text-sm">Level {step.level}</p>
+                            {step.level > 0 && <p className="text-white/50 text-sm">Level {step.level}</p>}
                           </div>
                           {step.status === 'approved' && (
                             <span className="text-green-400 text-sm font-medium">Approved</span>
@@ -388,9 +405,9 @@ const BookingStatusPage: React.FC = () => {
                             <span className="text-gray-400 text-sm font-medium">Waiting</span>
                           )}
                         </div>
-                        {step.approvedBy && (
+                        {step.approvedAt && (
                           <p className="text-white/60 text-sm mt-1">
-                            By: {step.approvedBy} {step.approvedAt && `on ${formatDateTime(step.approvedAt)}`}
+                            {step.approvedBy ? `By: ${step.approvedBy} on ` : ''}{formatDateTime(step.approvedAt)}
                           </p>
                         )}
                         {step.remarks && (
