@@ -175,12 +175,22 @@ export const useAuthStore = create<AuthState>()(
 
       hasRole: (role) => {
         const { user } = get();
-        return user?.roles?.includes(role) ?? false;
+        if (!user?.roles) return false;
+        // Handle both string roles and role objects with code property
+        return user.roles.some((r: any) => 
+          typeof r === 'string' ? r === role : r?.code === role
+        );
       },
 
       hasAnyRole: (roles) => {
         const { user } = get();
-        return roles.some(role => user?.roles?.includes(role)) ?? false;
+        if (!user?.roles) return false;
+        // Handle both string roles and role objects with code property
+        return roles.some(role => 
+          user.roles.some((r: any) => 
+            typeof r === 'string' ? r === role : r?.code === role
+          )
+        );
       },
 
       // Impersonation actions

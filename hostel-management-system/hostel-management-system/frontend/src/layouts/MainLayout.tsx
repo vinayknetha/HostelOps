@@ -64,6 +64,28 @@ const navigationItems = [
   },
 ];
 
+// Admin navigation items (for Tenant Admin and above)
+const adminNavItems = [
+  {
+    label: 'Tenant Info',
+    icon: Icons.Building,
+    path: '/admin/tenant',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
+  },
+  {
+    label: 'Employees',
+    icon: Icons.UsersRound,
+    path: '/admin/employees',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
+  },
+  {
+    label: 'Approval Workflow',
+    icon: Icons.GitBranch,
+    path: '/admin/approval-config',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
+  },
+];
+
 // SuperAdmin-only navigation items
 const superAdminNavItems = [
   {
@@ -149,6 +171,7 @@ const Sidebar: React.FC = () => {
   });
 
   const filteredNavItems = getNavItemsWithCounts().filter(item => hasAnyRole(item.roles));
+  const filteredAdminItems = adminNavItems.filter(item => hasAnyRole(item.roles));
   const filteredSuperAdminItems = superAdminNavItems.filter(item => hasAnyRole(item.roles));
   const { isImpersonating } = useAuthStore();
 
@@ -230,6 +253,46 @@ const Sidebar: React.FC = () => {
           );
         })}
 
+        {/* Admin Section */}
+        {filteredAdminItems.length > 0 && (
+          <>
+            <div className="my-3 border-t border-neutral-200 dark:border-neutral-800" />
+            {!sidebarCollapsed && (
+              <div className="px-3 py-1 text-xs font-semibold text-neutral-400 uppercase tracking-wider">
+                Administration
+              </div>
+            )}
+            {filteredAdminItems.map((item) => {
+              const isActive = location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
+              const Icon = item.icon;
+
+              return (
+                <Link
+                  key={item.path}
+                  to={item.path}
+                  className={cn(
+                    'flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group relative',
+                    isActive
+                      ? 'bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300'
+                      : 'text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-neutral-800 hover:text-neutral-900 dark:hover:text-white'
+                  )}
+                >
+                  <Icon className={cn('w-5 h-5 flex-shrink-0', isActive && 'text-amber-600 dark:text-amber-400')} />
+                  {!sidebarCollapsed && (
+                    <span className="font-medium flex-1">{item.label}</span>
+                  )}
+                  {/* Tooltip for collapsed state */}
+                  {sidebarCollapsed && (
+                    <div className="absolute left-full ml-2 px-2 py-1 bg-neutral-900 text-white text-sm rounded opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all whitespace-nowrap z-50">
+                      {item.label}
+                    </div>
+                  )}
+                </Link>
+              );
+            })}
+          </>
+        )}
+
         {/* SuperAdmin Section */}
         {filteredSuperAdminItems.length > 0 && (
           <>
@@ -280,7 +343,7 @@ const Sidebar: React.FC = () => {
               <p className="text-sm font-medium text-neutral-900 dark:text-white truncate">
                 {user?.displayName}
               </p>
-              <p className="text-xs text-neutral-500 truncate">{user?.roles?.[0]}</p>
+              <p className="text-xs text-neutral-500 truncate">{user?.roles?.[0]?.name || user?.roles?.[0]?.code || user?.roles?.[0]}</p>
             </div>
           )}
         </div>
