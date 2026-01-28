@@ -93,13 +93,20 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, allowedRoles 
   }
 
   // SuperAdmin should be redirected to /superadmin if they try to access /dashboard
-  const isSuperAdmin = user?.roles?.includes('SUPER_ADMIN');
+  const isSuperAdmin = user?.roles?.some((role: any) => 
+    typeof role === 'string' ? role === 'SUPER_ADMIN' : role?.code === 'SUPER_ADMIN'
+  );
   if (isSuperAdmin && location.pathname === '/dashboard') {
     return <Navigate to="/superadmin" replace />;
   }
 
   if (allowedRoles && allowedRoles.length > 0) {
-    const hasAccess = user?.roles?.some(role => allowedRoles.includes(role));
+    // Handle both string roles and role objects with code property
+    const hasAccess = user?.roles?.some((role: any) => 
+      typeof role === 'string' 
+        ? allowedRoles.includes(role) 
+        : allowedRoles.includes(role?.code)
+    );
     if (!hasAccess) {
       return <Navigate to="/dashboard" replace />;
     }
@@ -119,7 +126,9 @@ const PublicRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
   if (isAuthenticated) {
     // SuperAdmin goes to /superadmin, others go to /dashboard or their previous location
-    const isSuperAdmin = user?.roles?.includes('SUPER_ADMIN');
+    const isSuperAdmin = user?.roles?.some((role: any) => 
+      typeof role === 'string' ? role === 'SUPER_ADMIN' : role?.code === 'SUPER_ADMIN'
+    );
     const defaultRedirect = isSuperAdmin ? '/superadmin' : '/dashboard';
     const from = (location.state as { from?: { pathname: string } })?.from?.pathname || defaultRedirect;
     return <Navigate to={from} replace />;
@@ -229,9 +238,9 @@ const App: React.FC = () => {
                   }
                 />
                 <Route
-                  path="/admin/approval-config"
+                  path="/admin/hierarchy"
                   element={
-                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN']}>
+                    <ProtectedRoute allowedRoles={['TENANT_ADMIN']}>
                       <ApprovalConfigPage />
                     </ProtectedRoute>
                   }

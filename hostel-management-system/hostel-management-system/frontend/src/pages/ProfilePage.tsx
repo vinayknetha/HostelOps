@@ -37,7 +37,7 @@ const ProfilePage: React.FC = () => {
 
   const displayName = user.displayName || `${user.firstName || ''} ${user.lastName || ''}`.trim() || 'User';
   const initials = displayName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
-  const roleDisplay = user.roles?.join(', ')?.replace(/_/g, ' ') || 'No Role';
+  const roleDisplay = user.roles?.map((r: any) => typeof r === 'string' ? r : (r?.name || r?.code || '')).join(', ')?.replace(/_/g, ' ') || 'No Role';
 
   return (
     <div className="max-w-4xl mx-auto">

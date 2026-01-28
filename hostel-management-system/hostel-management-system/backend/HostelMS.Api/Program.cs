@@ -125,7 +125,75 @@ using (var scope = app.Services.CreateScope())
             );
         ");
 
-        Console.WriteLine("Database schema updated, roles seeded, and default workflow created");
+        // Ensure SUPER_ADMIN and TENANT_ADMIN roles exist for all tenants (needed for migration)
+        await db.Database.ExecuteSqlRawAsync(@"
+            INSERT INTO roles (roleid, tenantid, rolecode, rolename, description, issystemrole, createdat)
+            SELECT gen_random_uuid(), t.tenantid, r.code, r.name, r.description, true, NOW()
+            FROM tenants t
+            CROSS JOIN (VALUES
+                ('SUPER_ADMIN', 'Super Administrator', 'Full system access across all tenants'),
+                ('TENANT_ADMIN', 'Tenant Administrator', 'Full administration within tenant')
+            ) AS r(code, name, description)
+            WHERE NOT EXISTS (
+                SELECT 1 FROM roles WHERE tenantid = t.tenantid AND rolecode = r.code
+            );
+        ");
+
+        // Migrate user role assignments from duplicate codes to standard SCREAMING_SNAKE_CASE codes
+        // Then remove the duplicate role codes
+        await db.Database.ExecuteSqlRawAsync(@"
+            -- Update userroles to point to underscore versions
+            UPDATE userroles ur
+            SET roleid = new_role.roleid
+            FROM roles old_role, roles new_role
+            WHERE ur.roleid = old_role.roleid
+            AND old_role.rolecode = 'HOSTELADMIN'
+            AND new_role.rolecode = 'HOSTEL_ADMIN'
+            AND old_role.tenantid = new_role.tenantid;
+
+            UPDATE userroles ur
+            SET roleid = new_role.roleid
+            FROM roles old_role, roles new_role
+            WHERE ur.roleid = old_role.roleid
+            AND old_role.rolecode = 'DEPTHEAD'
+            AND new_role.rolecode = 'DEPT_HEAD'
+            AND old_role.tenantid = new_role.tenantid;
+
+            UPDATE userroles ur
+            SET roleid = new_role.roleid
+            FROM roles old_role, roles new_role
+            WHERE ur.roleid = old_role.roleid
+            AND old_role.rolecode = 'SUPERADMIN'
+            AND new_role.rolecode = 'SUPER_ADMIN'
+            AND old_role.tenantid = new_role.tenantid;
+
+            UPDATE userroles ur
+            SET roleid = new_role.roleid
+            FROM roles old_role, roles new_role
+            WHERE ur.roleid = old_role.roleid
+            AND old_role.rolecode = 'TENANTADMIN'
+            AND new_role.rolecode = 'TENANT_ADMIN'
+            AND old_role.tenantid = new_role.tenantid;
+
+            -- Update approvallevels to use underscore versions
+            UPDATE approvallevels al
+            SET approverroleid = new_role.roleid
+            FROM roles old_role, roles new_role
+            WHERE al.approverroleid = old_role.roleid
+            AND old_role.rolecode IN ('HOSTELADMIN', 'DEPTHEAD', 'SUPERADMIN', 'TENANTADMIN')
+            AND new_role.rolecode = CASE old_role.rolecode
+                WHEN 'HOSTELADMIN' THEN 'HOSTEL_ADMIN'
+                WHEN 'DEPTHEAD' THEN 'DEPT_HEAD'
+                WHEN 'SUPERADMIN' THEN 'SUPER_ADMIN'
+                WHEN 'TENANTADMIN' THEN 'TENANT_ADMIN'
+            END
+            AND old_role.tenantid = new_role.tenantid;
+
+            -- Now safe to delete the duplicate roles
+            DELETE FROM roles WHERE rolecode IN ('HOSTELADMIN', 'DEPTHEAD', 'SUPERADMIN', 'TENANTADMIN');
+        ");
+
+        Console.WriteLine("Database schema updated, roles seeded, duplicates removed");
     }
     catch (Exception ex)
     {

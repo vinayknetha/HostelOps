@@ -46,8 +46,8 @@ export const RoleBlock: React.FC<RoleBlockProps> = ({ role, isUsed = false }) =>
       `}
       title={isUsed ? 'This role is already assigned to a level' : `Drag ${role.name} to an approval slot`}
     >
-      <span className="font-bold text-sm">{role.code}</span>
-      <span className="text-xs opacity-80">{role.name}</span>
+      <span className="font-bold text-sm">{role.name}</span>
+      {role.description && <span className="text-xs opacity-80">{role.description}</span>}
     </motion.div>
   );
 };

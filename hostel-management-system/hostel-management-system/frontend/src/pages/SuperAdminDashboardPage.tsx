@@ -371,35 +371,48 @@ function OverviewTab({
   analytics: GlobalAnalyticsDto;
   formatCurrency: (amount: number) => string;
 }) {
+  // Safely access analytics properties with defaults
+  const totalTenants = analytics?.totalTenants ?? 0;
+  const activeTenants = analytics?.activeTenants ?? 0;
+  const totalUsers = analytics?.totalUsers ?? 0;
+  const activeUsers = analytics?.activeUsers ?? 0;
+  const totalBookings = analytics?.totalBookings ?? 0;
+  const activeBookings = analytics?.activeBookings ?? 0;
+  const totalRevenue = analytics?.totalRevenue ?? 0;
+  const monthlyRevenue = analytics?.monthlyRevenue ?? 0;
+  const bookingsByStatus = analytics?.bookingsByStatus ?? {};
+  const usersByRole = analytics?.usersByRole ?? {};
+  const revenueByTenant = analytics?.revenueByTenant ?? [];
+
   return (
     <div className="space-y-6">
       {/* Stats Overview */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard
           title="Total Tenants"
-          value={analytics.totalTenants.toString()}
-          subtitle={`${analytics.activeTenants} active`}
+          value={totalTenants.toString()}
+          subtitle={`${activeTenants} active`}
           icon={Building2}
           color="blue"
         />
         <StatCard
           title="Total Users"
-          value={analytics.totalUsers.toString()}
-          subtitle={`${analytics.activeUsers} active`}
+          value={totalUsers.toString()}
+          subtitle={`${activeUsers} active`}
           icon={Users}
           color="green"
         />
         <StatCard
           title="Total Bookings"
-          value={analytics.totalBookings.toString()}
-          subtitle={`${analytics.activeBookings} active`}
+          value={totalBookings.toString()}
+          subtitle={`${activeBookings} active`}
           icon={Calendar}
           color="purple"
         />
         <StatCard
           title="Total Revenue"
-          value={formatCurrency(analytics.totalRevenue)}
-          subtitle={`${formatCurrency(analytics.monthlyRevenue)} this month`}
+          value={formatCurrency(totalRevenue)}
+          subtitle={`${formatCurrency(monthlyRevenue)} this month`}
           icon={DollarSign}
           color="amber"
         />
@@ -409,7 +422,7 @@ function OverviewTab({
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Bookings by Status</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {Object.entries(analytics.bookingsByStatus).map(([status, count]) => (
+          {Object.entries(bookingsByStatus).map(([status, count]) => (
             <div
               key={status}
               className="bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4 text-center"
@@ -425,7 +438,7 @@ function OverviewTab({
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 p-6">
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">Revenue by Tenant</h3>
         <div className="space-y-3">
-          {analytics.revenueByTenant.map((tenant) => (
+          {revenueByTenant.map((tenant) => (
             <div
               key={tenant.tenantId}
               className="flex items-center justify-between bg-gray-50 dark:bg-gray-700/50 rounded-lg p-4"

@@ -234,7 +234,7 @@ public static class BookingEndpoints
             var defaultUser = await db.Users
                 .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
                 .FirstOrDefaultAsync(u => u.IsActive && u.UserRoles.Any(ur =>
-                    ur.Role != null && (ur.Role.Code == "SUPERADMIN" || ur.Role.Code == "TENANTADMIN" || ur.Role.Code == "HOSTELADMIN")));
+                    ur.Role != null && (ur.Role.Code == "SUPER_ADMIN" || ur.Role.Code == "TENANT_ADMIN" || ur.Role.Code == "HOSTEL_ADMIN")));
             if (defaultUser == null)
                 return Results.BadRequest(ApiResponse<object>.Error("No admin user found for public bookings"));
 

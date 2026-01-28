@@ -87,11 +87,25 @@ const ApprovalConfigPage: React.FC = () => {
   }, [bookingType, workflows]);
 
   const loadRoles = async () => {
+    // Roles that should not be shown in the approval workflow configuration
+    // Using standard SCREAMING_SNAKE_CASE format
+    const excludedRoles = ['GUEST', 'SUPER_ADMIN', 'TENANT_ADMIN'];
+    
     try {
       const response = await authFetch('/api/v1/config/roles');
       const data = await response.json();
+      console.log('[Hierarchy] Raw roles from API:', data.data);
       if (data.success) {
-        setAvailableRoles(data.data || []);
+        // Filter out excluded roles (GUEST, SUPER_ADMIN, TENANT_ADMIN)
+        const filteredRoles = (data.data || []).filter((role: Role) => {
+          if (excludedRoles.includes(role.code)) {
+            console.log('[Hierarchy] Excluding role:', role.code);
+            return false;
+          }
+          return true;
+        });
+        console.log('[Hierarchy] Filtered roles:', filteredRoles.map((r: Role) => r.code));
+        setAvailableRoles(filteredRoles);
       }
     } catch (error) {
       console.error('Failed to load roles:', error);
@@ -281,8 +295,8 @@ const ApprovalConfigPage: React.FC = () => {
       className="space-y-6"
     >
       <PageHeader
-        title="Approval Workflow Configuration"
-        description="Configure multi-level approval workflows for different booking types"
+        title="Approval Hierarchy"
+        description="Configure the approval hierarchy and workflow for different booking types"
         actions={
           <div className="flex items-center gap-3">
             {hasChanges && (

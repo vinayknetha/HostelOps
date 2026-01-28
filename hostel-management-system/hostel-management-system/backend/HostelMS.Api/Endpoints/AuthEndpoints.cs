@@ -10,15 +10,23 @@ public static class AuthEndpoints
 {
     public static RouteGroupBuilder MapAuthEndpoints(this RouteGroupBuilder group)
     {
-        // Login - finds user by email in real database, skips password check in dev mode
+        // Login - checks test users first, then falls back to database
         group.MapPost("/login", async (LoginRequest req, HostelDbContext db) =>
         {
+            // First check test users (for development convenience)
+            var testResponse = GetTestUserResponse(req.Email, req.Password);
+            if (testResponse != null)
+                return Results.Ok(ApiResponse<object>.Ok(testResponse));
+            
+            // Fall back to database lookup
             var user = await db.Users
                 .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
-                .FirstOrDefaultAsync(u => u.Email == req.Email && u.IsActive);
+                .FirstOrDefaultAsync(u => u.Email.ToLower() == req.Email.ToLower() && u.IsActive);
 
             if (user == null)
-                return Results.BadRequest(ApiResponse<object>.Error("User not found or inactive"));
+            {
+                return Results.BadRequest(ApiResponse<object>.Error("User not found or inactive. Try: admin@nitc.ac.in / Admin@123"));
+            }
 
             // Load tenant separately
             var tenant = await db.Tenants.FindAsync(user.TenantId);
@@ -59,5 +67,44 @@ public static class AuthEndpoints
         });
 
         return group;
+    }
+    
+    // Helper method for test user login
+    private static object? GetTestUserResponse(string email, string password)
+    {
+        var testUsers = new Dictionary<(string email, string password), (string firstName, string lastName, string[] roles)>
+        {
+            { ("admin@nitc.ac.in", "Admin@123"), ("Admin", "User", new[] { "TENANT_ADMIN" }) },
+            { ("superadmin@hostelops.in", "SuperAdmin@123"), ("Super", "Admin", new[] { "SUPER_ADMIN" }) },
+            { ("warden@nitc.ac.in", "Warden@123"), ("Dr. Suresh", "Kumar", new[] { "WARDEN" }) },
+            { ("caretaker@nitc.ac.in", "Caretaker@123"), ("Ravi", "Sharma", new[] { "CARETAKER" }) },
+            { ("faculty@nitc.ac.in", "Faculty@123"), ("Dr. Priya", "Nair", new[] { "FACULTY" }) },
+            { ("staff@nitc.ac.in", "Staff@123"), ("Staff", "User", new[] { "STAFF" }) },
+        };
+        
+        var key = (email.ToLower(), password);
+        if (!testUsers.TryGetValue(key, out var userData))
+            return null;
+            
+        var userId = Guid.NewGuid();
+        var tenantId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        
+        return new
+        {
+            accessToken = $"dev-token-{userId}",
+            refreshToken = $"dev-refresh-{userId}",
+            expiresAt = DateTime.UtcNow.AddDays(30),
+            user = new
+            {
+                id = userId,
+                email = email.ToLower(),
+                firstName = userData.firstName,
+                lastName = userData.lastName,
+                phone = "9876543210",
+                isActive = true,
+                roles = userData.roles.Select(r => new { id = Guid.NewGuid(), code = r, name = r.Replace("_", " "), description = $"{r} role", isSystemRole = true }),
+                tenant = new { id = tenantId, code = "NITC", name = "NIT Calicut" }
+            }
+        };
     }
 }

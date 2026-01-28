@@ -296,7 +296,8 @@ public class HostelDbContext : DbContext
         // === ApprovalLevel ===
         modelBuilder.Entity<ApprovalLevel>()
             .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy)
-            .Ignore(e => e.UpdatedAt);  // DB does not have updatedat column
+            .Ignore(e => e.UpdatedAt)  // DB does not have updatedat column
+            .Ignore(e => e.TenantId);  // DB does not have tenantid - uses workflow.tenantid
 
         // === ApprovalHistory ===
         modelBuilder.Entity<ApprovalHistory>()

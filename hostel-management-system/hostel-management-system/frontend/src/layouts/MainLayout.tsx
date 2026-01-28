@@ -12,77 +12,77 @@ const navigationItems = [
     label: 'Dashboard',
     icon: Icons.LayoutDashboard,
     path: '/dashboard',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER', 'STAFF', 'DEPT_HEAD'],
+    roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER', 'STAFF', 'DEPT_HEAD'],
   },
   {
     label: 'Bookings',
     icon: Icons.CalendarDays,
     path: '/bookings',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER', 'STAFF', 'DEPT_HEAD'],
+    roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER', 'STAFF', 'DEPT_HEAD'],
   },
   {
     label: 'Approvals',
     icon: Icons.ClipboardCheck,
     path: '/approvals',
-    roles: ['TENANT_ADMIN', 'HOSTEL_ADMIN', 'DEPT_HEAD'],
+    roles: ['HOSTEL_ADMIN', 'DEPT_HEAD'],
   },
   {
     label: 'Rooms',
     icon: Icons.DoorOpen,
     path: '/rooms',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'],
+    roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'],
   },
   {
     label: 'Guests',
     icon: Icons.Users,
     path: '/guests',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'],
+    roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'],
   },
   {
     label: 'Hostels',
     icon: Icons.Building2,
     path: '/hostels',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
+    roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN'],
   },
   {
     label: 'Reports',
     icon: Icons.BarChart3,
     path: '/reports',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
+    roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN'],
   },
   {
     label: 'Users',
     icon: Icons.UserCog,
     path: '/users',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
+    roles: ['SUPER_ADMIN'],
   },
   {
     label: 'Settings',
     icon: Icons.Settings,
     path: '/settings',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
+    roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN'],
   },
 ];
 
-// Admin navigation items (for Tenant Admin and above)
+// Admin navigation items (for Tenant Admin)
 const adminNavItems = [
   {
     label: 'Tenant Info',
     icon: Icons.Building,
     path: '/admin/tenant',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
+    roles: ['TENANT_ADMIN'],
   },
   {
     label: 'Employees',
     icon: Icons.UsersRound,
     path: '/admin/employees',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
+    roles: ['TENANT_ADMIN'],
   },
   {
-    label: 'Approval Workflow',
+    label: 'Hierarchy',
     icon: Icons.GitBranch,
-    path: '/admin/approval-config',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
+    path: '/admin/hierarchy',
+    roles: ['TENANT_ADMIN'],
   },
 ];
 
