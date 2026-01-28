@@ -231,6 +231,7 @@ api.MapGroup("/hostels").MapHostelEndpoints();
 api.MapGroup("/payments").MapPaymentEndpoints();
 api.MapGroup("/approvals").MapApprovalEndpoints();
 api.MapGroup("/notifications").MapNotificationEndpoints();
+api.MapGroup("/notification-templates").MapNotificationTemplateEndpoints();
 api.MapGroup("/reports").MapReportEndpoints();
 api.MapGroup("/users").MapUserEndpoints();
 api.MapGroup("/dashboard").MapDashboardEndpoints();

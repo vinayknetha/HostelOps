@@ -76,10 +76,12 @@ public static class AuthEndpoints
         {
             { ("admin@nitc.ac.in", "Admin@123"), ("Admin", "User", new[] { "TENANT_ADMIN" }) },
             { ("superadmin@hostelops.in", "SuperAdmin@123"), ("Super", "Admin", new[] { "SUPER_ADMIN" }) },
+            { ("hosteladmin@nitc.ac.in", "Admin@123"), ("Hostel", "Admin", new[] { "HOSTEL_ADMIN" }) },
             { ("warden@nitc.ac.in", "Warden@123"), ("Dr. Suresh", "Kumar", new[] { "WARDEN" }) },
             { ("caretaker@nitc.ac.in", "Caretaker@123"), ("Ravi", "Sharma", new[] { "CARETAKER" }) },
-            { ("faculty@nitc.ac.in", "Faculty@123"), ("Dr. Priya", "Nair", new[] { "FACULTY" }) },
-            { ("staff@nitc.ac.in", "Staff@123"), ("Staff", "User", new[] { "STAFF" }) },
+            { ("faculty@nitc.ac.in", "Faculty@123"), ("Dr. Priya", "Nair", new[] { "DEPT_HEAD" }) },
+            { ("student@nitc.ac.in", "Student@123"), ("Arun", "Kumar", new[] { "STAFF" }) },
+            { ("guest@nitc.ac.in", "Guest@123"), ("Guest", "User", new[] { "GUEST" }) },
         };
         
         var key = (email.ToLower(), password);

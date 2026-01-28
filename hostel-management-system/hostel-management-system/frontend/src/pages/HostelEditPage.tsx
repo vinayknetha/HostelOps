@@ -24,6 +24,7 @@ const HostelEditPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(!isNew);
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState('basic');
+  const [contactRoles, setContactRoles] = useState<Array<{ code: string; name: string }>>([]);
   
   const [hostel, setHostel] = useState<Partial<HostelDetails>>({
     hostelCode: '',
@@ -58,6 +59,38 @@ const HostelEditPage: React.FC = () => {
     }
   }, [id]);
 
+  useEffect(() => {
+    // Fetch contact roles from API
+    const fetchRoles = async () => {
+      try {
+        const response = await fetch('/api/v1/config/roles');
+        if (response.ok) {
+          const data = await response.json();
+          const roles = data?.data || data || [];
+          // Filter to only show relevant contact roles
+          const contactRolesCodes = ['WARDEN', 'CARETAKER', 'HOSTEL_ADMIN', 'STAFF'];
+          const filtered = roles.filter((r: any) => contactRolesCodes.includes(r.code));
+          setContactRoles(filtered.length > 0 ? filtered : [
+            { code: 'WARDEN', name: 'Warden' },
+            { code: 'CARETAKER', name: 'Caretaker' },
+            { code: 'HOSTEL_ADMIN', name: 'Hostel Administrator' },
+            { code: 'STAFF', name: 'Staff' },
+          ]);
+        }
+      } catch (error) {
+        console.error('Failed to fetch roles:', error);
+        // Fallback to default roles
+        setContactRoles([
+          { code: 'WARDEN', name: 'Warden' },
+          { code: 'CARETAKER', name: 'Caretaker' },
+          { code: 'HOSTEL_ADMIN', name: 'Hostel Administrator' },
+          { code: 'STAFF', name: 'Staff' },
+        ]);
+      }
+    };
+    fetchRoles();
+  }, []);
+
   const loadHostel = async () => {
     if (!id) return;
     setIsLoading(true);
@@ -67,43 +100,59 @@ const HostelEditPage: React.FC = () => {
         fetch(`/api/v1/hostels/${id}/gallery`),
       ]);
       
-      const hostelData = hostelRes.ok ? await hostelRes.json() : null;
+      const hostelJson = hostelRes.ok ? await hostelRes.json() : null;
+      // Handle wrapped response { success: true, data: {...} }
+      const hostelData = hostelJson?.data || hostelJson;
       const galleryData = galleryRes.ok ? await galleryRes.json() : [];
       
-      const galleryImages: HostelGalleryImage[] = galleryData.map((img: any) => ({
-        id: img.imageid,
-        url: img.imageurl,
+      if (!hostelData) {
+        console.error('Hostel not found');
+        navigate('/hostels');
+        return;
+      }
+
+      const galleryImages: HostelGalleryImage[] = (Array.isArray(galleryData) ? galleryData : []).map((img: any) => ({
+        id: img.imageid || img.id,
+        url: img.imageurl || img.url,
         title: img.title || '',
         category: img.category || 'Exterior',
       }));
       
+      // Map API response (camelCase) to component state
       setHostel({
         hostelId: id,
-        hostelCode: hostelData?.hostelcode || 'A-HOSTEL',
-        hostelName: hostelData?.hostelname || 'A Hostel',
-        buildingName: hostelData?.buildingname || 'A Block',
-        gender: hostelData?.hosteltype || 'Boys',
-        shortDescription: hostelData?.description?.substring(0, 100) || 'Oldest hostel on campus',
-        fullDescription: hostelData?.description || 'Constructed in 1960s with additional wing added in 2004.',
+        hostelCode: hostelData.code || hostelData.hostelcode || '',
+        hostelName: hostelData.name || hostelData.hostelname || '',
+        buildingName: hostelData.buildingName || hostelData.buildingname || hostelData.name || '',
+        gender: hostelData.type || hostelData.hosteltype || 'Boys',
+        shortDescription: hostelData.description?.substring(0, 100) || '',
+        fullDescription: hostelData.description || '',
         studentTypes: ['UG', 'PG'],
-        heroImage: '',
-        isActive: hostelData?.isactive ?? true,
-        isFeatured: true,
+        heroImage: hostelData.imageUrl || hostelData.imageurl || '',
+        isActive: hostelData.isActive ?? hostelData.isactive ?? true,
+        isFeatured: false,
         buildingType: 'RCC Concrete',
         numberOfFloors: 4,
         yearEstablished: 1965,
-        address: hostelData?.address || 'NIT Campus, Kozhikode - 673601',
-        totalRooms: hostelData?.totalrooms || 155,
-        totalBeds: hostelData?.totalbeds || 465,
+        address: hostelData.address || 'NIT Campus, Kozhikode - 673601',
+        totalRooms: hostelData.totalRooms || hostelData.totalrooms || 0,
+        totalBeds: hostelData.totalBeds || hostelData.totalbeds || 0,
         singleRooms: 0,
         doubleRooms: 0,
-        tripleRooms: hostelData?.totalrooms || 155,
-        floors: [
-          { id: '1', floorNumber: 0, floorName: 'Ground Floor', singleRooms: 0, doubleRooms: 0, tripleRooms: 35, toilets: 8, bathrooms: 8, specialRooms: { wardenRoom: true, rtRoom: true, sickRoom: true, guestRoom: false, readingRoom: true, commonRoom: true } },
-        ],
-        contacts: [
-          { id: '1', name: 'Dr. K. Vijayakumar', type: 'Warden', phone: hostelData?.contactphone || '0495-2286200', email: hostelData?.contactemail || 'warden_ahostel@nitc.ac.in', department: 'Mechanical Engineering', designation: 'Associate Professor', isPrimary: true },
-        ],
+        tripleRooms: hostelData.totalRooms || hostelData.totalrooms || 0,
+        floors: [],
+        contacts: (hostelData.contactEmail || hostelData.contactemail) ? [
+          { 
+            id: '1', 
+            name: hostelData.warden?.fullName || hostelData.warden?.firstName || 'Contact', 
+            type: 'Warden', 
+            phone: hostelData.contactPhone || hostelData.contactphone || '', 
+            email: hostelData.contactEmail || hostelData.contactemail || '', 
+            department: '', 
+            designation: '', 
+            isPrimary: true 
+          },
+        ] : [],
         amenities: [
           { category: 'Room', items: ['Bed', 'Mattress', 'Study Table', 'Chair', 'Cupboard', 'Fan', 'Light'] },
           { category: 'Technology', items: ['WiFi', 'LAN Connection'] },
@@ -121,10 +170,39 @@ const HostelEditPage: React.FC = () => {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000));
-      navigate('/hostels');
+      const payload = {
+        code: hostel.hostelCode,
+        name: hostel.hostelName,
+        type: hostel.gender,
+        description: hostel.fullDescription,
+        address: hostel.address,
+        totalRooms: hostel.totalRooms,
+        totalBeds: hostel.totalBeds,
+        contactPhone: hostel.contacts?.[0]?.phone,
+        contactEmail: hostel.contacts?.[0]?.email,
+        imageUrl: hostel.heroImage,
+        isActive: hostel.isActive,
+      };
+
+      const url = isNew ? '/api/v1/hostels' : `/api/v1/hostels/${id}`;
+      const method = isNew ? 'POST' : 'PUT';
+
+      const response = await fetch(url, {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (response.ok) {
+        navigate('/hostels');
+      } else {
+        const error = await response.json();
+        console.error('Failed to save hostel:', error);
+        alert('Failed to save hostel. Please try again.');
+      }
     } catch (error) {
       console.error('Failed to save hostel:', error);
+      alert('Failed to save hostel. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -193,7 +271,7 @@ const HostelEditPage: React.FC = () => {
             {activeTab === 'basic' && <BasicInfoTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'building' && <BuildingTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'floors' && <FloorsEditTab hostel={hostel} updateField={updateField} />}
-            {activeTab === 'contacts' && <ContactsEditTab hostel={hostel} updateField={updateField} />}
+            {activeTab === 'contacts' && <ContactsEditTab hostel={hostel} updateField={updateField} contactRoles={contactRoles} />}
             {activeTab === 'amenities' && <AmenitiesEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'gallery' && <GalleryEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'notices' && <NoticesEditTab hostel={hostel} updateField={updateField} />}
@@ -502,14 +580,14 @@ const FloorsEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
   );
 };
 
-const ContactsEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
+const ContactsEditTab: React.FC<TabProps & { contactRoles: Array<{ code: string; name: string }> }> = ({ hostel, updateField, contactRoles }) => {
   const contacts = hostel.contacts || [];
 
   const addContact = () => {
     const newContact: HostelContact = {
       id: Date.now().toString(),
       name: '',
-      type: 'Warden',
+      type: contactRoles.length > 0 ? contactRoles[0].name : 'Warden',
       phone: '',
       email: '',
       department: '',
@@ -566,12 +644,17 @@ const ContactsEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
                 <div>
                   <label className="text-xs text-neutral-500">Type</label>
                   <select value={contact.type} onChange={(e) => updateContact(idx, 'type', e.target.value)} className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white">
-                    <option value="Warden">Warden</option>
-                    <option value="Associate Warden">Associate Warden</option>
-                    <option value="Caretaker">Caretaker</option>
-                    <option value="Office Staff">Office Staff</option>
-                    <option value="Security">Security</option>
-                    <option value="Maintenance">Maintenance</option>
+                    {contactRoles.map((role) => (
+                      <option key={role.code} value={role.name}>{role.name}</option>
+                    ))}
+                    {contactRoles.length === 0 && (
+                      <>
+                        <option value="Warden">Warden</option>
+                        <option value="Caretaker">Caretaker</option>
+                        <option value="Hostel Administrator">Hostel Administrator</option>
+                        <option value="Staff">Staff</option>
+                      </>
+                    )}
                   </select>
                 </div>
                 <div>

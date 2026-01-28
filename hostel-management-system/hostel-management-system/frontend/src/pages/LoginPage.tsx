@@ -241,9 +241,10 @@ const LoginPage: React.FC = () => {
             <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3 text-center">
               Click a role to fill Demo Credentials
             </p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-4 gap-2">
               {[
-                { role: 'Admin', email: 'admin@nitc.ac.in', password: 'Admin@123', icon: Icons.Shield, color: 'bg-red-500', desc: 'Full access' },
+                { role: 'Tenant Admin', email: 'admin@nitc.ac.in', password: 'Admin@123', icon: Icons.Building, color: 'bg-indigo-600', desc: 'Tenant management' },
+                { role: 'Admin', email: 'hosteladmin@nitc.ac.in', password: 'Admin@123', icon: Icons.Shield, color: 'bg-red-500', desc: 'Full access' },
                 { role: 'Warden', email: 'warden@nitc.ac.in', password: 'Warden@123', icon: Icons.CheckCircle, color: 'bg-amber-500', desc: 'Hostel management' },
                 { role: 'Caretaker', email: 'caretaker@nitc.ac.in', password: 'Caretaker@123', icon: Icons.Home, color: 'bg-green-500', desc: 'Operations' },
                 { role: 'Faculty', email: 'faculty@nitc.ac.in', password: 'Faculty@123', icon: Icons.Users, color: 'bg-purple-500', desc: 'Bulk bookings' },

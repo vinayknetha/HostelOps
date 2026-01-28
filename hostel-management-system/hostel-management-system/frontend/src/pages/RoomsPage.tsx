@@ -315,17 +315,17 @@ const RoomsPage: React.FC = () => {
 
       if (hostelsRes.ok) {
         const hostelsResponse = await hostelsRes.json();
-        // API returns { success, data: { items: [...] } }
+        // API returns { success, data: [...] } with pagination
         const hostelsData = hostelsResponse.data?.items || hostelsResponse.data || [];
 
-        // Map API properties to expected interface
+        // Map API properties to expected interface - handle both camelCase and PascalCase
         const mappedHostels: Hostel[] = hostelsData.map((h: any) => ({
-          hostelid: h.id,
-          hostelcode: h.hostelCode,
-          hostelname: h.hostelName,
-          hosteltype: h.hostelType,
-          totalrooms: h.totalRooms || 0,
-          description: h.description,
+          hostelid: h.id || h.Id || h.hostelid,
+          hostelcode: h.code || h.Code || h.hostelCode || h.hostelcode || '',
+          hostelname: h.name || h.Name || h.hostelName || h.hostelname || 'Unnamed Hostel',
+          hosteltype: h.type || h.Type || h.hostelType || h.hosteltype || 'Guest',
+          totalrooms: h.totalRooms || h.TotalRooms || h.totalrooms || 0,
+          description: h.description || h.Description || '',
         }));
 
         if (userHostelId) {
