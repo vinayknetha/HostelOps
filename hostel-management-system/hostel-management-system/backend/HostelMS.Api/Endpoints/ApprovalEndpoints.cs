@@ -12,77 +12,16 @@ public static class ApprovalEndpoints
 {
     public static RouteGroupBuilder MapApprovalEndpoints(this RouteGroupBuilder group)
     {
+        // GET /api/v1/approvals - Alias for /pending (returns pending approvals for current user)
+        group.MapGet("/", async (HostelDbContext db, DevAuthContext auth, [AsParameters] PaginationParams p) =>
+        {
+            return await GetPendingApprovals(db, auth, p);
+        });
+
         // GET /api/v1/approvals/pending - Filter by current user's role
         group.MapGet("/pending", async (HostelDbContext db, DevAuthContext auth, [AsParameters] PaginationParams p) =>
         {
-            var userId = await auth.GetUserIdAsync();
-            var tenantId = await auth.GetTenantIdAsync();
-
-            // Get user's role codes
-            var userRoles = await db.UserRoles
-                .Include(ur => ur.Role)
-                .Where(ur => ur.UserId == userId)
-                .Select(ur => ur.Role!.Code)
-                .ToListAsync();
-
-            // Get all pending bookings for this tenant
-            var pendingBookings = await db.Bookings
-                .Include(b => b.PrimaryGuest)
-                .Include(b => b.RequestedBy)
-                .Where(b => b.TenantId == tenantId)
-                .Where(b => b.Status == BookingStatus.Pending || b.Status == BookingStatus.PendingApproval)
-                .ToListAsync();
-
-            // Filter by checking if user can approve current level
-            var approvalLevels = await db.ApprovalLevels
-                .Include(l => l.Workflow)
-                .Where(l => l.Workflow!.TenantId == tenantId && l.Workflow.IsActive)
-                .ToListAsync();
-
-            var filteredBookings = pendingBookings.Where(b =>
-            {
-                // Find the current approval level for this booking
-                var currentLevel = approvalLevels
-                    .Where(l => l.Workflow!.BookingType == b.BookingType &&
-                                l.LevelOrder == b.CurrentApprovalLevel)
-                    .FirstOrDefault();
-
-                if (currentLevel == null)
-                {
-                    // No workflow configured - check if user is admin (can approve all)
-                    return userRoles.Contains(RoleCodes.SuperAdmin) ||
-                           userRoles.Contains(RoleCodes.TenantAdmin) ||
-                           userRoles.Contains(RoleCodes.HostelAdmin);
-                }
-
-                // Check if user is specific approver or has required role
-                return currentLevel.ApproverUserId == userId ||
-                       (currentLevel.ApproverRoleCode != null && userRoles.Contains(currentLevel.ApproverRoleCode));
-            }).ToList();
-
-            // Apply pagination
-            var totalCount = filteredBookings.Count;
-            var skip = (p.Page - 1) * p.PageSize;
-            var pagedBookings = filteredBookings
-                .OrderBy(b => b.CreatedAt)
-                .Skip(skip)
-                .Take(p.PageSize)
-                .ToList();
-
-            var pagination = new
-            {
-                currentPage = p.Page,
-                pageSize = p.PageSize,
-                totalItems = totalCount,
-                totalPages = (int)Math.Ceiling(totalCount / (double)p.PageSize)
-            };
-
-            return Results.Ok(new
-            {
-                success = true,
-                data = pagedBookings.Select(b => b.ToApprovalDto(approvalLevels)),
-                pagination
-            });
+            return await GetPendingApprovals(db, auth, p);
         });
 
         // POST /api/v1/approvals/{bookingId}/approve - Multi-level approval
@@ -359,6 +298,79 @@ public static class ApprovalEndpoints
         // Check specific user OR role
         return currentLevel.ApproverUserId == userId ||
                (currentLevel.ApproverRoleCode != null && userRoles.Contains(currentLevel.ApproverRoleCode));
+    }
+
+    // Helper: Get pending approvals for current user
+    private static async Task<IResult> GetPendingApprovals(HostelDbContext db, DevAuthContext auth, PaginationParams p)
+    {
+        var userId = await auth.GetUserIdAsync();
+        var tenantId = await auth.GetTenantIdAsync();
+
+        // Get user's role codes
+        var userRoles = await db.UserRoles
+            .Include(ur => ur.Role)
+            .Where(ur => ur.UserId == userId)
+            .Select(ur => ur.Role!.Code)
+            .ToListAsync();
+
+        // Get all pending bookings for this tenant
+        var pendingBookings = await db.Bookings
+            .Include(b => b.PrimaryGuest)
+            .Include(b => b.RequestedBy)
+            .Where(b => b.TenantId == tenantId)
+            .Where(b => b.Status == BookingStatus.Pending || b.Status == BookingStatus.PendingApproval)
+            .ToListAsync();
+
+        // Filter by checking if user can approve current level
+        var approvalLevels = await db.ApprovalLevels
+            .Include(l => l.Workflow)
+            .Where(l => l.Workflow!.TenantId == tenantId && l.Workflow.IsActive)
+            .ToListAsync();
+
+        var filteredBookings = pendingBookings.Where(b =>
+        {
+            // Find the current approval level for this booking
+            var currentLevel = approvalLevels
+                .Where(l => l.Workflow!.BookingType == b.BookingType &&
+                            l.LevelOrder == b.CurrentApprovalLevel)
+                .FirstOrDefault();
+
+            if (currentLevel == null)
+            {
+                // No workflow configured - check if user is admin (can approve all)
+                return userRoles.Contains(RoleCodes.SuperAdmin) ||
+                       userRoles.Contains(RoleCodes.TenantAdmin) ||
+                       userRoles.Contains(RoleCodes.HostelAdmin);
+            }
+
+            // Check if user is specific approver or has required role
+            return currentLevel.ApproverUserId == userId ||
+                   (currentLevel.ApproverRoleCode != null && userRoles.Contains(currentLevel.ApproverRoleCode));
+        }).ToList();
+
+        // Apply pagination
+        var totalCount = filteredBookings.Count;
+        var skip = (p.Page - 1) * p.PageSize;
+        var pagedBookings = filteredBookings
+            .OrderBy(b => b.CreatedAt)
+            .Skip(skip)
+            .Take(p.PageSize)
+            .ToList();
+
+        var pagination = new
+        {
+            currentPage = p.Page,
+            pageSize = p.PageSize,
+            totalItems = totalCount,
+            totalPages = (int)Math.Ceiling(totalCount / (double)p.PageSize)
+        };
+
+        return Results.Ok(new
+        {
+            success = true,
+            data = pagedBookings.Select(b => b.ToApprovalDto(approvalLevels)),
+            pagination
+        });
     }
 
     // Helper: Get current approval level entity
