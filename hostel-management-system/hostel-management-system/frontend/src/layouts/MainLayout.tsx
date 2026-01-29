@@ -51,6 +51,12 @@ const navigationItems = [
     roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN'],
   },
   {
+    label: 'Amenities',
+    icon: Icons.Sparkles,
+    path: '/amenities',
+    roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN'],
+  },
+  {
     label: 'Users',
     icon: Icons.UserCog,
     path: '/users',

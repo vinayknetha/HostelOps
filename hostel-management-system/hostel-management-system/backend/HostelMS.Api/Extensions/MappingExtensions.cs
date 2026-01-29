@@ -103,28 +103,45 @@ public static class MappingExtensions
     };
 
     // Room mappings
-    public static object ToDto(this Room room) => new
+    public static object ToDto(this Room room)
     {
-        room.Id,
-        room.TenantId,
-        room.HostelId,
-        room.RoomTypeId,
-        room.RoomNumber,
-        room.Floor,
-        room.Block,
-        room.Description,
-        room.ImageUrl,
-        room.BedCount,
-        room.CurrentOccupancy,
-        AvailableBeds = room.BedCount - room.CurrentOccupancy,
-        Status = room.Status.ToString(),
-        room.Amenities,
-        room.Notes,
-        room.IsReservedForWarden,
-        room.IsActive,
-        Hostel = room.Hostel?.ToSimpleDto(),
-        RoomType = room.RoomType?.ToDto()
-    };
+        List<string>? amenitiesList = null;
+        if (!string.IsNullOrEmpty(room.Amenities))
+        {
+            try
+            {
+                amenitiesList = System.Text.Json.JsonSerializer.Deserialize<List<string>>(room.Amenities);
+            }
+            catch
+            {
+                // If it's not valid JSON, treat it as a comma-separated string
+                amenitiesList = room.Amenities.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(a => a.Trim()).ToList();
+            }
+        }
+
+        return new
+        {
+            room.Id,
+            room.TenantId,
+            room.HostelId,
+            room.RoomTypeId,
+            room.RoomNumber,
+            room.Floor,
+            room.Block,
+            room.Description,
+            room.ImageUrl,
+            room.BedCount,
+            room.CurrentOccupancy,
+            AvailableBeds = room.BedCount - room.CurrentOccupancy,
+            Status = room.Status.ToString(),
+            Amenities = amenitiesList,
+            room.Notes,
+            room.IsReservedForWarden,
+            room.IsActive,
+            Hostel = room.Hostel?.ToSimpleDto(),
+            RoomType = room.RoomType?.ToDto()
+        };
+    }
 
     public static object ToDto(this RoomType roomType) => new
     {

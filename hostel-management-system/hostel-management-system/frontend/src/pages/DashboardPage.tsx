@@ -278,10 +278,16 @@ const DashboardPage: React.FC = () => {
                     </Pie>
                     <Tooltip
                       contentStyle={{
-                        backgroundColor: 'var(--tooltip-bg, #1e293b)',
-                        border: '1px solid var(--tooltip-border, #334155)',
+                        backgroundColor: '#1e293b',
+                        border: '1px solid #334155',
                         borderRadius: '8px',
-                        color: 'var(--tooltip-text, #fff)',
+                        color: '#ffffff',
+                      }}
+                      itemStyle={{
+                        color: '#ffffff',
+                      }}
+                      labelStyle={{
+                        color: '#ffffff',
                       }}
                     />
                   </PieChart>

@@ -193,6 +193,174 @@ using (var scope = app.Services.CreateScope())
             DELETE FROM roles WHERE rolecode IN ('HOSTELADMIN', 'DEPTHEAD', 'SUPERADMIN', 'TENANTADMIN');
         ");
 
+        // Create amenities table if not exists
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS amenities (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                tenantid UUID REFERENCES tenants(tenantid),
+                category VARCHAR(50) NOT NULL,
+                name VARCHAR(100) NOT NULL,
+                code VARCHAR(50) NOT NULL,
+                description TEXT,
+                icon VARCHAR(50),
+                displayorder INTEGER DEFAULT 0,
+                isactive BOOLEAN DEFAULT TRUE,
+                createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(code)
+            );
+
+            CREATE TABLE IF NOT EXISTS hostelamenities (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+                amenityid UUID NOT NULL REFERENCES amenities(id) ON DELETE CASCADE,
+                isavailable BOOLEAN DEFAULT TRUE,
+                notes TEXT,
+                createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(hostelid, amenityid)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_amenities_category ON amenities(category);
+            CREATE INDEX IF NOT EXISTS idx_amenities_code ON amenities(code);
+            CREATE INDEX IF NOT EXISTS idx_hostelamenities_hostelid ON hostelamenities(hostelid);
+        ");
+
+        // Create hostelgallery table for storing images
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS hostelgallery (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+                hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+                title VARCHAR(200) NOT NULL,
+                description TEXT,
+                imagedata TEXT NOT NULL,
+                mimetype VARCHAR(50) DEFAULT 'image/jpeg',
+                filename VARCHAR(255),
+                filesize BIGINT DEFAULT 0,
+                displayorder INTEGER DEFAULT 0,
+                isprimary BOOLEAN DEFAULT FALSE,
+                isactive BOOLEAN DEFAULT TRUE,
+                createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                createdby UUID,
+                updatedby UUID
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_hostelgallery_hostelid ON hostelgallery(hostelid);
+            CREATE INDEX IF NOT EXISTS idx_hostelgallery_isprimary ON hostelgallery(isprimary);
+        ");
+        Console.WriteLine("HostelGallery table created/verified");
+
+        // Ensure hostels.imageurl column exists and is TEXT type to handle large Base64 strings
+        await db.Database.ExecuteSqlRawAsync(@"
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='imageurl') THEN
+                    ALTER TABLE hostels ADD COLUMN imageurl TEXT;
+                END IF;
+                -- Alter column type to TEXT if it's not already (to handle large Base64 strings)
+                ALTER TABLE hostels ALTER COLUMN imageurl TYPE TEXT;
+            EXCEPTION WHEN OTHERS THEN
+                -- Ignore errors (column might already be TEXT)
+                NULL;
+            END $$;
+        ");
+        Console.WriteLine("Hostels imageurl column verified");
+
+        // Seed amenities data
+        await db.Database.ExecuteSqlRawAsync(@"
+            DO $$
+            DECLARE
+                tid UUID;
+            BEGIN
+                SELECT tenantid INTO tid FROM tenants LIMIT 1;
+                IF tid IS NULL THEN RETURN; END IF;
+
+                -- Room amenities
+                INSERT INTO amenities (tenantid, category, name, code, icon, displayorder) VALUES
+                (tid, 'Room', 'Bed', 'ROOM_BED', 'bed', 1),
+                (tid, 'Room', 'Mattress', 'ROOM_MATTRESS', 'mattress', 2),
+                (tid, 'Room', 'Study Table', 'ROOM_STUDY_TABLE', 'table', 3),
+                (tid, 'Room', 'Chair', 'ROOM_CHAIR', 'chair', 4),
+                (tid, 'Room', 'Cupboard', 'ROOM_CUPBOARD', 'cabinet', 5),
+                (tid, 'Room', 'Fan', 'ROOM_FAN', 'fan', 6),
+                (tid, 'Room', 'Light', 'ROOM_LIGHT', 'lightbulb', 7),
+                (tid, 'Room', 'Power Socket', 'ROOM_POWER_SOCKET', 'plug', 8)
+                ON CONFLICT (code) DO NOTHING;
+
+                -- Common amenities
+                INSERT INTO amenities (tenantid, category, name, code, icon, displayorder) VALUES
+                (tid, 'Common', 'TV Room', 'COMMON_TV_ROOM', 'tv', 1),
+                (tid, 'Common', 'Reading Room', 'COMMON_READING_ROOM', 'book-open', 2),
+                (tid, 'Common', 'Common Room', 'COMMON_COMMON_ROOM', 'users', 3),
+                (tid, 'Common', 'Newspaper', 'COMMON_NEWSPAPER', 'newspaper', 4),
+                (tid, 'Common', 'Water Cooler', 'COMMON_WATER_COOLER', 'droplet', 5),
+                (tid, 'Common', 'Washing Machine', 'COMMON_WASHING_MACHINE', 'washing-machine', 6)
+                ON CONFLICT (code) DO NOTHING;
+
+                -- Sports amenities
+                INSERT INTO amenities (tenantid, category, name, code, icon, displayorder) VALUES
+                (tid, 'Sports', 'Indoor Games', 'SPORTS_INDOOR_GAMES', 'gamepad', 1),
+                (tid, 'Sports', 'Badminton Court', 'SPORTS_BADMINTON', 'activity', 2),
+                (tid, 'Sports', 'Table Tennis', 'SPORTS_TABLE_TENNIS', 'table-tennis', 3),
+                (tid, 'Sports', 'Carrom', 'SPORTS_CARROM', 'square', 4),
+                (tid, 'Sports', 'Chess', 'SPORTS_CHESS', 'crown', 5),
+                (tid, 'Sports', 'Gym', 'SPORTS_GYM', 'dumbbell', 6)
+                ON CONFLICT (code) DO NOTHING;
+
+                -- Food amenities
+                INSERT INTO amenities (tenantid, category, name, code, icon, displayorder) VALUES
+                (tid, 'Food', 'Mess', 'FOOD_MESS', 'utensils', 1),
+                (tid, 'Food', 'Canteen', 'FOOD_CANTEEN', 'coffee', 2),
+                (tid, 'Food', 'Night Canteen', 'FOOD_NIGHT_CANTEEN', 'moon', 3),
+                (tid, 'Food', 'Water Purifier', 'FOOD_WATER_PURIFIER', 'droplets', 4),
+                (tid, 'Food', 'Microwave', 'FOOD_MICROWAVE', 'microwave', 5)
+                ON CONFLICT (code) DO NOTHING;
+
+                -- Security amenities
+                INSERT INTO amenities (tenantid, category, name, code, icon, displayorder) VALUES
+                (tid, 'Security', 'CCTV', 'SECURITY_CCTV', 'video', 1),
+                (tid, 'Security', '24/7 Security', 'SECURITY_247', 'shield', 2),
+                (tid, 'Security', 'Biometric Entry', 'SECURITY_BIOMETRIC', 'fingerprint', 3),
+                (tid, 'Security', 'Fire Extinguisher', 'SECURITY_FIRE_EXTINGUISHER', 'flame', 4),
+                (tid, 'Security', 'Emergency Exit', 'SECURITY_EMERGENCY_EXIT', 'door-open', 5)
+                ON CONFLICT (code) DO NOTHING;
+
+                -- Technology amenities
+                INSERT INTO amenities (tenantid, category, name, code, icon, displayorder) VALUES
+                (tid, 'Technology', 'WiFi', 'TECH_WIFI', 'wifi', 1),
+                (tid, 'Technology', 'LAN Connection', 'TECH_LAN', 'cable', 2),
+                (tid, 'Technology', 'Computer Lab', 'TECH_COMPUTER_LAB', 'monitor', 3),
+                (tid, 'Technology', 'Printer', 'TECH_PRINTER', 'printer', 4)
+                ON CONFLICT (code) DO NOTHING;
+
+                -- Health amenities
+                INSERT INTO amenities (tenantid, category, name, code, icon, displayorder) VALUES
+                (tid, 'Health', 'First Aid', 'HEALTH_FIRST_AID', 'heart-pulse', 1),
+                (tid, 'Health', 'Sick Room', 'HEALTH_SICK_ROOM', 'bed', 2),
+                (tid, 'Health', 'Ambulance Access', 'HEALTH_AMBULANCE', 'ambulance', 3),
+                (tid, 'Health', 'Doctor on Call', 'HEALTH_DOCTOR', 'stethoscope', 4)
+                ON CONFLICT (code) DO NOTHING;
+
+                -- Services amenities
+                INSERT INTO amenities (tenantid, category, name, code, icon, displayorder) VALUES
+                (tid, 'Services', 'Laundry', 'SERVICES_LAUNDRY', 'shirt', 1),
+                (tid, 'Services', 'Ironing', 'SERVICES_IRONING', 'iron', 2),
+                (tid, 'Services', 'Housekeeping', 'SERVICES_HOUSEKEEPING', 'sparkles', 3),
+                (tid, 'Services', 'Maintenance', 'SERVICES_MAINTENANCE', 'wrench', 4)
+                ON CONFLICT (code) DO NOTHING;
+
+                -- Outdoor amenities
+                INSERT INTO amenities (tenantid, category, name, code, icon, displayorder) VALUES
+                (tid, 'Outdoor', 'Garden', 'OUTDOOR_GARDEN', 'flower', 1),
+                (tid, 'Outdoor', 'Parking', 'OUTDOOR_PARKING', 'car', 2),
+                (tid, 'Outdoor', 'Cycle Stand', 'OUTDOOR_CYCLE_STAND', 'bike', 3),
+                (tid, 'Outdoor', 'Lawn', 'OUTDOOR_LAWN', 'trees', 4)
+                ON CONFLICT (code) DO NOTHING;
+            END $$;
+        ");
+
         Console.WriteLine("Database schema updated, roles seeded, duplicates removed");
     }
     catch (Exception ex)
@@ -237,6 +405,7 @@ api.MapGroup("/users").MapUserEndpoints();
 api.MapGroup("/dashboard").MapDashboardEndpoints();
 api.MapGroup("/superadmin").MapSuperAdminEndpoints();
 api.MapGroup("/config").MapWorkflowConfigEndpoints();
+api.MapAmenityEndpoints();  // Amenities endpoints
 
 // Public endpoints (no auth required)
 var publicApi = api.MapGroup("/public");

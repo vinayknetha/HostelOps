@@ -5,6 +5,7 @@ export interface HostelBasic {
   hosteltype: 'Boys' | 'Girls' | 'Guest' | 'Mixed';
   description: string;
   address: string;
+  imageurl?: string;
   totalrooms: number;
   totalbeds: number;
   contactphone: string;

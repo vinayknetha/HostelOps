@@ -7,6 +7,7 @@ import {
 import { RoomDto } from '../services/api';
 import { useAuthStore } from '../store';
 import { authFetch } from '../utils/authFetch';
+import toast from 'react-hot-toast';
 
 interface Hostel {
   hostelid: string;
@@ -103,7 +104,114 @@ const RoomCard: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onCl
   );
 };
 
-const RoomDetailsModal: React.FC<{ room: RoomDto | null; onClose: () => void }> = ({ room, onClose }) => {
+interface RoomAmenity {
+  id: string;
+  code: string;
+  name: string;
+  icon: string | null;
+}
+
+const RoomDetailsModal: React.FC<{ 
+  room: RoomDto | null; 
+  onClose: () => void;
+  onUpdate?: () => void;
+  accessToken: string | null;
+}> = ({ room, onClose, onUpdate, accessToken }) => {
+  const [isEditing, setIsEditing] = useState(false);
+  const [availableAmenities, setAvailableAmenities] = useState<RoomAmenity[]>([]);
+  const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
+  const [saving, setSaving] = useState(false);
+  const [loadingAmenities, setLoadingAmenities] = useState(false);
+  
+  // Editable fields
+  const [editFloor, setEditFloor] = useState<number>(0);
+  const [editCapacity, setEditCapacity] = useState<number>(1);
+  const [editDescription, setEditDescription] = useState<string>('');
+
+  // Fetch room amenities from API
+  useEffect(() => {
+    if (room) {
+      fetchRoomAmenities();
+      // Initialize all editable fields from room data
+      setSelectedAmenities(room.amenities || []);
+      setEditFloor(room.floorNumber || 0);
+      setEditCapacity(room.capacity || 1);
+      setEditDescription(room.description || '');
+    }
+  }, [room]);
+
+  const fetchRoomAmenities = async () => {
+    setLoadingAmenities(true);
+    try {
+      const response = await authFetch('/api/v1/amenities/category/Room', { accessToken });
+      const data = await response.json();
+      if (data.success) {
+        setAvailableAmenities(data.data);
+      }
+    } catch (error) {
+      console.error('Failed to fetch amenities:', error);
+    } finally {
+      setLoadingAmenities(false);
+    }
+  };
+
+  const toggleAmenity = (amenityName: string) => {
+    setSelectedAmenities(prev => 
+      prev.includes(amenityName)
+        ? prev.filter(a => a !== amenityName)
+        : [...prev, amenityName]
+    );
+  };
+
+  const handleSaveRoom = async () => {
+    if (!room) return;
+    setSaving(true);
+    try {
+      // Update room details
+      const roomResponse = await authFetch(`/api/v1/rooms/${room.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ 
+          floor: editFloor,
+          bedCount: editCapacity,
+          description: editDescription || null
+        }),
+      });
+      
+      // Update amenities
+      const amenitiesResponse = await authFetch(`/api/v1/rooms/${room.id}/amenities`, {
+        method: 'PUT',
+        body: JSON.stringify({ amenities: selectedAmenities }),
+      });
+      
+      const roomData = await roomResponse.json();
+      const amenitiesData = await amenitiesResponse.json();
+      
+      if (roomData.success && amenitiesData.success) {
+        toast.success('Room updated successfully');
+        setIsEditing(false);
+        onUpdate?.();
+      } else {
+        toast.error(roomData.message || amenitiesData.message || 'Failed to update room');
+      }
+    } catch (error) {
+      console.error('Failed to save room:', error);
+      toast.error('Failed to update room');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setIsEditing(false);
+    // Reset all fields to original values
+    if (room) {
+      setSelectedAmenities(room.amenities || []);
+      setEditFloor(room.floorNumber || 0);
+      setEditCapacity(room.capacity || 1);
+      setEditDescription(room.description || '');
+    }
+  };
+
   if (!room) return null;
 
   return (
@@ -121,9 +229,38 @@ const RoomDetailsModal: React.FC<{ room: RoomDto | null; onClose: () => void }> 
               <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100">{room.roomNumber}</h2>
               <p className="text-neutral-500">{room.roomTypeName} • {room.hostelName}</p>
             </div>
-            <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors">
-              <Icons.X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-2">
+              {!isEditing ? (
+                <button 
+                  onClick={() => setIsEditing(true)}
+                  className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors text-primary-600"
+                  title="Edit Room"
+                >
+                  <Icons.Pencil className="w-5 h-5" />
+                </button>
+              ) : (
+                <>
+                  <button 
+                    onClick={handleCancelEdit}
+                    className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors text-neutral-500"
+                    title="Cancel"
+                  >
+                    <Icons.X className="w-5 h-5" />
+                  </button>
+                  <button 
+                    onClick={handleSaveRoom}
+                    disabled={saving}
+                    className="p-2 hover:bg-primary-100 dark:hover:bg-primary-900/30 rounded-lg transition-colors text-primary-600"
+                    title="Save"
+                  >
+                    {saving ? <Icons.Loader2 className="w-5 h-5 animate-spin" /> : <Icons.Check className="w-5 h-5" />}
+                  </button>
+                </>
+              )}
+              <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors">
+                <Icons.X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
         </div>
         
@@ -136,50 +273,130 @@ const RoomDetailsModal: React.FC<{ room: RoomDto | null; onClose: () => void }> 
           <div className="grid grid-cols-2 gap-4">
             <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
               <p className="text-xs text-neutral-500 mb-1">Floor</p>
-              <p className="font-semibold">{room.floorNumber}</p>
+              {isEditing ? (
+                <input
+                  type="number"
+                  value={editFloor}
+                  onChange={(e) => setEditFloor(parseInt(e.target.value) || 0)}
+                  className="w-full font-semibold bg-white dark:bg-neutral-600 border border-neutral-300 dark:border-neutral-500 rounded px-2 py-1 text-neutral-900 dark:text-white"
+                  min={0}
+                />
+              ) : (
+                <p className="font-semibold">{room.floorNumber}</p>
+              )}
             </div>
             <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
               <p className="text-xs text-neutral-500 mb-1">Capacity</p>
-              <p className="font-semibold">{room.capacity} {room.capacity === 1 ? 'Guest' : 'Guests'}</p>
+              {isEditing ? (
+                <input
+                  type="number"
+                  value={editCapacity}
+                  onChange={(e) => setEditCapacity(parseInt(e.target.value) || 1)}
+                  className="w-full font-semibold bg-white dark:bg-neutral-600 border border-neutral-300 dark:border-neutral-500 rounded px-2 py-1 text-neutral-900 dark:text-white"
+                  min={1}
+                  max={10}
+                />
+              ) : (
+                <p className="font-semibold">{room.capacity} {room.capacity === 1 ? 'Guest' : 'Guests'}</p>
+              )}
             </div>
           </div>
+
+          {isEditing && (
+            <div>
+              <p className="text-xs text-neutral-500 mb-1">Description</p>
+              <textarea
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                placeholder="Room description (optional)"
+                className="w-full bg-white dark:bg-neutral-600 border border-neutral-300 dark:border-neutral-500 rounded-lg px-3 py-2 text-neutral-900 dark:text-white text-sm"
+                rows={2}
+              />
+            </div>
+          )}
           
           <div>
-            <h4 className="font-medium mb-2">Amenities</h4>
-            <div className="flex flex-wrap gap-2">
-              {room.amenities?.map((amenity) => (
-                <span key={amenity} className="inline-flex items-center gap-1 px-3 py-1 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300 text-sm rounded-full">
-                  <Icons.Check className="w-3 h-3" />
-                  {amenity}
-                </span>
-              ))}
-            </div>
+            <h4 className="font-medium mb-3">Amenities</h4>
+            
+            {isEditing ? (
+              <div className="space-y-2">
+                {loadingAmenities ? (
+                  <div className="flex items-center justify-center py-4">
+                    <Icons.Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {availableAmenities.map((amenity) => {
+                      const isSelected = selectedAmenities.includes(amenity.name);
+                      return (
+                        <button
+                          key={amenity.id}
+                          onClick={() => toggleAmenity(amenity.name)}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all',
+                            isSelected
+                              ? 'bg-primary-600 text-white'
+                              : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-600'
+                          )}
+                        >
+                          {isSelected && <Icons.Check className="w-3.5 h-3.5" />}
+                          {amenity.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {selectedAmenities.length > 0 ? (
+                  selectedAmenities.map((amenity) => (
+                    <span key={amenity} className="inline-flex items-center gap-1 px-3 py-1 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300 text-sm rounded-full">
+                      <Icons.Check className="w-3 h-3" />
+                      {amenity}
+                    </span>
+                  ))
+                ) : (
+                  <p className="text-sm text-neutral-500">No amenities assigned</p>
+                )}
+              </div>
+            )}
           </div>
           
-          <div className="flex gap-3 pt-4">
-            {room.status === 'Available' && (
-              <Button variant="primary" className="flex-1">
-                <Icons.CalendarPlus className="w-4 h-4 mr-2" />
-                Book Now
+          {!isEditing && (
+            <div className="flex gap-3 pt-4">
+              {room.status === 'Available' && (
+                <Button variant="primary" className="flex-1">
+                  <Icons.CalendarPlus className="w-4 h-4 mr-2" />
+                  Book Now
+                </Button>
+              )}
+              {room.status === 'Available' && (
+                <Button variant="outline">
+                  <Icons.Ban className="w-4 h-4 mr-2" />
+                  Block
+                </Button>
+              )}
+              {room.status === 'Blocked' && (
+                <Button variant="primary" className="flex-1">
+                  <Icons.Check className="w-4 h-4 mr-2" />
+                  Unblock
+                </Button>
+              )}
+            </div>
+          )}
+
+          {isEditing && (
+            <div className="flex gap-3 pt-4">
+              <Button variant="outline" className="flex-1" onClick={handleCancelEdit}>
+                Cancel
               </Button>
-            )}
-            {room.status === 'Available' && (
-              <Button variant="outline">
-                <Icons.Ban className="w-4 h-4 mr-2" />
-                Block
+              <Button variant="primary" className="flex-1" onClick={handleSaveRoom} disabled={saving}>
+                {saving ? <Icons.Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Icons.Check className="w-4 h-4 mr-2" />}
+                Save Changes
               </Button>
-            )}
-            {room.status === 'Blocked' && (
-              <Button variant="primary" className="flex-1">
-                <Icons.Check className="w-4 h-4 mr-2" />
-                Unblock
-              </Button>
-            )}
-            <Button variant="secondary">
-              <Icons.Edit className="w-4 h-4 mr-2" />
-              Edit
-            </Button>
-          </div>
+            </div>
+          )}
         </div>
       </motion.div>
     </div>
@@ -281,7 +498,7 @@ interface RoomStats {
 }
 
 const RoomsPage: React.FC = () => {
-  const { user, hasAnyRole } = useAuthStore();
+  const { user, hasAnyRole, accessToken } = useAuthStore();
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [rooms, setRooms] = useState<RoomDto[]>([]);
   const [roomStats, setRoomStats] = useState<RoomStats[]>([]);
@@ -372,15 +589,15 @@ const RoomsPage: React.FC = () => {
         const mappedRooms: RoomDto[] = data.map((r: any) => ({
           id: r.id || r.roomid,
           roomNumber: r.roomNumber || r.roomnumber,
-          hostelId: r.hostelId || r.hostelid,
-          hostelName: r.hostelName || r.hostelname,
+          hostelId: r.hostelId || r.hostelid || r.hostel?.id,
+          hostelName: r.hostelName || r.hostelname || r.hostel?.name || r.Hostel?.Name || '',
           roomTypeId: r.roomTypeId || r.roomtypeid,
-          roomTypeName: r.roomType?.typeName || r.roomTypeName || r.roomtypename || 'Standard',
-          floorNumber: r.floorNumber || r.floornumber || 1,
+          roomTypeName: r.roomType?.typeName || r.roomType?.name || r.RoomType?.Name || r.roomTypeName || r.roomtypename || 'Standard',
+          floorNumber: r.floorNumber || r.floornumber || r.floor || 1,
           capacity: r.bedCount || r.bedcount || 2,
-          status: r.status || 'Available',
+          status: r.status || r.Status || 'Available',
           amenities: r.amenities ? (Array.isArray(r.amenities) ? r.amenities : r.amenities.split(',').map((a: string) => a.trim())) : ['WiFi', 'AC'],
-          basePrice: parseFloat(r.dailyRate || r.defaulttariff) || 800,
+          basePrice: parseFloat(r.dailyRate || r.defaulttariff || r.roomType?.basePrice) || 800,
           isActive: r.isActive ?? r.isactive ?? true,
         }));
         setRooms(mappedRooms);
@@ -431,7 +648,9 @@ const RoomsPage: React.FC = () => {
   const totalPages = Math.ceil(filteredRooms.length / pageSize);
 
   const stats = useMemo(() => {
-    const hostelRooms = selectedHostel ? rooms.filter(r => r.hostelName === selectedHostel.hostelname) : rooms;
+    // When a hostel is selected, rooms are already filtered for that hostel via the API call
+    // So just count from all rooms in state
+    const hostelRooms = rooms;
     return {
       total: hostelRooms.length,
       available: hostelRooms.filter(r => r.status === 'Available').length,
@@ -439,7 +658,7 @@ const RoomsPage: React.FC = () => {
       maintenance: hostelRooms.filter(r => r.status === 'Maintenance').length,
       blocked: hostelRooms.filter(r => r.status === 'Blocked').length,
     };
-  }, [rooms, selectedHostel]);
+  }, [rooms]);
 
   if (isLoading) {
     return (
@@ -620,7 +839,12 @@ const RoomsPage: React.FC = () => {
 
         <AnimatePresence>
           {selectedRoom && (
-            <RoomDetailsModal room={selectedRoom} onClose={() => setSelectedRoom(null)} />
+            <RoomDetailsModal 
+              room={selectedRoom} 
+              onClose={() => setSelectedRoom(null)}
+              accessToken={accessToken}
+              onUpdate={() => selectedHostel && loadRoomsForHostel(selectedHostel.hostelid)}
+            />
           )}
         </AnimatePresence>
       </motion.div>
@@ -680,7 +904,7 @@ const RoomsPage: React.FC = () => {
           description="Try adjusting your search or filters"
         />
       ) : (
-        <motion.div variants={containerVariants} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredHostels.map((hostel) => (
             <HostelCard
               key={hostel.hostelid}
@@ -693,7 +917,7 @@ const RoomsPage: React.FC = () => {
               }}
             />
           ))}
-        </motion.div>
+        </div>
       )}
     </motion.div>
   );

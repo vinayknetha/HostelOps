@@ -35,6 +35,10 @@ public record BlockRoomRequest(
     string Reason
 );
 
+public record UpdateRoomAmenitiesRequest(
+    List<string> Amenities
+);
+
 public record CheckAvailabilityRequest(
     Guid? HostelId,
     DateTime CheckInDate,

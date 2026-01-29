@@ -194,29 +194,31 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
         const response = await fetch('/api/v1/hostels');
         if (response.ok) {
           const data = await response.json();
-          // API returns {success, data: {items, ...}, message}
-          if (data.success && data.data?.items) {
-            // Map camelCase API response to lowercase frontend types
-            const mappedHostels = data.data.items.map((h: Record<string, unknown>) => ({
-              hostelid: h.id,
-              hostelcode: h.hostelCode,
-              hostelname: h.hostelName,
-              hosteltype: h.hostelType,
-              description: h.description || '',
-              address: h.address || '',
-              totalrooms: h.totalRooms || 0,
-              totalbeds: h.totalBeds || 0,
-              contactphone: h.contactPhone || '',
-              contactemail: h.contactEmail || '',
-              isactive: h.isActive ?? true,
+          // API returns {success, data: [...], pagination: {...}}
+          if (data.success && Array.isArray(data.data)) {
+            // Map PascalCase API response to lowercase frontend types
+            const mappedHostels = data.data.map((h: Record<string, unknown>) => ({
+              hostelid: h.Id || h.id,
+              hostelcode: h.Code || h.code,
+              hostelname: h.Name || h.name,
+              hosteltype: h.Type || h.type,
+              description: h.Description || h.description || '',
+              address: h.Address || h.address || '',
+              imageurl: h.ImageUrl || h.imageUrl || '',
+              totalrooms: h.TotalRooms || h.totalRooms || 0,
+              totalbeds: h.TotalBeds || h.totalBeds || 0,
+              contactphone: h.ContactPhone || h.contactPhone || '',
+              contactemail: h.ContactEmail || h.contactEmail || '',
+              isactive: h.IsActive ?? h.isActive ?? true,
             }));
+            console.log('Fetched hostels from API:', mappedHostels);
             setHostels(mappedHostels);
           } else if (Array.isArray(data)) {
             setHostels(data);
           }
         }
       } catch (err) {
-        console.error('Failed to fetch hostels');
+        console.error('Failed to fetch hostels:', err);
       }
     };
     if (isOpen) {
@@ -998,9 +1000,9 @@ const ImageLightbox: React.FC<{ src: string; title: string; onClose: () => void 
 );
 
 const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> = ({ hostel, onClose }) => {
-  const [galleryImages, setGalleryImages] = useState<{ imageid: string; title: string; imageurl: string; category: string }[]>([]);
+  const [galleryImages, setGalleryImages] = useState<{ id: string; caption: string; imageUrl: string }[]>([]);
   const [isLoadingGallery, setIsLoadingGallery] = useState(true);
-  const [lightboxImage, setLightboxImage] = useState<{ src: string; title: string } | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [heroSlide, setHeroSlide] = useState(0);
 
   useEffect(() => {
@@ -1009,7 +1011,9 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
       try {
         const response = await fetch(`/api/v1/hostels/${hostel.hostelid}/gallery`);
         if (response.ok) {
-          const data = await response.json();
+          const json = await response.json();
+          const data = Array.isArray(json) ? json : (json?.data || []);
+          console.log('Modal gallery data:', data);
           setGalleryImages(data);
         }
       } catch (error) {
@@ -1029,8 +1033,21 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
     return () => clearInterval(interval);
   }, [galleryImages.length]);
 
-  const getImageUrl = (url: string) => url.startsWith('/objects') ? url : `/objects/${url}`;
-  const heroImage = galleryImages.length > 0 ? getImageUrl(galleryImages[heroSlide]?.imageurl) : null;
+  const getImageUrl = (url: string) => {
+    if (!url) return '';
+    // Base64 data URLs should be used as-is
+    if (url.startsWith('data:')) return url;
+    // URLs starting with http/https should be used as-is
+    if (url.startsWith('http://') || url.startsWith('https://')) return url;
+    // Legacy: prepend /objects/ for object storage paths
+    return url.startsWith('/objects') ? url : `/objects/${url}`;
+  };
+  const heroImage = galleryImages.length > 0 ? getImageUrl(galleryImages[heroSlide]?.imageUrl) : null;
+
+  const openLightbox = (index: number) => setLightboxIndex(index);
+  const closeLightbox = () => setLightboxIndex(null);
+  const goToPrevious = () => setLightboxIndex(prev => prev !== null && prev > 0 ? prev - 1 : galleryImages.length - 1);
+  const goToNext = () => setLightboxIndex(prev => prev !== null && prev < galleryImages.length - 1 ? prev + 1 : 0);
 
   const getTypeColor = (type: string) => {
     switch (type) {
@@ -1122,7 +1139,17 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
               </span>
               About
             </h3>
-            <p className="text-white/70 leading-relaxed">{hostel.description}</p>
+            <div 
+              className="text-white/70 leading-relaxed prose prose-sm prose-invert max-w-none
+                [&_h2]:text-base [&_h2]:font-semibold [&_h2]:mt-3 [&_h2]:mb-2 [&_h2]:text-white
+                [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mt-2 [&_h3]:mb-1 [&_h3]:text-white
+                [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2
+                [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2
+                [&_li]:my-1
+                [&_a]:text-amber-400 [&_a]:underline
+                [&_p]:my-2"
+              dangerouslySetInnerHTML={{ __html: hostel.description || '' }}
+            />
           </div>
 
           <div className="grid md:grid-cols-2 gap-6">
@@ -1186,30 +1213,70 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
               </div>
             ) : galleryImages.length > 0 ? (
               <>
-                {lightboxImage && (
-                  <ImageLightbox 
-                    src={lightboxImage.src} 
-                    title={lightboxImage.title} 
-                    onClose={() => setLightboxImage(null)} 
-                  />
+                {/* Lightbox Modal */}
+                {lightboxIndex !== null && (
+                  <div 
+                    className="fixed inset-0 z-[60] bg-black/90 flex items-center justify-center"
+                    onClick={closeLightbox}
+                  >
+                    <button 
+                      className="absolute top-4 right-4 p-2 text-white/70 hover:text-white transition-colors z-10"
+                      onClick={closeLightbox}
+                    >
+                      <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                      </svg>
+                    </button>
+                    <button 
+                      className="absolute left-4 top-1/2 -translate-y-1/2 p-3 bg-white/10 hover:bg-white/20 rounded-full text-white transition-colors z-10"
+                      onClick={(e) => { e.stopPropagation(); goToPrevious(); }}
+                    >
+                      <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                      </svg>
+                    </button>
+                    <div className="max-w-[90vw] max-h-[85vh] relative" onClick={(e) => e.stopPropagation()}>
+                      <img
+                        src={getImageUrl(galleryImages[lightboxIndex].imageUrl)}
+                        alt={galleryImages[lightboxIndex].caption || 'Gallery image'}
+                        className="max-w-full max-h-[85vh] object-contain rounded-lg"
+                      />
+                      {galleryImages[lightboxIndex].caption && (
+                        <p className="text-white text-center mt-4 text-lg">{galleryImages[lightboxIndex].caption}</p>
+                      )}
+                    </div>
+                    <button 
+                      className="absolute right-4 top-1/2 -translate-y-1/2 p-3 bg-white/10 hover:bg-white/20 rounded-full text-white transition-colors z-10"
+                      onClick={(e) => { e.stopPropagation(); goToNext(); }}
+                    >
+                      <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                      </svg>
+                    </button>
+                    <div className="absolute bottom-4 left-1/2 -translate-x-1/2 text-white/70 text-sm">
+                      {lightboxIndex + 1} / {galleryImages.length}
+                    </div>
+                  </div>
                 )}
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                  {galleryImages.map((image) => (
+                  {galleryImages.map((image, index) => (
                     <div 
-                      key={image.imageid} 
+                      key={image.id} 
                       className="relative rounded-xl overflow-hidden group aspect-video cursor-pointer"
-                      onClick={() => setLightboxImage({ src: getImageUrl(image.imageurl), title: image.title })}
+                      onClick={() => openLightbox(index)}
                     >
                       <img
-                        src={getImageUrl(image.imageurl)}
-                        alt={image.title || 'Gallery image'}
+                        src={getImageUrl(image.imageUrl)}
+                        alt={image.caption || 'Gallery image'}
                         className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                         <svg className="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0zM10 7v3m0 0v3m0-3h3m-3 0H7" />
                         </svg>
-                        <p className="absolute bottom-2 left-2 right-2 text-white text-sm font-medium truncate">{image.title}</p>
+                        {image.caption && (
+                          <p className="absolute bottom-2 left-2 right-2 text-white text-sm font-medium truncate">{image.caption}</p>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -1259,22 +1326,24 @@ const HostelsSection: React.FC = () => {
         const response = await fetch('/api/v1/hostels');
         if (response.ok) {
           const data = await response.json();
-          // API returns {success, data: {items, ...}, message}
-          if (data.success && data.data?.items) {
-            // Map camelCase API response to lowercase frontend types
-            const mappedHostels = data.data.items.map((h: Record<string, unknown>) => ({
-              hostelid: h.id,
-              hostelcode: h.hostelCode,
-              hostelname: h.hostelName,
-              hosteltype: h.hostelType,
-              description: h.description || '',
-              address: h.address || '',
-              totalrooms: h.totalRooms || 0,
-              totalbeds: h.totalBeds || 0,
-              contactphone: h.contactPhone || '',
-              contactemail: h.contactEmail || '',
-              isactive: h.isActive ?? true,
+          // API returns {success, data: [...], pagination: {...}}
+          if (data.success && Array.isArray(data.data)) {
+            // Map PascalCase API response to lowercase frontend types
+            const mappedHostels = data.data.map((h: Record<string, unknown>) => ({
+              hostelid: h.Id || h.id,
+              hostelcode: h.Code || h.code,
+              hostelname: h.Name || h.name,
+              hosteltype: h.Type || h.type,
+              description: h.Description || h.description || '',
+              address: h.Address || h.address || '',
+              imageurl: h.ImageUrl || h.imageUrl || '',
+              totalrooms: h.TotalRooms || h.totalRooms || 0,
+              totalbeds: h.TotalBeds || h.totalBeds || 0,
+              contactphone: h.ContactPhone || h.contactPhone || '',
+              contactemail: h.ContactEmail || h.contactEmail || '',
+              isactive: h.IsActive ?? h.isActive ?? true,
             }));
+            console.log('HostelsSection fetched:', mappedHostels);
             setHostels(mappedHostels);
           } else if (Array.isArray(data)) {
             setHostels(data);
@@ -1363,7 +1432,7 @@ const HostelsSection: React.FC = () => {
                     {hostel.hosteltype}
                   </span>
                   <h3 className="text-xl font-bold text-white mb-1">{hostel.hostelname}</h3>
-                  <p className="text-white/50 text-sm mb-3 line-clamp-2">{hostel.description}</p>
+                  <p className="text-white/50 text-sm mb-3 line-clamp-2" dangerouslySetInnerHTML={{ __html: hostel.description || '' }} />
                   <div className="flex gap-4 text-sm">
                     <span className="text-white/80">
                       <span className="text-amber-400 font-bold">{hostel.totalrooms}</span> Rooms

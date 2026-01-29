@@ -264,8 +264,6 @@ const HostelsPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterGender, setFilterGender] = useState<string>('all');
-  const [selectedHostel, setSelectedHostel] = useState<HostelDetails | null>(null);
-  const [activeTab, setActiveTab] = useState<string>('overview');
 
   useEffect(() => {
     loadHostels();
@@ -279,35 +277,52 @@ const HostelsPage: React.FC = () => {
         const jsonData = await response.json();
         // Handle wrapped responses { success: true, data: [...] }
         const dbHostels = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
-        const mappedHostels: HostelDetails[] = dbHostels.map((h: any) => ({
-          hostelId: h.id || h.hostelid || h.hostelId,
-          hostelCode: h.code || h.hostelcode || h.hostelCode || h.name?.replace(/\s+/g, '-').toUpperCase(),
-          hostelName: h.name || h.hostelname || h.hostelName,
-          buildingName: h.buildingname || h.buildingName || h.name || h.hostelname,
-          gender: h.type || h.hosteltype || h.hostelType || 'Boys',
-          shortDescription: h.description?.substring(0, 100) || 'Hostel accommodation',
-          fullDescription: h.description || 'Hostel accommodation with modern facilities.',
-          studentTypes: ['UG', 'PG'],
-          heroImage: h.imageUrl || h.imageurl || '',
-          isActive: h.isActive ?? h.isactive ?? true,
-          isFeatured: false,
-          buildingType: 'RCC Concrete',
-          numberOfFloors: 4,
-          yearEstablished: 1965,
-          address: h.address || 'NIT Campus, Kozhikode - 673601',
-          totalRooms: h.totalRooms || h.totalrooms || 0,
-          totalBeds: h.totalBeds || h.totalbeds || 0,
-          singleRooms: 0,
-          doubleRooms: 0,
-          tripleRooms: h.totalRooms || h.totalrooms || 0,
-          floors: [],
-          contacts: (h.contactEmail || h.contactemail) ? [{ id: '1', name: 'Hostel Warden', type: 'Warden', phone: h.contactPhone || h.contactphone || '', email: h.contactEmail || h.contactemail, isPrimary: true }] : [],
-          amenities: [
-            { category: 'Room', items: ['Bed', 'Study Table', 'Fan'] },
-            { category: 'Technology', items: ['WiFi'] },
-          ],
-          gallery: [],
-          notices: [],
+        
+        // Fetch floors for each hostel to get accurate floor count
+        const mappedHostels: HostelDetails[] = await Promise.all(dbHostels.map(async (h: any) => {
+          let floorsCount = 0;
+          const hostelId = h.id || h.hostelid || h.hostelId;
+          try {
+            const floorsRes = await authFetch(`/api/v1/hostels/${hostelId}/floors`);
+            if (floorsRes.ok) {
+              const floorsJson = await floorsRes.json();
+              const floorsData = Array.isArray(floorsJson) ? floorsJson : (floorsJson?.data || []);
+              floorsCount = floorsData.length;
+            }
+          } catch (e) {
+            // Ignore floors fetch errors
+          }
+          
+          return {
+            hostelId: hostelId,
+            hostelCode: h.code || h.hostelcode || h.hostelCode || h.name?.replace(/\s+/g, '-').toUpperCase(),
+            hostelName: h.name || h.hostelname || h.hostelName,
+            buildingName: h.buildingname || h.buildingName || h.name || h.hostelname,
+            gender: h.type || h.hosteltype || h.hostelType || 'Boys',
+            shortDescription: h.description?.substring(0, 100) || 'Hostel accommodation',
+            fullDescription: h.description || 'Hostel accommodation with modern facilities.',
+            studentTypes: ['UG', 'PG'],
+            heroImage: h.imageUrl || h.imageurl || '',
+            isActive: h.isActive ?? h.isactive ?? true,
+            isFeatured: false,
+            buildingType: 'RCC Concrete',
+            numberOfFloors: floorsCount,
+            yearEstablished: 1965,
+            address: h.address || 'NIT Campus, Kozhikode - 673601',
+            totalRooms: h.totalRooms || h.totalrooms || 0,
+            totalBeds: h.totalBeds || h.totalbeds || 0,
+            singleRooms: 0,
+            doubleRooms: 0,
+            tripleRooms: h.totalRooms || h.totalrooms || 0,
+            floors: [],
+            contacts: (h.contactEmail || h.contactemail) ? [{ id: '1', name: 'Hostel Warden', type: 'Warden', phone: h.contactPhone || h.contactphone || '', email: h.contactEmail || h.contactemail, isPrimary: true }] : [],
+            amenities: [
+              { category: 'Room', items: ['Bed', 'Study Table', 'Fan'] },
+              { category: 'Technology', items: ['WiFi'] },
+            ],
+            gallery: [],
+            notices: [],
+          };
         }));
         setHostels(mappedHostels.length > 0 ? mappedHostels : mockHostelsData);
       } else {
@@ -344,9 +359,8 @@ const HostelsPage: React.FC = () => {
   const totalBeds = filteredHostels.reduce((sum, h) => sum + h.totalBeds, 0);
   const totalRooms = filteredHostels.reduce((sum, h) => sum + h.totalRooms, 0);
 
-  const openDetailModal = (hostel: HostelDetails) => {
-    setSelectedHostel(hostel);
-    setActiveTab('overview');
+  const openHostelDetail = (hostel: HostelDetails) => {
+    navigate(`/hostels/${hostel.hostelId}`);
   };
 
   if (isLoading) {
@@ -468,8 +482,19 @@ const HostelsPage: React.FC = () => {
             whileHover={{ y: -4 }}
             transition={{ duration: 0.2 }}
           >
-            <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer overflow-hidden" onClick={() => openDetailModal(hostel)}>
+            <Card className="h-full hover:shadow-lg transition-shadow cursor-pointer overflow-hidden" onClick={() => openHostelDetail(hostel)}>
               <div className="h-32 bg-gradient-to-br from-primary-500 to-primary-700 relative">
+                {hostel.heroImage ? (
+                  <img 
+                    src={hostel.heroImage.startsWith('data:') ? hostel.heroImage : `/objects/${hostel.heroImage}`} 
+                    alt={hostel.hostelName} 
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <h2 className="text-3xl font-bold text-white/90 text-center px-4">{hostel.hostelName}</h2>
+                  </div>
+                )}
                 <div className="absolute inset-0 bg-black/20"></div>
                 <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between">
                   <div>
@@ -523,214 +548,53 @@ const HostelsPage: React.FC = () => {
           </motion.div>
         ))}
       </motion.div>
-
-      <AnimatePresence>
-        {selectedHostel && (
-          <HostelDetailModal
-            hostel={selectedHostel}
-            activeTab={activeTab}
-            setActiveTab={setActiveTab}
-            onClose={() => setSelectedHostel(null)}
-            onEdit={() => navigate(`/hostels/${selectedHostel.hostelId}/edit`)}
-          />
-        )}
-      </AnimatePresence>
     </motion.div>
   );
 };
 
-interface HostelDetailModalProps {
-  hostel: HostelDetails;
-  activeTab: string;
-  setActiveTab: (tab: string) => void;
-  onClose: () => void;
-  onEdit: () => void;
-}
+export default HostelsPage;
 
-const HostelDetailModal: React.FC<HostelDetailModalProps> = ({ hostel, activeTab, setActiveTab, onClose, onEdit }) => {
-  const tabs = [
-    { id: 'overview', label: 'Overview', icon: <Icons.Home className="w-4 h-4" /> },
-    { id: 'approvers', label: 'Approvers', icon: <Icons.CheckCircle className="w-4 h-4" /> },
-    { id: 'floors', label: 'Floors & Rooms', icon: <Icons.Building className="w-4 h-4" /> },
-    { id: 'contacts', label: 'Contacts', icon: <Icons.Users className="w-4 h-4" /> },
-    { id: 'amenities', label: 'Amenities', icon: <Icons.Star className="w-4 h-4" /> },
-    { id: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
-    { id: 'notices', label: 'Notices', icon: <Icons.Bell className="w-4 h-4" /> },
-  ];
+const FloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
+  const [floors, setFloors] = useState<HostelFloor[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const getGenderColor = (gender: string) => {
-    switch (gender) {
-      case 'Boys': return 'bg-blue-500';
-      case 'Girls': return 'bg-pink-500';
-      case 'Guest': return 'bg-purple-500';
-      default: return 'bg-neutral-500';
-    }
-  };
+  useEffect(() => {
+    const fetchFloors = async () => {
+      if (!hostelId) {
+        setIsLoading(false);
+        return;
+      }
+      setIsLoading(true);
+      try {
+        const response = await authFetch(`/api/v1/hostels/${hostelId}/floors`);
+        if (response.ok) {
+          const jsonData = await response.json();
+          const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
+          setFloors(data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch floors:', error);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchFloors();
+  }, [hostelId]);
 
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4"
-      onClick={onClose}
-    >
-      <motion.div
-        initial={{ scale: 0.95, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.95, opacity: 0 }}
-        className="bg-white dark:bg-neutral-900 rounded-2xl shadow-xl max-w-4xl w-full max-h-[90vh] overflow-hidden flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className={`h-48 ${getGenderColor(hostel.gender)} relative`}>
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
-          <button onClick={onClose} className="absolute top-4 right-4 p-2 bg-white/20 hover:bg-white/30 rounded-full backdrop-blur-sm">
-            <Icons.X className="w-5 h-5 text-white" />
-          </button>
-          <div className="absolute bottom-4 left-6 right-6">
-            <div className="flex items-center gap-2 mb-2">
-              <span className="px-2 py-1 bg-white/20 backdrop-blur-sm rounded-full text-xs font-medium text-white">{hostel.gender}</span>
-              <span className="px-2 py-1 bg-white/20 backdrop-blur-sm rounded-full text-xs font-medium text-white">{hostel.buildingType}</span>
-              {hostel.yearEstablished && (
-                <span className="px-2 py-1 bg-white/20 backdrop-blur-sm rounded-full text-xs font-medium text-white">Est. {hostel.yearEstablished}</span>
-              )}
-            </div>
-            <h2 className="text-2xl font-bold text-white">{hostel.hostelName}</h2>
-            <p className="text-white/80 text-sm">{hostel.hostelCode}</p>
-          </div>
-        </div>
-
-        <div className="flex gap-4 p-4 bg-neutral-50 dark:bg-neutral-800 border-b border-neutral-200 dark:border-neutral-700">
-          <div className="flex-1 text-center">
-            <p className="text-2xl font-bold text-neutral-900 dark:text-white">{hostel.numberOfFloors}</p>
-            <p className="text-xs text-neutral-500">Floors</p>
-          </div>
-          <div className="flex-1 text-center border-l border-neutral-200 dark:border-neutral-600">
-            <p className="text-2xl font-bold text-neutral-900 dark:text-white">{hostel.totalRooms}</p>
-            <p className="text-xs text-neutral-500">Rooms</p>
-          </div>
-          <div className="flex-1 text-center border-l border-neutral-200 dark:border-neutral-600">
-            <p className="text-2xl font-bold text-neutral-900 dark:text-white">{hostel.totalBeds}</p>
-            <p className="text-xs text-neutral-500">Beds</p>
-          </div>
-          <div className="flex-1 text-center border-l border-neutral-200 dark:border-neutral-600">
-            <p className="text-2xl font-bold text-blue-600">{hostel.singleRooms}</p>
-            <p className="text-xs text-neutral-500">Single</p>
-          </div>
-          <div className="flex-1 text-center border-l border-neutral-200 dark:border-neutral-600">
-            <p className="text-2xl font-bold text-green-600">{hostel.doubleRooms}</p>
-            <p className="text-xs text-neutral-500">Double</p>
-          </div>
-          <div className="flex-1 text-center border-l border-neutral-200 dark:border-neutral-600">
-            <p className="text-2xl font-bold text-amber-600">{hostel.tripleRooms}</p>
-            <p className="text-xs text-neutral-500">Triple</p>
-          </div>
-        </div>
-
-        <div className="border-b border-neutral-200 dark:border-neutral-700">
-          <div className="flex overflow-x-auto">
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
-                  activeTab === tab.id
-                    ? 'border-primary-500 text-primary-600 dark:text-primary-400'
-                    : 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'
-                }`}
-              >
-                {tab.icon}
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-6">
-          {activeTab === 'overview' && <OverviewTab hostel={hostel} />}
-          {activeTab === 'approvers' && <ApproversTab hostelId={hostel.hostelId} />}
-          {activeTab === 'floors' && <FloorsTab floors={hostel.floors} />}
-          {activeTab === 'contacts' && <ContactsTab contacts={hostel.contacts} />}
-          {activeTab === 'amenities' && <AmenitiesTab amenities={hostel.amenities} />}
-          {activeTab === 'gallery' && <GalleryTab hostelId={hostel.hostelId} />}
-          {activeTab === 'notices' && <NoticesTab notices={hostel.notices} />}
-        </div>
-
-        <div className="p-4 border-t border-neutral-200 dark:border-neutral-700 flex gap-3">
-          <Button variant="primary" className="flex-1" onClick={onEdit}>
-            <Icons.Edit className="w-4 h-4 mr-2" />
-            Edit Hostel
-          </Button>
-          <Button variant="outline" onClick={onClose}>
-            Close
-          </Button>
-        </div>
-      </motion.div>
-    </motion.div>
-  );
-};
-
-const OverviewTab: React.FC<{ hostel: HostelDetails }> = ({ hostel }) => (
-  <div className="space-y-6">
-    <div>
-      <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-2">About</h3>
-      <p className="text-neutral-600 dark:text-neutral-400">{hostel.fullDescription}</p>
-    </div>
-
-    <div className="grid md:grid-cols-2 gap-6">
-      <div>
-        <h4 className="text-sm font-semibold text-neutral-500 uppercase tracking-wider mb-3">Building Details</h4>
-        <div className="space-y-2">
-          <div className="flex justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
-            <span className="text-neutral-500">Building Type</span>
-            <span className="font-medium text-neutral-900 dark:text-white">{hostel.buildingType}</span>
-          </div>
-          <div className="flex justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
-            <span className="text-neutral-500">Year Established</span>
-            <span className="font-medium text-neutral-900 dark:text-white">{hostel.yearEstablished || 'N/A'}</span>
-          </div>
-          <div className="flex justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
-            <span className="text-neutral-500">Number of Floors</span>
-            <span className="font-medium text-neutral-900 dark:text-white">{hostel.numberOfFloors}</span>
-          </div>
-        </div>
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-12">
+        <div className="w-8 h-8 border-4 border-primary-500/30 border-t-primary-500 rounded-full animate-spin"></div>
       </div>
+    );
+  }
 
-      <div>
-        <h4 className="text-sm font-semibold text-neutral-500 uppercase tracking-wider mb-3">Student Information</h4>
-        <div className="space-y-2">
-          <div className="flex justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
-            <span className="text-neutral-500">Gender</span>
-            <span className="font-medium text-neutral-900 dark:text-white">{hostel.gender}</span>
-          </div>
-          <div className="flex justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
-            <span className="text-neutral-500">Student Types</span>
-            <span className="font-medium text-neutral-900 dark:text-white">{hostel.studentTypes.join(', ') || 'N/A'}</span>
-          </div>
-          <div className="flex justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
-            <span className="text-neutral-500">Status</span>
-            <Badge variant={hostel.isActive ? 'success' : 'error'}>{hostel.isActive ? 'Active' : 'Inactive'}</Badge>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div>
-      <h4 className="text-sm font-semibold text-neutral-500 uppercase tracking-wider mb-3">Address</h4>
-      <div className="flex items-start gap-2 text-neutral-600 dark:text-neutral-400">
-        <Icons.MapPin className="w-5 h-5 mt-0.5 flex-shrink-0" />
-        <span>{hostel.address}</span>
-      </div>
-    </div>
-  </div>
-);
-
-const FloorsTab: React.FC<{ floors: HostelFloor[] }> = ({ floors }) => {
   if (floors.length === 0) {
     return (
       <div className="text-center py-12">
         <Icons.Building className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
         <p className="text-neutral-500">No floor details available</p>
+        <p className="text-sm text-neutral-400 mt-2">Floor information is derived from rooms. Add rooms with floor numbers to see floor details.</p>
       </div>
     );
   }
@@ -1328,5 +1192,3 @@ const NoticesTab: React.FC<{ notices: HostelNotice[] }> = ({ notices }) => {
     </div>
   );
 };
-
-export default HostelsPage;

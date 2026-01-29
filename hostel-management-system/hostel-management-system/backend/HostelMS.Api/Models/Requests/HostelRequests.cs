@@ -35,3 +35,14 @@ public record UpdateHostelRequest(
     decimal? Longitude,
     bool? IsActive
 );
+/// <summary>
+/// Request to upload a gallery image (Base64 encoded)
+/// </summary>
+public record UploadGalleryImageRequest(
+    string ImageData,         // Base64 encoded image data (e.g., "data:image/jpeg;base64,/9j/...")
+    string? Title,
+    string? Description,
+    string? MimeType,         // e.g., "image/jpeg", "image/png"
+    string? FileName,
+    bool? IsPrimary
+);

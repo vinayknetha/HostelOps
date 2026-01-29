@@ -38,6 +38,9 @@ public class HostelDbContext : DbContext
     public DbSet<ContactPoint> ContactPoints => Set<ContactPoint>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<ImpersonationSession> ImpersonationSessions => Set<ImpersonationSession>();
+    public DbSet<Amenity> Amenities => Set<Amenity>();
+    public DbSet<HostelAmenity> HostelAmenities => Set<HostelAmenity>();
+    public DbSet<HostelGallery> HostelGalleries => Set<HostelGallery>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -88,6 +91,13 @@ public class HostelDbContext : DbContext
         modelBuilder.Entity<ContactPoint>().ToTable("contactpoints");
         modelBuilder.Entity<AuditLog>().ToTable("auditlogs");
         modelBuilder.Entity<ImpersonationSession>().ToTable("impersonationsessions");
+        modelBuilder.Entity<Amenity>().ToTable("amenities");
+        modelBuilder.Entity<HostelAmenity>().ToTable("hostelamenities");
+        modelBuilder.Entity<HostelGallery>().ToTable("hostelgallery");
+
+        // === HostelGallery - store image as TEXT (Base64) ===
+        modelBuilder.Entity<HostelGallery>()
+            .Property(hg => hg.ImageData).HasColumnType("text");
 
         // === Enum Conversions (stored as strings in database) ===
         modelBuilder.Entity<Hostel>()
@@ -211,6 +221,26 @@ public class HostelDbContext : DbContext
             .WithMany()
             .HasForeignKey(n => n.UserId)
             .OnDelete(DeleteBehavior.SetNull);
+
+        // HostelAmenity -> Hostel and Amenity (Many-to-Many)
+        modelBuilder.Entity<HostelAmenity>()
+            .HasOne(ha => ha.Hostel)
+            .WithMany(h => h.HostelAmenities)
+            .HasForeignKey(ha => ha.HostelId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<HostelAmenity>()
+            .HasOne(ha => ha.Amenity)
+            .WithMany(a => a.HostelAmenities)
+            .HasForeignKey(ha => ha.AmenityId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // HostelGallery -> Hostel (One-to-Many)
+        modelBuilder.Entity<HostelGallery>()
+            .HasOne(hg => hg.Hostel)
+            .WithMany()
+            .HasForeignKey(hg => hg.HostelId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 
     private void IgnoreMissingColumns(ModelBuilder modelBuilder)
@@ -249,7 +279,13 @@ public class HostelDbContext : DbContext
         // === Hostel ===
         modelBuilder.Entity<Hostel>()
             .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy)
-            .Ignore(e => e.ImageUrl).Ignore(e => e.Bookings);
+            .Ignore(e => e.Bookings);
+        
+        // Configure ImageUrl to handle large Base64 strings
+        modelBuilder.Entity<Hostel>()
+            .Property(e => e.ImageUrl)
+            .HasColumnName("imageurl")
+            .HasColumnType("TEXT");
 
         // === RoomType ===
         modelBuilder.Entity<RoomType>()
@@ -347,6 +383,15 @@ public class HostelDbContext : DbContext
 
         // === ImpersonationSession ===
         // No CreatedBy/UpdatedBy to ignore, but IsActive is computed
+
+        // === Amenity ===
+        modelBuilder.Entity<Amenity>()
+            .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy)
+            .Ignore(e => e.Tenant);
+
+        // === HostelAmenity ===
+        modelBuilder.Entity<HostelAmenity>()
+            .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
     }
 
     private void ApplyNamingConvention(ModelBuilder modelBuilder)

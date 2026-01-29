@@ -19,6 +19,7 @@ const ApprovalsPage = lazy(() => import('./pages/ApprovalsPage'));
 const RoomsPage = lazy(() => import('./pages/RoomsPage'));
 const GuestsPage = lazy(() => import('./pages/GuestsPage'));
 const HostelsPage = lazy(() => import('./pages/HostelsPage'));
+const HostelDetailPage = lazy(() => import('./pages/HostelDetailPage'));
 const HostelEditPage = lazy(() => import('./pages/HostelEditPage'));
 const PublicBookingPage = lazy(() => import('./pages/PublicBookingPage'));
 const BookingStatusPage = lazy(() => import('./pages/BookingStatusPage'));
@@ -27,6 +28,7 @@ const UsersPage = lazy(() => import('./pages/UsersPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const UserSettingsPage = lazy(() => import('./pages/UserSettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const AmenitiesPage = lazy(() => import('./pages/AmenitiesPage'));
 
 // SuperAdmin pages
 const SuperAdminDashboardPage = lazy(() => import('./pages/SuperAdminDashboardPage'));
@@ -146,8 +148,8 @@ const ThemeInitializer: React.FC<{ children: React.ReactNode }> = ({ children })
     root.classList.remove('light', 'dark');
 
     if (theme === 'system') {
-      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-      root.classList.add(systemTheme);
+      // Default to light for system preference
+      root.classList.add('light');
     } else {
       root.classList.add(theme);
     }
@@ -205,9 +207,11 @@ const App: React.FC = () => {
                 <Route path="/rooms" element={<RoomsPage />} />
                 <Route path="/guests" element={<GuestsPage />} />
                 <Route path="/hostels" element={<HostelsPage />} />
+                <Route path="/hostels/:id" element={<HostelDetailPage />} />
                 <Route path="/hostels/new" element={<HostelEditPage />} />
                 <Route path="/hostels/:id/edit" element={<HostelEditPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
+                <Route path="/amenities" element={<AmenitiesPage />} />
                 <Route
                   path="/users"
                   element={

@@ -325,7 +325,7 @@ export const useUIStore = create<UIState>()(
     (set, get) => ({
       sidebarOpen: true,
       sidebarCollapsed: false,
-      theme: 'system',
+      theme: 'light',
       notifications: [],
 
       toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
@@ -367,11 +367,19 @@ export const useUIStore = create<UIState>()(
     }),
     {
       name: 'ui-storage',
+      version: 2, // Bump version to reset persisted theme
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,
         theme: state.theme,
       }),
+      migrate: (persistedState: any, version: number) => {
+        // Reset theme to light on version upgrade
+        if (version < 2) {
+          return { ...persistedState, theme: 'light' };
+        }
+        return persistedState;
+      },
     }
   )
 );

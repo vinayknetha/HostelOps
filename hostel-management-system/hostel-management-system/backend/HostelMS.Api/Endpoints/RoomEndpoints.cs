@@ -175,6 +175,25 @@ public static class RoomEndpoints
             return Results.Ok(ApiResponse<object>.Ok(room.ToDto()));
         });
 
+        // PUT /api/v1/rooms/{id}/amenities
+        group.MapPut("/{id:guid}/amenities", async (Guid id, UpdateRoomAmenitiesRequest req, HostelDbContext db) =>
+        {
+            var room = await db.Rooms
+                .Include(r => r.Hostel)
+                .Include(r => r.RoomType)
+                .FirstOrDefaultAsync(r => r.Id == id);
+            
+            if (room is null) return Results.NotFound(ApiResponse<object>.Error("Room not found"));
+
+            // Convert array to JSON string for storage
+            room.Amenities = req.Amenities != null && req.Amenities.Count > 0 
+                ? System.Text.Json.JsonSerializer.Serialize(req.Amenities) 
+                : null;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok(room.ToDto()));
+        });
+
         // GET /api/v1/rooms/types
         group.MapGet("/types", async (HostelDbContext db) =>
         {

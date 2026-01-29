@@ -4,6 +4,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   Card, CardContent, Button, PageHeader, Spinner, Badge, Icons
 } from '../components/ui';
+import { RichTextEditor } from '../components/ui/RichTextEditor';
 import type { HostelDetails, HostelFloor, HostelContact, HostelAmenity, HostelNotice, HostelGalleryImage } from '../types/hostel';
 import { defaultAmenities, amenityCategories } from '../types/hostel';
 
@@ -33,14 +34,14 @@ const HostelEditPage: React.FC = () => {
     gender: 'Boys',
     shortDescription: '',
     fullDescription: '',
-    studentTypes: ['UG'],
+    studentTypes: [],
     heroImage: '',
     isActive: true,
     isFeatured: false,
-    buildingType: 'RCC Concrete',
-    numberOfFloors: 4,
-    yearEstablished: new Date().getFullYear(),
-    address: 'NIT Campus, Kozhikode - 673601',
+    buildingType: '',
+    numberOfFloors: 0,
+    yearEstablished: null,
+    address: '',
     totalRooms: 0,
     totalBeds: 0,
     singleRooms: 0,
@@ -95,15 +96,21 @@ const HostelEditPage: React.FC = () => {
     if (!id) return;
     setIsLoading(true);
     try {
-      const [hostelRes, galleryRes] = await Promise.all([
+      const [hostelRes, galleryRes, roomsRes] = await Promise.all([
         fetch(`/api/v1/hostels/${id}`),
         fetch(`/api/v1/hostels/${id}/gallery`),
+        fetch(`/api/v1/rooms?hostelId=${id}`),
       ]);
       
       const hostelJson = hostelRes.ok ? await hostelRes.json() : null;
       // Handle wrapped response { success: true, data: {...} }
       const hostelData = hostelJson?.data || hostelJson;
-      const galleryData = galleryRes.ok ? await galleryRes.json() : [];
+      const galleryJson = galleryRes.ok ? await galleryRes.json() : null;
+      const galleryData = galleryJson?.data || galleryJson || [];
+      console.log('Gallery API response:', galleryJson);
+      console.log('Gallery data extracted:', galleryData);
+      const roomsJson = roomsRes.ok ? await roomsRes.json() : null;
+      const roomsData = roomsJson?.data || [];
       
       if (!hostelData) {
         console.error('Hostel not found');
@@ -112,11 +119,21 @@ const HostelEditPage: React.FC = () => {
       }
 
       const galleryImages: HostelGalleryImage[] = (Array.isArray(galleryData) ? galleryData : []).map((img: any) => ({
-        id: img.imageid || img.id,
-        url: img.imageurl || img.url,
+        id: img.id || img.imageid,
+        url: img.imageUrl || img.imageurl || img.url,
         title: img.title || '',
         category: img.category || 'Exterior',
       }));
+
+      // Calculate room statistics from rooms data
+      const rooms = Array.isArray(roomsData) ? roomsData : [];
+      const totalRooms = rooms.length;
+      const totalBeds = rooms.reduce((sum: number, r: any) => sum + (r.bedCount || r.capacity || 0), 0);
+      const singleRooms = rooms.filter((r: any) => (r.bedCount || r.capacity || 0) === 1).length;
+      const doubleRooms = rooms.filter((r: any) => (r.bedCount || r.capacity || 0) === 2).length;
+      const tripleRooms = rooms.filter((r: any) => (r.bedCount || r.capacity || 0) >= 3).length;
+      const uniqueFloors = [...new Set(rooms.map((r: any) => r.floor || r.floorNumber || 0))];
+      const numberOfFloors = uniqueFloors.length; // Use actual count of unique floors
       
       // Map API response (camelCase) to component state
       setHostel({
@@ -127,24 +144,24 @@ const HostelEditPage: React.FC = () => {
         gender: hostelData.type || hostelData.hosteltype || 'Boys',
         shortDescription: hostelData.description?.substring(0, 100) || '',
         fullDescription: hostelData.description || '',
-        studentTypes: ['UG', 'PG'],
+        studentTypes: hostelData.studentTypes || [],
         heroImage: hostelData.imageUrl || hostelData.imageurl || '',
         isActive: hostelData.isActive ?? hostelData.isactive ?? true,
-        isFeatured: false,
-        buildingType: 'RCC Concrete',
-        numberOfFloors: 4,
-        yearEstablished: 1965,
-        address: hostelData.address || 'NIT Campus, Kozhikode - 673601',
-        totalRooms: hostelData.totalRooms || hostelData.totalrooms || 0,
-        totalBeds: hostelData.totalBeds || hostelData.totalbeds || 0,
-        singleRooms: 0,
-        doubleRooms: 0,
-        tripleRooms: hostelData.totalRooms || hostelData.totalrooms || 0,
+        isFeatured: hostelData.isFeatured ?? false,
+        buildingType: hostelData.buildingType || '',
+        numberOfFloors: numberOfFloors,
+        yearEstablished: hostelData.yearEstablished || null,
+        address: hostelData.address || '',
+        totalRooms: totalRooms,
+        totalBeds: totalBeds,
+        singleRooms: singleRooms,
+        doubleRooms: doubleRooms,
+        tripleRooms: tripleRooms,
         floors: [],
-        contacts: (hostelData.contactEmail || hostelData.contactemail) ? [
+        contacts: (hostelData.contactEmail || hostelData.contactemail || hostelData.contactPhone || hostelData.contactphone) ? [
           { 
             id: '1', 
-            name: hostelData.warden?.fullName || hostelData.warden?.firstName || 'Contact', 
+            name: hostelData.warden?.fullName || hostelData.warden?.firstName || '', 
             type: 'Warden', 
             phone: hostelData.contactPhone || hostelData.contactphone || '', 
             email: hostelData.contactEmail || hostelData.contactemail || '', 
@@ -153,10 +170,7 @@ const HostelEditPage: React.FC = () => {
             isPrimary: true 
           },
         ] : [],
-        amenities: [
-          { category: 'Room', items: ['Bed', 'Mattress', 'Study Table', 'Chair', 'Cupboard', 'Fan', 'Light'] },
-          { category: 'Technology', items: ['WiFi', 'LAN Connection'] },
-        ],
+        amenities: [],
         gallery: galleryImages,
         notices: [],
       });
@@ -215,7 +229,6 @@ const HostelEditPage: React.FC = () => {
   const tabs = [
     { id: 'basic', label: 'Basic Info', icon: <Icons.FileText className="w-4 h-4" /> },
     { id: 'building', label: 'Building', icon: <Icons.Building className="w-4 h-4" /> },
-    { id: 'floors', label: 'Floors', icon: <Icons.Layers className="w-4 h-4" /> },
     { id: 'contacts', label: 'Contacts', icon: <Icons.Users className="w-4 h-4" /> },
     { id: 'amenities', label: 'Amenities', icon: <Icons.Star className="w-4 h-4" /> },
     { id: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
@@ -270,7 +283,6 @@ const HostelEditPage: React.FC = () => {
           <CardContent className="p-6">
             {activeTab === 'basic' && <BasicInfoTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'building' && <BuildingTab hostel={hostel} updateField={updateField} />}
-            {activeTab === 'floors' && <FloorsEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'contacts' && <ContactsEditTab hostel={hostel} updateField={updateField} contactRoles={contactRoles} />}
             {activeTab === 'amenities' && <AmenitiesEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'gallery' && <GalleryEditTab hostel={hostel} updateField={updateField} />}
@@ -388,14 +400,14 @@ const BasicInfoTab: React.FC<TabProps> = ({ hostel, updateField }) => {
       </div>
 
       <div>
-        <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Full Description</label>
-        <textarea
+        <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">Full Description</label>
+        <RichTextEditor
           value={hostel.fullDescription || ''}
-          onChange={(e) => updateField('fullDescription', e.target.value)}
-          rows={4}
+          onChange={(value) => updateField('fullDescription', value)}
           placeholder="Detailed description of the hostel..."
-          className="w-full px-4 py-2.5 rounded-xl border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent resize-none"
+          minHeight="200px"
         />
+        <p className="text-xs text-neutral-400 mt-1">Use the toolbar to format text with headings, lists, and styles.</p>
       </div>
 
       <div>
@@ -458,11 +470,26 @@ const BuildingTab: React.FC<TabProps> = ({ hostel, updateField }) => (
     <div className="p-4 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
       <h4 className="font-semibold text-neutral-900 dark:text-white mb-4">Room Statistics</h4>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <InputField label="Total Rooms" type="number" value={hostel.totalRooms} onChange={(v) => updateField('totalRooms', parseInt(v) || 0)} />
-        <InputField label="Total Beds" type="number" value={hostel.totalBeds} onChange={(v) => updateField('totalBeds', parseInt(v) || 0)} />
-        <InputField label="Single Rooms" type="number" value={hostel.singleRooms} onChange={(v) => updateField('singleRooms', parseInt(v) || 0)} />
-        <InputField label="Double Rooms" type="number" value={hostel.doubleRooms} onChange={(v) => updateField('doubleRooms', parseInt(v) || 0)} />
-        <InputField label="Triple Rooms" type="number" value={hostel.tripleRooms} onChange={(v) => updateField('tripleRooms', parseInt(v) || 0)} />
+        <div>
+          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Total Rooms</label>
+          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.totalRooms || 0}</div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Total Beds</label>
+          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.totalBeds || 0}</div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Single Rooms</label>
+          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.singleRooms || 0}</div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Double Rooms</label>
+          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.doubleRooms || 0}</div>
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Triple Rooms</label>
+          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.tripleRooms || 0}</div>
+        </div>
       </div>
     </div>
   </div>
@@ -762,54 +789,50 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
   const [isUploading, setIsUploading] = React.useState(false);
   const [uploadProgress, setUploadProgress] = React.useState('');
 
-  const uploadFileToStorage = async (file: File): Promise<string | null> => {
-    try {
-      const response = await fetch('/api/v1/uploads/request-url', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: file.name,
-          size: file.size,
-          contentType: file.type,
-        }),
-      });
-      
-      if (!response.ok) throw new Error('Failed to get upload URL');
-      
-      const { uploadURL, objectPath } = await response.json();
-      
-      await fetch(uploadURL, {
-        method: 'PUT',
-        body: file,
-        headers: { 'Content-Type': file.type },
-      });
-      
-      return objectPath;
-    } catch (error) {
-      console.error('Upload error:', error);
-      return null;
-    }
+  // Convert file to Base64
+  const fileToBase64 = (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
   };
 
-  const saveImageToDatabase = async (imageUrl: string, title: string, category: string) => {
+  // Upload image as Base64 to the gallery endpoint
+  const uploadImageToGallery = async (file: File, title?: string): Promise<{ id: string; imageUrl: string; title: string } | null> => {
     if (!hostel.hostelId) return null;
     
     try {
+      const base64Data = await fileToBase64(file);
+      
       const response = await fetch(`/api/v1/hostels/${hostel.hostelId}/gallery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title,
-          category,
-          imageUrl,
-          thumbnailUrl: imageUrl,
+          imageData: base64Data,
+          title: title || file.name.replace(/\.[^/.]+$/, ''),
+          mimeType: file.type,
+          fileName: file.name,
+          isPrimary: gallery.length === 0, // First image is primary
         }),
       });
       
-      if (!response.ok) throw new Error('Failed to save image');
-      return await response.json();
+      if (!response.ok) {
+        const error = await response.text();
+        console.error('Upload failed:', error);
+        throw new Error('Failed to upload image');
+      }
+      
+      const result = await response.json();
+      const data = result.data || result;
+      return {
+        id: data.id,
+        imageUrl: data.imageUrl,
+        title: data.title,
+      };
     } catch (error) {
-      console.error('Database save error:', error);
+      console.error('Upload error:', error);
       return null;
     }
   };
@@ -826,17 +849,14 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
       const file = validFiles[i];
       setUploadProgress(`Uploading ${i + 1} of ${validFiles.length}...`);
       
-      const objectPath = await uploadFileToStorage(file);
-      if (objectPath) {
-        const savedImage = await saveImageToDatabase(objectPath, file.name.replace(/\.[^/.]+$/, ''), 'Exterior');
-        if (savedImage) {
-          newImages.push({
-            id: savedImage.imageid,
-            url: objectPath,
-            title: savedImage.title || file.name.replace(/\.[^/.]+$/, ''),
-            category: savedImage.category || 'Exterior',
-          });
-        }
+      const result = await uploadImageToGallery(file);
+      if (result) {
+        newImages.push({
+          id: result.id,
+          url: result.imageUrl,
+          title: result.title,
+          category: 'Exterior',
+        });
       }
     }
 
@@ -869,7 +889,7 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     const image = gallery[index];
     if (image.id && hostel.hostelId) {
       try {
-        await fetch(`/api/v1/gallery/${image.id}`, { method: 'DELETE' });
+        await fetch(`/api/v1/hostels/${hostel.hostelId}/gallery/${image.id}`, { method: 'DELETE' });
       } catch (error) {
         console.error('Delete error:', error);
       }
@@ -885,9 +905,10 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     setIsUploading(true);
     setUploadProgress('Uploading...');
     
-    const objectPath = await uploadFileToStorage(file);
-    if (objectPath) {
-      updateImage(index, 'url', objectPath);
+    const result = await uploadImageToGallery(file, gallery[index].title || undefined);
+    if (result) {
+      updateImage(index, 'url', result.imageUrl);
+      updateImage(index, 'id', result.id);
     }
     
     setIsUploading(false);
@@ -921,7 +942,20 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
         </div>
       </div>
 
-      <p className="text-xs text-neutral-500">Accepted formats: JPEG, PNG. Images are saved to cloud storage and database.</p>
+      {hostel.heroImage && (
+        <div className="flex items-center gap-3 p-3 bg-primary-50 dark:bg-primary-900/20 rounded-lg border border-primary-200 dark:border-primary-800">
+          <img src={hostel.heroImage} alt="Hero" className="w-16 h-16 rounded-lg object-cover" />
+          <div className="flex-1">
+            <p className="text-sm font-medium text-primary-700 dark:text-primary-300">Current Hero Image</p>
+            <p className="text-xs text-primary-600 dark:text-primary-400">This image is displayed on the hostel card</p>
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => updateField('heroImage', '')}>
+            <Icons.X className="w-4 h-4" /> Clear
+          </Button>
+        </div>
+      )}
+
+      <p className="text-xs text-neutral-500">Accepted formats: JPEG, PNG. Images are stored directly in the database. Hover over an image and click "Set as Hero Image" to use it as the main hostel photo.</p>
 
       {gallery.length === 0 ? (
         <div className="text-center py-12 bg-neutral-50 dark:bg-neutral-800 rounded-xl border-2 border-dashed border-neutral-300 dark:border-neutral-600">
@@ -937,17 +971,37 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
       ) : (
         <div className="grid md:grid-cols-2 gap-4">
           {gallery.map((image, idx) => (
-            <Card key={image.id}>
+            <Card key={image.id} className={hostel.heroImage === image.url ? 'ring-2 ring-primary-500' : ''}>
               <CardContent className="p-4">
                 <div className="flex justify-between items-start mb-3">
-                  <span className="text-sm text-neutral-500">Image {idx + 1}</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-neutral-500">Image {idx + 1}</span>
+                    {hostel.heroImage === image.url && (
+                      <span className="px-2 py-0.5 bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 text-xs rounded-full font-medium">
+                        Hero Image
+                      </span>
+                    )}
+                  </div>
                   <button onClick={() => removeImage(idx)} className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">
                     <Icons.Trash2 className="w-4 h-4" />
                   </button>
                 </div>
                 {image.url && (
-                  <div className="mb-3 rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-700">
+                  <div className="mb-3 rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-700 relative">
                     <img src={image.url} alt={image.title || 'Preview'} className="w-full h-32 object-cover" />
+                    {hostel.heroImage !== image.url && (
+                      <button
+                        onClick={() => updateField('heroImage', image.url)}
+                        className="absolute inset-0 bg-black/60 opacity-0 hover:opacity-100 transition-all duration-200 flex items-center justify-center text-white text-sm font-medium cursor-pointer"
+                      >
+                        <Icons.Star className="w-4 h-4 mr-2" /> Set as Hero Image
+                      </button>
+                    )}
+                    {hostel.heroImage === image.url && (
+                      <div className="absolute top-2 right-2 px-2 py-1 bg-primary-500 text-white text-xs rounded-full font-medium flex items-center gap-1">
+                        <Icons.Check className="w-3 h-3" /> Hero
+                      </div>
+                    )}
                   </div>
                 )}
                 <div className="space-y-3">
