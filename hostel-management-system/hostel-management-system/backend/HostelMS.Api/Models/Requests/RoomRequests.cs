@@ -11,6 +11,7 @@ public record CreateRoomRequest(
     string? Description,
     string? ImageUrl,
     int BedCount,
+    decimal? DailyRate,
     string? Amenities,
     bool IsReservedForWarden
 );
@@ -23,6 +24,7 @@ public record UpdateRoomRequest(
     string? Description,
     string? ImageUrl,
     int? BedCount,
+    decimal? DailyRate,
     string? Amenities,
     string? Notes,
     bool? IsReservedForWarden,

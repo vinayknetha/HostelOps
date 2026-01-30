@@ -131,6 +131,7 @@ public static class MappingExtensions
             room.Description,
             room.ImageUrl,
             room.BedCount,
+            room.DailyRate,
             room.CurrentOccupancy,
             AvailableBeds = room.BedCount - room.CurrentOccupancy,
             Status = room.Status.ToString(),
@@ -379,6 +380,7 @@ public static class MappingExtensions
         Description = req.Description,
         ImageUrl = req.ImageUrl,
         BedCount = req.BedCount,
+        DailyRate = req.DailyRate,
         Amenities = req.Amenities,
         IsReservedForWarden = req.IsReservedForWarden
     };

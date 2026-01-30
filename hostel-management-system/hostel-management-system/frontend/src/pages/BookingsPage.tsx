@@ -372,15 +372,15 @@ const BookingsPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {paginatedBookings.map((booking) => {
+                    {paginatedBookings.map((booking, index) => {
                       const guestName = `${booking.guest_firstname || ''} ${booking.guest_lastname || ''}`.trim() || 'Guest';
                       const nights = calculateNights(booking.checkindate, booking.checkoutdate);
                       const status = statusConfig[booking.status] || { variant: 'neutral' as const, label: booking.status, icon: null };
                       const payment = paymentStatusConfig[booking.paymentstatus] || { variant: 'neutral' as const, label: booking.paymentstatus };
-                      
+
                       return (
                         <motion.tr
-                          key={booking.bookingid}
+                          key={booking.bookingid || `booking-${index}`}
                           variants={itemVariants}
                           className="border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors"
                         >

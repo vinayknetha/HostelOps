@@ -6,6 +6,7 @@ import {
 } from '../components/ui';
 import { useAuthStore } from '../store';
 import { authFetch } from '../utils/authFetch';
+import toast from 'react-hot-toast';
 
 interface Guest {
   guestid: string;
@@ -305,12 +306,182 @@ const GuestDetailsModal: React.FC<{ guest: Guest | null; onClose: () => void }> 
   );
 };
 
+const AddGuestModal: React.FC<{ onClose: () => void; onCreated: () => void }> = ({ onClose, onCreated }) => {
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    gender: '',
+    organization: '',
+    designation: '',
+    idProofType: '',
+    idProofNumber: '',
+    address: '',
+    city: '',
+    state: '',
+    country: 'India',
+    pinCode: '',
+  });
+
+  const set = (field: string, value: string) => setForm(f => ({ ...f, [field]: value }));
+
+  const handleSubmit = async () => {
+    if (!form.firstName.trim() || !form.email.trim() || !form.phone.trim()) {
+      toast.error('First name, email and phone are required');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await authFetch('/api/v1/guests', {
+        method: 'POST',
+        body: JSON.stringify({
+          firstName: form.firstName.trim(),
+          lastName: form.lastName.trim() || null,
+          email: form.email.trim(),
+          phone: form.phone.trim(),
+          gender: form.gender || null,
+          organization: form.organization.trim() || null,
+          designation: form.designation.trim() || null,
+          idProofType: form.idProofType || null,
+          idProofNumber: form.idProofNumber.trim() || null,
+          address: form.address.trim() || null,
+          city: form.city.trim() || null,
+          state: form.state.trim() || null,
+          country: form.country.trim() || null,
+          pinCode: form.pinCode.trim() || null,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(`Guest ${form.firstName} created`);
+        onCreated();
+        onClose();
+      } else {
+        toast.error(data.message || 'Failed to create guest');
+      }
+    } catch {
+      toast.error('Failed to create guest');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const inputCls = "w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500 text-sm";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-auto"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="p-6 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
+          <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Add Guest</h2>
+          <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg">
+            <Icons.X className="w-5 h-5" />
+          </button>
+        </div>
+        <div className="p-6 space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">First Name *</label>
+              <input type="text" value={form.firstName} onChange={e => set('firstName', e.target.value)} className={inputCls} autoFocus />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Last Name</label>
+              <input type="text" value={form.lastName} onChange={e => set('lastName', e.target.value)} className={inputCls} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Email *</label>
+              <input type="email" value={form.email} onChange={e => set('email', e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Phone *</label>
+              <input type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} className={inputCls} />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Gender</label>
+              <select value={form.gender} onChange={e => set('gender', e.target.value)} className={inputCls}>
+                <option value="">Select</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Organization</label>
+              <input type="text" value={form.organization} onChange={e => set('organization', e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Designation</label>
+              <input type="text" value={form.designation} onChange={e => set('designation', e.target.value)} className={inputCls} />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">ID Proof Type</label>
+              <select value={form.idProofType} onChange={e => set('idProofType', e.target.value)} className={inputCls}>
+                <option value="">Select</option>
+                <option value="Aadhaar">Aadhaar</option>
+                <option value="PAN">PAN</option>
+                <option value="Passport">Passport</option>
+                <option value="DrivingLicense">Driving License</option>
+                <option value="VoterId">Voter ID</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">ID Number</label>
+              <input type="text" value={form.idProofNumber} onChange={e => set('idProofNumber', e.target.value)} className={inputCls} />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Address</label>
+            <input type="text" value={form.address} onChange={e => set('address', e.target.value)} className={inputCls} />
+          </div>
+          <div className="grid grid-cols-4 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">City</label>
+              <input type="text" value={form.city} onChange={e => set('city', e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">State</label>
+              <input type="text" value={form.state} onChange={e => set('state', e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Country</label>
+              <input type="text" value={form.country} onChange={e => set('country', e.target.value)} className={inputCls} />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">PIN Code</label>
+              <input type="text" value={form.pinCode} onChange={e => set('pinCode', e.target.value)} className={inputCls} />
+            </div>
+          </div>
+          <div className="flex gap-3 pt-2">
+            <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
+            <Button variant="primary" className="flex-1" onClick={handleSubmit} disabled={saving}>
+              {saving ? <><Icons.Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating...</> : <><Icons.Plus className="w-4 h-4 mr-2" /> Add Guest</>}
+            </Button>
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+};
+
 const GuestsPage: React.FC = () => {
   const { user, hasAnyRole } = useAuthStore();
   const [guests, setGuests] = useState<Guest[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGuest, setSelectedGuest] = useState<Guest | null>(null);
+  const [showAddGuest, setShowAddGuest] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [hostelName, setHostelName] = useState<string | null>(null);
   const pageSize = 12;
@@ -385,7 +556,7 @@ const GuestsPage: React.FC = () => {
         title={hostelName ? `${hostelName} Guests` : "Guests"}
         description={hostelName ? `Manage guest profiles for ${hostelName}` : "Manage guest profiles and history"}
         actions={
-          <Button className="gap-2">
+          <Button className="gap-2" onClick={() => setShowAddGuest(true)}>
             <Icons.Plus className="w-4 h-4" />
             Add Guest
           </Button>
@@ -422,9 +593,9 @@ const GuestsPage: React.FC = () => {
                 variants={containerVariants}
                 className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
               >
-                {paginatedGuests.map((guest) => (
+                {paginatedGuests.map((guest, index) => (
                   <GuestCard
-                    key={guest.guestid}
+                    key={guest.guestid || `guest-${index}`}
                     guest={guest}
                     onClick={() => setSelectedGuest(guest)}
                   />
@@ -449,6 +620,13 @@ const GuestsPage: React.FC = () => {
         guest={selectedGuest}
         onClose={() => setSelectedGuest(null)}
       />
+
+      {showAddGuest && (
+        <AddGuestModal
+          onClose={() => setShowAddGuest(false)}
+          onCreated={() => loadGuests()}
+        />
+      )}
     </motion.div>
   );
 };

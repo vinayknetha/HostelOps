@@ -131,14 +131,21 @@ const Sidebar: React.FC = () => {
         // Helper to extract count from response (handles wrapped and paginated responses)
         const extractCount = (res: unknown): number => {
           if (Array.isArray(res)) return res.length;
-          if (res && typeof res === 'object' && 'data' in res) {
-            const data = (res as { data: unknown }).data;
-            if (Array.isArray(data)) return data.length;
-            // Handle paginated response { data: { items: [...], totalCount, ... } }
-            if (data && typeof data === 'object') {
-              const paged = data as { totalCount?: number; items?: unknown[] };
-              if (typeof paged.totalCount === 'number') return paged.totalCount;
-              if (Array.isArray(paged.items)) return paged.items.length;
+          if (res && typeof res === 'object') {
+            const obj = res as Record<string, unknown>;
+            // Check pagination.totalItems first (most accurate for paginated APIs)
+            if (obj.pagination && typeof obj.pagination === 'object') {
+              const pagination = obj.pagination as { totalItems?: number };
+              if (typeof pagination.totalItems === 'number') return pagination.totalItems;
+            }
+            if ('data' in obj) {
+              const data = obj.data;
+              if (Array.isArray(data)) return data.length;
+              if (data && typeof data === 'object') {
+                const paged = data as { totalCount?: number; items?: unknown[] };
+                if (typeof paged.totalCount === 'number') return paged.totalCount;
+                if (Array.isArray(paged.items)) return paged.items.length;
+              }
             }
           }
           return 0;

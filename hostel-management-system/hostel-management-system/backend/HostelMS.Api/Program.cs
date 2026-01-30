@@ -301,6 +301,17 @@ using (var scope = app.Services.CreateScope())
         ");
         Console.WriteLine("HostelFloors table created/verified");
 
+        // Add dailyrate column to rooms table if it doesn't exist
+        await db.Database.ExecuteSqlRawAsync(@"
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'rooms' AND column_name = 'dailyrate') THEN
+                    ALTER TABLE rooms ADD COLUMN dailyrate DECIMAL(10,2);
+                END IF;
+            END $$;
+        ");
+        Console.WriteLine("Rooms dailyrate column verified");
+
         // Ensure hostels.imageurl column exists and is TEXT type to handle large Base64 strings
         await db.Database.ExecuteSqlRawAsync(@"
             DO $$

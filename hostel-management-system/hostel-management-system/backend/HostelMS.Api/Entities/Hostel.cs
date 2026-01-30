@@ -55,6 +55,7 @@ public class Room : TenantEntity
     public string? Description { get; set; }
     public string? ImageUrl { get; set; }
     public int BedCount { get; set; } = 1;
+    public decimal? DailyRate { get; set; }
     public int CurrentOccupancy { get; set; }
     public RoomStatus Status { get; set; } = RoomStatus.Available;
     public string? Amenities { get; set; }

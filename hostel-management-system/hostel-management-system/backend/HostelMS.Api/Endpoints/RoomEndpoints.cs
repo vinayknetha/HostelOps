@@ -74,6 +74,7 @@ public static class RoomEndpoints
             if (req.Description != null) room.Description = req.Description;
             if (req.ImageUrl != null) room.ImageUrl = req.ImageUrl;
             if (req.BedCount.HasValue) room.BedCount = req.BedCount.Value;
+            if (req.DailyRate.HasValue) room.DailyRate = req.DailyRate.Value;
             if (req.Amenities != null) room.Amenities = req.Amenities;
             if (req.Notes != null) room.Notes = req.Notes;
             if (req.IsReservedForWarden.HasValue) room.IsReservedForWarden = req.IsReservedForWarden.Value;
