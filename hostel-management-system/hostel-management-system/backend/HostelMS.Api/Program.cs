@@ -9,7 +9,15 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Database
 builder.Services.AddDbContext<HostelDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
+    options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection"),
+        npgsqlOptions =>
+        {
+            npgsqlOptions.EnableRetryOnFailure(
+                maxRetryCount: 5,
+                maxRetryDelay: TimeSpan.FromSeconds(10),
+                errorCodesToAdd: null);
+            npgsqlOptions.CommandTimeout(30);
+        }));
 
 // Dev Auth Context (fetches real user from DB, bypasses password validation)
 builder.Services.AddScoped<DevAuthContext>();
@@ -251,6 +259,47 @@ using (var scope = app.Services.CreateScope())
             CREATE INDEX IF NOT EXISTS idx_hostelgallery_isprimary ON hostelgallery(isprimary);
         ");
         Console.WriteLine("HostelGallery table created/verified");
+
+        // Create hostelnotices table for notices & announcements
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS hostelnotices (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+                hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+                title VARCHAR(500) NOT NULL,
+                content TEXT NOT NULL DEFAULT '',
+                type VARCHAR(50) NOT NULL DEFAULT 'General',
+                ispinned BOOLEAN DEFAULT FALSE,
+                publishdate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                expirydate TIMESTAMP,
+                imageurl TEXT,
+                isactive BOOLEAN DEFAULT TRUE,
+                createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_hostelnotices_hostelid ON hostelnotices(hostelid);
+            CREATE INDEX IF NOT EXISTS idx_hostelnotices_publishdate ON hostelnotices(publishdate DESC);
+        ");
+        Console.WriteLine("HostelNotices table created/verified");
+
+        // Create hostelfloors table for floor configuration
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS hostelfloors (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+                hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+                floornumber INTEGER NOT NULL DEFAULT 0,
+                floorname VARCHAR(100) NOT NULL DEFAULT '',
+                displayorder INTEGER NOT NULL DEFAULT 0,
+                isactive BOOLEAN DEFAULT TRUE,
+                createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_hostelfloors_hostel_floor ON hostelfloors(hostelid, floornumber);
+        ");
+        Console.WriteLine("HostelFloors table created/verified");
 
         // Ensure hostels.imageurl column exists and is TEXT type to handle large Base64 strings
         await db.Database.ExecuteSqlRawAsync(@"

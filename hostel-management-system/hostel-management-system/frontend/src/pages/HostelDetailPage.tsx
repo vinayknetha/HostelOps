@@ -35,21 +35,32 @@ const HostelDetailPage: React.FC = () => {
     setIsLoading(true);
     try {
       // Fetch hostel and floors data in parallel
-      const [hostelResponse, floorsResponse] = await Promise.all([
+      const [hostelResponse, floorsResponse, noticesResponse, amenitiesResponse] = await Promise.all([
         authFetch(`/api/v1/hostels/${id}`),
         authFetch(`/api/v1/hostels/${id}/floors`),
+        authFetch(`/api/v1/hostels/${id}/notices`),
+        authFetch(`/api/v1/amenities/hostel/${id}`),
       ]);
       
       if (hostelResponse.ok) {
         const jsonData = await hostelResponse.json();
         const h = jsonData?.data || jsonData;
         
-        // Get floors count
+        // Get floors data
         let floorsCount = 0;
+        let floorsArr: HostelFloor[] = [];
         if (floorsResponse.ok) {
           const floorsJson = await floorsResponse.json();
           const floorsData = Array.isArray(floorsJson) ? floorsJson : (floorsJson?.data || []);
           floorsCount = floorsData.length;
+          floorsArr = floorsData.map((f: any) => ({
+            id: f.id,
+            hostelId: f.hostelId,
+            floorNumber: f.floorNumber,
+            floorName: f.floorName,
+            displayOrder: f.displayOrder ?? 0,
+            isActive: f.isActive ?? true,
+          }));
         }
         
         const mappedHostel: HostelDetails = {
@@ -73,15 +84,39 @@ const HostelDetailPage: React.FC = () => {
           singleRooms: 0,
           doubleRooms: 0,
           tripleRooms: h.totalRooms || h.totalrooms || 0,
-          floors: [],
+          floors: floorsArr,
           contacts: (h.contactEmail || h.contactemail) ? [{ id: '1', name: 'Hostel Warden', type: 'Warden', phone: h.contactPhone || h.contactphone || '', email: h.contactEmail || h.contactemail, isPrimary: true }] : [],
-          amenities: [
-            { category: 'Room', items: ['Bed', 'Study Table', 'Fan'] },
-            { category: 'Technology', items: ['WiFi'] },
-          ],
+          amenities: [],
           gallery: [],
           notices: [],
         };
+
+        // Fetch amenities
+        if (amenitiesResponse.ok) {
+          const amenitiesJson = await amenitiesResponse.json();
+          const amenitiesData = amenitiesJson?.data || amenitiesJson || [];
+          mappedHostel.amenities = (Array.isArray(amenitiesData) ? amenitiesData : []).map((cat: any) => ({
+            category: cat.category,
+            items: (cat.amenities || []).map((a: any) => a.name),
+          }));
+        }
+
+        // Fetch notices
+        if (noticesResponse.ok) {
+          const noticesJson = await noticesResponse.json();
+          const noticesData = noticesJson?.data || noticesJson || [];
+          mappedHostel.notices = (Array.isArray(noticesData) ? noticesData : []).map((n: any) => ({
+            id: n.id,
+            title: n.title || '',
+            content: n.content || '',
+            type: n.type || 'General',
+            isPinned: n.isPinned ?? false,
+            publishDate: n.publishDate || new Date().toISOString().split('T')[0],
+            expiryDate: n.expiryDate || undefined,
+            imageUrl: n.imageUrl || undefined,
+          }));
+        }
+
         setHostel(mappedHostel);
       } else {
         navigate('/hostels');
@@ -97,7 +132,7 @@ const HostelDetailPage: React.FC = () => {
   const tabs = [
     { id: 'overview', label: 'Overview', icon: <Icons.Home className="w-4 h-4" /> },
     { id: 'approvers', label: 'Approvers', icon: <Icons.CheckCircle className="w-4 h-4" /> },
-    { id: 'floors', label: 'Floors & Rooms', icon: <Icons.Building className="w-4 h-4" /> },
+    { id: 'floors', label: 'Floors', icon: <Icons.Building className="w-4 h-4" /> },
     { id: 'contacts', label: 'Contacts', icon: <Icons.Users className="w-4 h-4" /> },
     { id: 'amenities', label: 'Amenities', icon: <Icons.Star className="w-4 h-4" /> },
     { id: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
@@ -160,10 +195,6 @@ const HostelDetailPage: React.FC = () => {
             <p className="text-neutral-500">{hostel.hostelCode}</p>
           </div>
         </div>
-        <Button variant="primary" onClick={() => navigate(`/hostels/${id}/edit`)}>
-          <Icons.Edit className="w-4 h-4 mr-2" />
-          Edit Hostel
-        </Button>
       </motion.div>
 
       {/* Hero Banner */}
@@ -273,6 +304,25 @@ const HostelDetailPage: React.FC = () => {
           </div>
 
           <CardContent className="p-6">
+            {activeTab !== 'approvers' && (() => {
+              const tabMapping: Record<string, string> = {
+                overview: 'basic',
+                floors: 'floors',
+                contacts: 'contacts',
+                amenities: 'amenities',
+                gallery: 'gallery',
+                notices: 'notices',
+              };
+              const editTab = tabMapping[activeTab];
+              return editTab ? (
+                <div className="flex justify-end mb-4">
+                  <Button variant="outline" size="sm" onClick={() => navigate(`/hostels/${id}/edit?tab=${editTab}`)}>
+                    <Icons.Edit className="w-4 h-4 mr-2" />
+                    Edit
+                  </Button>
+                </div>
+              ) : null;
+            })()}
             {activeTab === 'overview' && <OverviewTab hostel={hostel} />}
             {activeTab === 'approvers' && <ApproversTab hostelId={hostel.hostelId} />}
             {activeTab === 'floors' && <FloorsTab hostelId={hostel.hostelId} />}
@@ -393,37 +443,23 @@ const FloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
     return (
       <div className="text-center py-12">
         <Icons.Building className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
-        <p className="text-neutral-500">No floor details available</p>
-        <p className="text-sm text-neutral-400 mt-2">Floor information is derived from rooms. Add rooms with floor numbers to see floor details.</p>
+        <p className="text-neutral-500">No floors configured</p>
+        <p className="text-sm text-neutral-400 mt-2">Add floors from the edit page to see floor details here.</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       {floors.map((floor: any) => (
-        <Card key={floor.id}>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between mb-4">
-              <h4 className="font-semibold text-neutral-900 dark:text-white">{floor.floorName}</h4>
-              <span className="text-sm text-neutral-500">Floor {floor.floorNumber}</span>
-            </div>
-            <div className="grid grid-cols-3 gap-4">
-              <div className="text-center p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                <p className="text-lg font-bold text-blue-600">{floor.singleRooms}</p>
-                <p className="text-xs text-blue-500">Single</p>
-              </div>
-              <div className="text-center p-2 bg-green-50 dark:bg-green-900/20 rounded-lg">
-                <p className="text-lg font-bold text-green-600">{floor.doubleRooms}</p>
-                <p className="text-xs text-green-500">Double</p>
-              </div>
-              <div className="text-center p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
-                <p className="text-lg font-bold text-amber-600">{floor.tripleRooms}</p>
-                <p className="text-xs text-amber-500">Triple</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+        <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
+          <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
+            <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>
+          </div>
+          <div className="flex-1">
+            <span className="font-medium text-neutral-900 dark:text-white">{floor.floorName}</span>
+          </div>
+        </div>
       ))}
     </div>
   );
@@ -644,6 +680,8 @@ const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
 
 // Notices Tab
 const NoticesTab: React.FC<{ notices: HostelNotice[] }> = ({ notices }) => {
+  const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null);
+
   if (!notices || notices.length === 0) {
     return (
       <div className="text-center py-12">
@@ -654,28 +692,77 @@ const NoticesTab: React.FC<{ notices: HostelNotice[] }> = ({ notices }) => {
   }
 
   return (
-    <div className="space-y-4">
-      {notices.map((notice) => (
-        <Card key={notice.id}>
-          <CardContent className="p-4">
-            <div className="flex items-start gap-3">
-              <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${
-                notice.type === 'Urgent' ? 'bg-red-100 text-red-600' :
-                notice.type === 'Important' ? 'bg-amber-100 text-amber-600' :
-                'bg-blue-100 text-blue-600'
-              }`}>
-                <Icons.Bell className="w-5 h-5" />
+    <>
+      <div className="space-y-4">
+        {[...notices].sort((a, b) => new Date(b.publishDate).getTime() - new Date(a.publishDate).getTime()).map((notice) => (
+          <Card key={notice.id}>
+            <CardContent className="p-4">
+              <div className="flex items-start gap-3">
+                <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${
+                  notice.type === 'Urgent' ? 'bg-red-100 text-red-600' :
+                  notice.type === 'Important' ? 'bg-amber-100 text-amber-600' :
+                  'bg-blue-100 text-blue-600'
+                }`}>
+                  <Icons.Bell className="w-5 h-5" />
+                </div>
+                <div className="flex-1">
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-semibold text-neutral-900 dark:text-white">{notice.title}</h4>
+                    <span className="text-xs text-neutral-500">{notice.publishDate}</span>
+                  </div>
+                  <div className="text-sm text-neutral-600 dark:text-neutral-400 mt-1 prose prose-sm dark:prose-invert max-w-none [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5" dangerouslySetInnerHTML={{ __html: notice.content || '' }} />
+                </div>
+                {notice.imageUrl && (
+                  <div className="flex-shrink-0 ml-3">
+                    {notice.imageUrl.startsWith('data:application/pdf') ? (
+                      <div className="flex flex-col items-center gap-2 p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 w-32">
+                        <Icons.FileText className="w-12 h-12 text-red-500" />
+                        <span className="text-xs font-semibold text-red-700 dark:text-red-400">PDF Attachment</span>
+                        <div className="flex gap-2 mt-1">
+                          <button onClick={() => setPdfViewerUrl(notice.imageUrl!)} className="p-2 rounded-lg bg-white dark:bg-neutral-800 border border-red-200 dark:border-red-700 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors" title="View PDF">
+                            <Icons.Eye className="w-4 h-4 text-red-600 dark:text-red-400" />
+                          </button>
+                          <a href={notice.imageUrl} download="notice-attachment.pdf" className="p-2 rounded-lg bg-white dark:bg-neutral-800 border border-red-200 dark:border-red-700 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors" title="Download PDF">
+                            <Icons.Download className="w-4 h-4 text-red-600 dark:text-red-400" />
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <img src={notice.imageUrl} alt="Notice attachment" className="w-28 h-28 rounded-lg object-cover border border-neutral-200 dark:border-neutral-700" />
+                    )}
+                  </div>
+                )}
               </div>
-              <div className="flex-1">
-                <h4 className="font-semibold text-neutral-900 dark:text-white">{notice.title}</h4>
-                <p className="text-sm text-neutral-600 dark:text-neutral-400 mt-1">{notice.content}</p>
-                <p className="text-xs text-neutral-500 mt-2">{notice.publishDate}</p>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* PDF Viewer Modal */}
+      {pdfViewerUrl && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setPdfViewerUrl(null)}>
+          <div className="bg-white dark:bg-neutral-900 rounded-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-3 border-b border-neutral-200 dark:border-neutral-700">
+              <div className="flex items-center gap-2">
+                <Icons.FileText className="w-5 h-5 text-red-500" />
+                <span className="font-semibold text-neutral-900 dark:text-white">PDF Viewer</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <a href={pdfViewerUrl} download="notice-attachment.pdf" className="p-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors" title="Download PDF">
+                  <Icons.Download className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
+                </a>
+                <button onClick={() => setPdfViewerUrl(null)} className="p-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors" title="Close">
+                  <Icons.X className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
+                </button>
               </div>
             </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
+            <div className="flex-1">
+              <iframe src={pdfViewerUrl} className="w-full h-full border-0" title="PDF Viewer" />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 };
 

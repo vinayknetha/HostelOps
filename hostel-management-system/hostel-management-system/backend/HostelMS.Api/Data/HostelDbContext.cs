@@ -41,6 +41,8 @@ public class HostelDbContext : DbContext
     public DbSet<Amenity> Amenities => Set<Amenity>();
     public DbSet<HostelAmenity> HostelAmenities => Set<HostelAmenity>();
     public DbSet<HostelGallery> HostelGalleries => Set<HostelGallery>();
+    public DbSet<HostelNotice> HostelNotices => Set<HostelNotice>();
+    public DbSet<HostelFloor> HostelFloors => Set<HostelFloor>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -94,10 +96,16 @@ public class HostelDbContext : DbContext
         modelBuilder.Entity<Amenity>().ToTable("amenities");
         modelBuilder.Entity<HostelAmenity>().ToTable("hostelamenities");
         modelBuilder.Entity<HostelGallery>().ToTable("hostelgallery");
+        modelBuilder.Entity<HostelNotice>().ToTable("hostelnotices");
+        modelBuilder.Entity<HostelFloor>().ToTable("hostelfloors");
 
         // === HostelGallery - store image as TEXT (Base64) ===
         modelBuilder.Entity<HostelGallery>()
             .Property(hg => hg.ImageData).HasColumnType("text");
+
+        // === HostelNotice - store attachment image as TEXT (Base64) ===
+        modelBuilder.Entity<HostelNotice>()
+            .Property(hn => hn.ImageUrl).HasColumnType("text");
 
         // === Enum Conversions (stored as strings in database) ===
         modelBuilder.Entity<Hostel>()
@@ -240,6 +248,20 @@ public class HostelDbContext : DbContext
             .HasOne(hg => hg.Hostel)
             .WithMany()
             .HasForeignKey(hg => hg.HostelId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // HostelNotice -> Hostel (One-to-Many)
+        modelBuilder.Entity<HostelNotice>()
+            .HasOne(hn => hn.Hostel)
+            .WithMany()
+            .HasForeignKey(hn => hn.HostelId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // HostelFloor -> Hostel (One-to-Many)
+        modelBuilder.Entity<HostelFloor>()
+            .HasOne(hf => hf.Hostel)
+            .WithMany(h => h.Floors)
+            .HasForeignKey(hf => hf.HostelId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 
@@ -391,6 +413,14 @@ public class HostelDbContext : DbContext
 
         // === HostelAmenity ===
         modelBuilder.Entity<HostelAmenity>()
+            .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+
+        // === HostelNotice ===
+        modelBuilder.Entity<HostelNotice>()
+            .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+
+        // === HostelFloor ===
+        modelBuilder.Entity<HostelFloor>()
             .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
     }
 

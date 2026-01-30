@@ -46,3 +46,34 @@ public record UploadGalleryImageRequest(
     string? FileName,
     bool? IsPrimary
 );
+
+public record CreateNoticeRequest(
+    string Title,
+    string Content,
+    string? Type,        // General, Important, Urgent
+    bool? IsPinned,
+    string? PublishDate,
+    string? ExpiryDate,
+    string? ImageUrl     // Base64 data URL for attachment
+);
+
+public record UpdateNoticeRequest(
+    string? Title,
+    string? Content,
+    string? Type,
+    bool? IsPinned,
+    string? PublishDate,
+    string? ExpiryDate,
+    string? ImageUrl
+);
+
+public record SaveFloorsRequest(
+    bool StartFromZero,
+    List<FloorItem> Floors
+);
+
+public record FloorItem(
+    Guid? Id,
+    int FloorNumber,
+    string FloorName
+);

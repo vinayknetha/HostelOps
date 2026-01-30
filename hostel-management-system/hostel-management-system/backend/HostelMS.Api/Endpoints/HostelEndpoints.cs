@@ -135,49 +135,109 @@ public static class HostelEndpoints
             var hostel = await db.Hostels.FindAsync(id);
             if (hostel is null) return Results.NotFound(ApiResponse<object>.Error("Hostel not found"));
 
-            // Get rooms grouped by floor to derive floor information
-            var rooms = await db.Rooms
-                .Include(r => r.RoomType)
-                .Where(r => r.HostelId == id && r.IsActive)
+            var floors = await db.HostelFloors
+                .Where(f => f.HostelId == id && f.IsActive)
+                .OrderBy(f => f.DisplayOrder)
+                .ThenBy(f => f.FloorNumber)
+                .Select(f => new
+                {
+                    id = f.Id,
+                    hostelId = f.HostelId,
+                    floorNumber = f.FloorNumber,
+                    floorName = f.FloorName,
+                    displayOrder = f.DisplayOrder,
+                    isActive = f.IsActive
+                })
                 .ToListAsync();
 
-            // Helper function to determine room type category
-            int GetRoomCategory(HostelMS.Api.Entities.Room r) {
-                // First check RoomType name for explicit classification
-                var typeName = r.RoomType?.Name?.ToLower() ?? "";
-                if (typeName.Contains("single")) return 1;
-                if (typeName.Contains("double")) return 2;
-                if (typeName.Contains("triple") || typeName.Contains("quad") || typeName.Contains("dorm")) return 3;
-                
-                // Fall back to MaxOccupancy or BedCount
-                return r.RoomType?.MaxOccupancy ?? r.BedCount;
+            return Results.Ok(ApiResponse<object>.Ok(floors));
+        });
+
+        // POST /api/v1/hostels/{id}/floors - Bulk save floors
+        group.MapPost("/{id:guid}/floors", async (Guid id, SaveFloorsRequest req, HostelDbContext db, DevAuthContext auth) =>
+        {
+            var hostel = await db.Hostels.FindAsync(id);
+            if (hostel is null) return Results.NotFound(ApiResponse<object>.Error("Hostel not found"));
+
+            var tenantId = await auth.GetTenantIdAsync();
+
+            // Get existing floors for this hostel
+            var existingFloors = await db.HostelFloors
+                .Where(f => f.HostelId == id)
+                .ToListAsync();
+
+            var incomingIds = req.Floors
+                .Where(f => f.Id.HasValue && f.Id.Value != Guid.Empty)
+                .Select(f => f.Id!.Value)
+                .ToHashSet();
+
+            // Delete floors that are no longer in the request
+            var toDelete = existingFloors.Where(f => !incomingIds.Contains(f.Id)).ToList();
+            db.HostelFloors.RemoveRange(toDelete);
+
+            // Add or update floors
+            for (int i = 0; i < req.Floors.Count; i++)
+            {
+                var item = req.Floors[i];
+                var existing = item.Id.HasValue && item.Id.Value != Guid.Empty
+                    ? existingFloors.FirstOrDefault(f => f.Id == item.Id.Value)
+                    : null;
+
+                if (existing != null)
+                {
+                    // Update
+                    existing.FloorNumber = item.FloorNumber;
+                    existing.FloorName = item.FloorName;
+                    existing.DisplayOrder = i;
+                }
+                else
+                {
+                    // Add new
+                    db.HostelFloors.Add(new HostelFloor
+                    {
+                        TenantId = tenantId,
+                        HostelId = id,
+                        FloorNumber = item.FloorNumber,
+                        FloorName = item.FloorName,
+                        DisplayOrder = i,
+                        IsActive = true
+                    });
+                }
             }
 
-            var floorGroups = rooms
-                .GroupBy(r => r.Floor ?? 0)
-                .OrderBy(g => g.Key)
-                .Select((g, idx) => new
-                {
-                    id = $"{id}-floor-{g.Key}",
-                    floorNumber = g.Key,
-                    floorName = g.Key == 0 ? "Ground Floor" : $"Floor {g.Key}",
-                    totalRooms = g.Count(),
-                    singleRooms = g.Count(r => GetRoomCategory(r) == 1),
-                    doubleRooms = g.Count(r => GetRoomCategory(r) == 2),
-                    tripleRooms = g.Count(r => GetRoomCategory(r) >= 3),
-                    specialRooms = new
-                    {
-                        wardenRoom = g.Any(r => r.IsReservedForWarden),
-                        rtRoom = false,
-                        sickRoom = false,
-                        guestRoom = false,
-                        readingRoom = false,
-                        commonRoom = false
-                    }
-                })
-                .ToList();
+            await db.SaveChangesAsync();
 
-            return Results.Ok(ApiResponse<object>.Ok(floorGroups));
+            // Return the saved floors
+            var savedFloors = await db.HostelFloors
+                .Where(f => f.HostelId == id && f.IsActive)
+                .OrderBy(f => f.DisplayOrder)
+                .Select(f => new
+                {
+                    id = f.Id,
+                    hostelId = f.HostelId,
+                    floorNumber = f.FloorNumber,
+                    floorName = f.FloorName,
+                    displayOrder = f.DisplayOrder,
+                    isActive = f.IsActive
+                })
+                .ToListAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok(savedFloors));
+        });
+
+        // DELETE /api/v1/hostels/{hostelId}/floors/{floorId}
+        group.MapDelete("/{hostelId:guid}/floors/{floorId:guid}", async (Guid hostelId, Guid floorId, HostelDbContext db) =>
+        {
+            var floor = await db.HostelFloors
+                .FirstOrDefaultAsync(f => f.Id == floorId && f.HostelId == hostelId);
+
+            if (floor is null)
+                return Results.NotFound(ApiResponse<object>.Error("Floor not found"));
+
+            db.HostelFloors.Remove(floor);
+            await db.SaveChangesAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok("Floor deleted"));
         });
 
         // GET /api/v1/hostels/{id}/gallery - Get gallery images for a hostel
@@ -308,6 +368,144 @@ public static class HostelEndpoints
             await db.SaveChangesAsync();
 
             return Results.Ok(ApiResponse<object>.Ok("Image deleted"));
+        });
+
+        // === NOTICES ENDPOINTS ===
+
+        // GET /api/v1/hostels/{id}/notices
+        group.MapGet("/{id:guid}/notices", async (Guid id, HostelDbContext db) =>
+        {
+            var hostel = await db.Hostels.FindAsync(id);
+            if (hostel is null)
+                return Results.NotFound(ApiResponse<object>.Error("Hostel not found"));
+
+            var notices = await db.HostelNotices
+                .Where(n => n.HostelId == id && n.IsActive)
+                .OrderByDescending(n => n.IsPinned)
+                .ThenByDescending(n => n.PublishDate)
+                .Select(n => new
+                {
+                    n.Id,
+                    n.HostelId,
+                    n.Title,
+                    n.Content,
+                    n.Type,
+                    n.IsPinned,
+                    PublishDate = n.PublishDate.ToString("yyyy-MM-dd"),
+                    ExpiryDate = n.ExpiryDate.HasValue ? n.ExpiryDate.Value.ToString("yyyy-MM-dd") : null,
+                    n.ImageUrl,
+                    n.CreatedAt
+                })
+                .ToListAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok(notices));
+        });
+
+        // POST /api/v1/hostels/{id}/notices
+        group.MapPost("/{id:guid}/notices", async (Guid id, CreateNoticeRequest req, HostelDbContext db, DevAuthContext auth) =>
+        {
+            var hostel = await db.Hostels.FindAsync(id);
+            if (hostel is null)
+                return Results.NotFound(ApiResponse<object>.Error("Hostel not found"));
+
+            var tenantId = await auth.GetTenantIdAsync();
+
+            DateTime publishDate = DateTime.UtcNow;
+            if (!string.IsNullOrEmpty(req.PublishDate) && DateTime.TryParse(req.PublishDate, out var parsed))
+                publishDate = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+
+            DateTime? expiryDate = null;
+            if (!string.IsNullOrEmpty(req.ExpiryDate) && DateTime.TryParse(req.ExpiryDate, out var expParsed))
+                expiryDate = DateTime.SpecifyKind(expParsed, DateTimeKind.Utc);
+
+            var notice = new HostelNotice
+            {
+                TenantId = tenantId,
+                HostelId = id,
+                Title = req.Title,
+                Content = req.Content,
+                Type = req.Type ?? "General",
+                IsPinned = req.IsPinned ?? false,
+                PublishDate = publishDate,
+                ExpiryDate = expiryDate,
+                ImageUrl = req.ImageUrl,
+                IsActive = true
+            };
+
+            db.HostelNotices.Add(notice);
+            await db.SaveChangesAsync();
+
+            return Results.Created($"/api/v1/hostels/{id}/notices/{notice.Id}", ApiResponse<object>.Ok(new
+            {
+                notice.Id,
+                notice.HostelId,
+                notice.Title,
+                notice.Content,
+                notice.Type,
+                notice.IsPinned,
+                PublishDate = notice.PublishDate.ToString("yyyy-MM-dd"),
+                ExpiryDate = notice.ExpiryDate?.ToString("yyyy-MM-dd"),
+                notice.ImageUrl,
+                notice.CreatedAt
+            }));
+        });
+
+        // PUT /api/v1/hostels/{hostelId}/notices/{noticeId}
+        group.MapPut("/{hostelId:guid}/notices/{noticeId:guid}", async (Guid hostelId, Guid noticeId, UpdateNoticeRequest req, HostelDbContext db) =>
+        {
+            var notice = await db.HostelNotices
+                .FirstOrDefaultAsync(n => n.Id == noticeId && n.HostelId == hostelId);
+
+            if (notice is null)
+                return Results.NotFound(ApiResponse<object>.Error("Notice not found"));
+
+            if (req.Title != null) notice.Title = req.Title;
+            if (req.Content != null) notice.Content = req.Content;
+            if (req.Type != null) notice.Type = req.Type;
+            if (req.IsPinned.HasValue) notice.IsPinned = req.IsPinned.Value;
+            if (req.ImageUrl != null) notice.ImageUrl = req.ImageUrl.Length > 0 ? req.ImageUrl : null;
+
+            if (!string.IsNullOrEmpty(req.PublishDate) && DateTime.TryParse(req.PublishDate, out var parsed))
+                notice.PublishDate = DateTime.SpecifyKind(parsed, DateTimeKind.Utc);
+
+            if (req.ExpiryDate != null)
+            {
+                if (req.ExpiryDate.Length > 0 && DateTime.TryParse(req.ExpiryDate, out var expParsed))
+                    notice.ExpiryDate = DateTime.SpecifyKind(expParsed, DateTimeKind.Utc);
+                else
+                    notice.ExpiryDate = null;
+            }
+
+            await db.SaveChangesAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok(new
+            {
+                notice.Id,
+                notice.HostelId,
+                notice.Title,
+                notice.Content,
+                notice.Type,
+                notice.IsPinned,
+                PublishDate = notice.PublishDate.ToString("yyyy-MM-dd"),
+                ExpiryDate = notice.ExpiryDate?.ToString("yyyy-MM-dd"),
+                notice.ImageUrl,
+                notice.CreatedAt
+            }));
+        });
+
+        // DELETE /api/v1/hostels/{hostelId}/notices/{noticeId}
+        group.MapDelete("/{hostelId:guid}/notices/{noticeId:guid}", async (Guid hostelId, Guid noticeId, HostelDbContext db) =>
+        {
+            var notice = await db.HostelNotices
+                .FirstOrDefaultAsync(n => n.Id == noticeId && n.HostelId == hostelId);
+
+            if (notice is null)
+                return Results.NotFound(ApiResponse<object>.Error("Notice not found"));
+
+            db.HostelNotices.Remove(notice);
+            await db.SaveChangesAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok("Notice deleted"));
         });
 
         // GET /api/v1/hostels/{id}/approvers

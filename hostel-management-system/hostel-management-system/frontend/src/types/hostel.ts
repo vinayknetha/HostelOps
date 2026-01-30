@@ -26,21 +26,11 @@ export interface HostelContact {
 
 export interface HostelFloor {
   id: string;
+  hostelId?: string;
   floorNumber: number;
   floorName: string;
-  singleRooms: number;
-  doubleRooms: number;
-  tripleRooms: number;
-  toilets: number;
-  bathrooms: number;
-  specialRooms: {
-    wardenRoom: boolean;
-    rtRoom: boolean;
-    sickRoom: boolean;
-    guestRoom: boolean;
-    readingRoom: boolean;
-    commonRoom: boolean;
-  };
+  displayOrder: number;
+  isActive: boolean;
 }
 
 export interface HostelAmenity {

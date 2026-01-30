@@ -27,6 +27,7 @@ public class Hostel : TenantEntity
     public virtual ICollection<Room> Rooms { get; set; } = new List<Room>();
     public virtual ICollection<Booking> Bookings { get; set; } = new List<Booking>();
     public virtual ICollection<HostelAmenity> HostelAmenities { get; set; } = new List<HostelAmenity>();
+    public virtual ICollection<HostelFloor> Floors { get; set; } = new List<HostelFloor>();
 }
 
 public class RoomType : TenantEntity

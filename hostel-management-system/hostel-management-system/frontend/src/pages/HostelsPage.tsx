@@ -26,10 +26,10 @@ const mockHostelsData: HostelDetails[] = [
     buildingType: 'RCC Concrete', numberOfFloors: 4, yearEstablished: 1965, address: 'NIT Campus, Kozhikode - 673601',
     totalRooms: 155, totalBeds: 465, singleRooms: 0, doubleRooms: 0, tripleRooms: 155,
     floors: [
-      { id: '1', floorNumber: 0, floorName: 'Ground Floor', singleRooms: 0, doubleRooms: 0, tripleRooms: 35, toilets: 8, bathrooms: 8, specialRooms: { wardenRoom: true, rtRoom: true, sickRoom: true, guestRoom: false, readingRoom: true, commonRoom: true } },
-      { id: '2', floorNumber: 1, floorName: 'First Floor', singleRooms: 0, doubleRooms: 0, tripleRooms: 40, toilets: 8, bathrooms: 8, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false } },
-      { id: '3', floorNumber: 2, floorName: 'Second Floor', singleRooms: 0, doubleRooms: 0, tripleRooms: 40, toilets: 8, bathrooms: 8, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false } },
-      { id: '4', floorNumber: 3, floorName: 'Third Floor', singleRooms: 0, doubleRooms: 0, tripleRooms: 40, toilets: 8, bathrooms: 8, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false } },
+      { id: '1', floorNumber: 0, floorName: 'Ground Floor', displayOrder: 0, isActive: true },
+      { id: '2', floorNumber: 1, floorName: 'First Floor', displayOrder: 1, isActive: true },
+      { id: '3', floorNumber: 2, floorName: 'Second Floor', displayOrder: 2, isActive: true },
+      { id: '4', floorNumber: 3, floorName: 'Third Floor', displayOrder: 3, isActive: true },
     ],
     contacts: [
       { id: '1', name: 'Dr. K. Vijayakumar', type: 'Warden', phone: '0495-2286200', email: 'warden_ahostel@nitc.ac.in', department: 'Mechanical Engineering', designation: 'Associate Professor', isPrimary: true },
@@ -55,12 +55,12 @@ const mockHostelsData: HostelDetails[] = [
     buildingType: 'RCC Concrete', numberOfFloors: 6, yearEstablished: 2013, address: 'NIT Campus, Kozhikode - 673601',
     totalRooms: 481, totalBeds: 481, singleRooms: 481, doubleRooms: 0, tripleRooms: 0,
     floors: [
-      { id: '1', floorNumber: 0, floorName: 'Ground Floor', singleRooms: 60, doubleRooms: 0, tripleRooms: 0, toilets: 12, bathrooms: 12, specialRooms: { wardenRoom: true, rtRoom: true, sickRoom: true, guestRoom: true, readingRoom: true, commonRoom: true } },
-      { id: '2', floorNumber: 1, floorName: 'First Floor', singleRooms: 85, doubleRooms: 0, tripleRooms: 0, toilets: 12, bathrooms: 12, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false } },
-      { id: '3', floorNumber: 2, floorName: 'Second Floor', singleRooms: 85, doubleRooms: 0, tripleRooms: 0, toilets: 12, bathrooms: 12, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false } },
-      { id: '4', floorNumber: 3, floorName: 'Third Floor', singleRooms: 85, doubleRooms: 0, tripleRooms: 0, toilets: 12, bathrooms: 12, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false } },
-      { id: '5', floorNumber: 4, floorName: 'Fourth Floor', singleRooms: 85, doubleRooms: 0, tripleRooms: 0, toilets: 12, bathrooms: 12, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false } },
-      { id: '6', floorNumber: 5, floorName: 'Fifth Floor', singleRooms: 81, doubleRooms: 0, tripleRooms: 0, toilets: 12, bathrooms: 12, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false } },
+      { id: '1', floorNumber: 0, floorName: 'Ground Floor', displayOrder: 0, isActive: true },
+      { id: '2', floorNumber: 1, floorName: 'First Floor', displayOrder: 1, isActive: true },
+      { id: '3', floorNumber: 2, floorName: 'Second Floor', displayOrder: 2, isActive: true },
+      { id: '4', floorNumber: 3, floorName: 'Third Floor', displayOrder: 3, isActive: true },
+      { id: '5', floorNumber: 4, floorName: 'Fourth Floor', displayOrder: 4, isActive: true },
+      { id: '6', floorNumber: 5, floorName: 'Fifth Floor', displayOrder: 5, isActive: true },
     ],
     contacts: [
       { id: '1', name: 'Dr. Rajesh Nair', type: 'Warden', phone: '0495-2286207', email: 'warden_mbh1@nitc.ac.in', department: 'Computer Science', designation: 'Professor', isPrimary: true },
@@ -85,10 +85,10 @@ const mockHostelsData: HostelDetails[] = [
     buildingType: 'RCC Concrete', numberOfFloors: 4, yearEstablished: 1983, address: 'NIT Campus, Kozhikode - 673601',
     totalRooms: 200, totalBeds: 500, singleRooms: 50, doubleRooms: 100, tripleRooms: 50,
     floors: [
-      { id: '1', floorNumber: 0, floorName: 'Ground Floor', singleRooms: 10, doubleRooms: 25, tripleRooms: 12, toilets: 10, bathrooms: 10, specialRooms: { wardenRoom: true, rtRoom: true, sickRoom: true, guestRoom: true, readingRoom: true, commonRoom: true } },
-      { id: '2', floorNumber: 1, floorName: 'First Floor', singleRooms: 15, doubleRooms: 25, tripleRooms: 13, toilets: 10, bathrooms: 10, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: true, readingRoom: false, commonRoom: false } },
-      { id: '3', floorNumber: 2, floorName: 'Second Floor', singleRooms: 15, doubleRooms: 25, tripleRooms: 13, toilets: 10, bathrooms: 10, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: true, readingRoom: false, commonRoom: false } },
-      { id: '4', floorNumber: 3, floorName: 'Third Floor', singleRooms: 10, doubleRooms: 25, tripleRooms: 12, toilets: 10, bathrooms: 10, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: true, readingRoom: false, commonRoom: false } },
+      { id: '1', floorNumber: 0, floorName: 'Ground Floor', displayOrder: 0, isActive: true },
+      { id: '2', floorNumber: 1, floorName: 'First Floor', displayOrder: 1, isActive: true },
+      { id: '3', floorNumber: 2, floorName: 'Second Floor', displayOrder: 2, isActive: true },
+      { id: '4', floorNumber: 3, floorName: 'Third Floor', displayOrder: 3, isActive: true },
     ],
     contacts: [
       { id: '1', name: 'Dr. Priya Menon', type: 'Warden', phone: '0495-2286220', email: 'wardenlh@nitc.ac.in', department: 'Electronics', designation: 'Associate Professor', isPrimary: true },
@@ -116,8 +116,8 @@ const mockHostelsData: HostelDetails[] = [
     buildingType: 'RCC Concrete', numberOfFloors: 2, yearEstablished: 2000, address: 'West Campus, NIT Calicut, Kozhikode - 673601',
     totalRooms: 18, totalBeds: 36, singleRooms: 6, doubleRooms: 12, tripleRooms: 0,
     floors: [
-      { id: '1', floorNumber: 0, floorName: 'Ground Floor', singleRooms: 3, doubleRooms: 6, tripleRooms: 0, toilets: 9, bathrooms: 9, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: true, commonRoom: true } },
-      { id: '2', floorNumber: 1, floorName: 'First Floor', singleRooms: 3, doubleRooms: 6, tripleRooms: 0, toilets: 9, bathrooms: 9, specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false } },
+      { id: '1', floorNumber: 0, floorName: 'Ground Floor', displayOrder: 0, isActive: true },
+      { id: '2', floorNumber: 1, floorName: 'First Floor', displayOrder: 1, isActive: true },
     ],
     contacts: [
       { id: '1', name: 'Mr. Ramesh Kumar', type: 'Office Staff', phone: '0495-2286177', email: 'guesthouse@nitc.ac.in', designation: 'Guest House Officer', isPrimary: true },
@@ -272,7 +272,7 @@ const HostelsPage: React.FC = () => {
   const loadHostels = async () => {
     setIsLoading(true);
     try {
-      const response = await authFetch('/api/v1/hostels');
+      const response = await authFetch('/api/v1/hostels?pageSize=100');
       if (response.ok) {
         const jsonData = await response.json();
         // Handle wrapped responses { success: true, data: [...] }
@@ -282,15 +282,43 @@ const HostelsPage: React.FC = () => {
         const mappedHostels: HostelDetails[] = await Promise.all(dbHostels.map(async (h: any) => {
           let floorsCount = 0;
           const hostelId = h.id || h.hostelid || h.hostelId;
+          let hostelNotices: any[] = [];
+          let hostelAmenities: any[] = [];
           try {
-            const floorsRes = await authFetch(`/api/v1/hostels/${hostelId}/floors`);
+            const [floorsRes, noticesRes, amenitiesRes] = await Promise.all([
+              authFetch(`/api/v1/hostels/${hostelId}/floors`),
+              authFetch(`/api/v1/hostels/${hostelId}/notices`),
+              authFetch(`/api/v1/amenities/hostel/${hostelId}`),
+            ]);
             if (floorsRes.ok) {
               const floorsJson = await floorsRes.json();
               const floorsData = Array.isArray(floorsJson) ? floorsJson : (floorsJson?.data || []);
               floorsCount = floorsData.length;
             }
+            if (noticesRes.ok) {
+              const noticesJson = await noticesRes.json();
+              const noticesData = noticesJson?.data || noticesJson || [];
+              hostelNotices = (Array.isArray(noticesData) ? noticesData : []).map((n: any) => ({
+                id: n.id,
+                title: n.title || '',
+                content: n.content || '',
+                type: n.type || 'General',
+                isPinned: n.isPinned ?? false,
+                publishDate: n.publishDate || new Date().toISOString().split('T')[0],
+                expiryDate: n.expiryDate || undefined,
+                imageUrl: n.imageUrl || undefined,
+              }));
+            }
+            if (amenitiesRes.ok) {
+              const amenitiesJson = await amenitiesRes.json();
+              const amenitiesData = amenitiesJson?.data || amenitiesJson || [];
+              hostelAmenities = (Array.isArray(amenitiesData) ? amenitiesData : []).map((cat: any) => ({
+                category: cat.category,
+                items: (cat.amenities || []).map((a: any) => a.name),
+              }));
+            }
           } catch (e) {
-            // Ignore floors fetch errors
+            // Ignore fetch errors
           }
           
           return {
@@ -316,12 +344,9 @@ const HostelsPage: React.FC = () => {
             tripleRooms: h.totalRooms || h.totalrooms || 0,
             floors: [],
             contacts: (h.contactEmail || h.contactemail) ? [{ id: '1', name: 'Hostel Warden', type: 'Warden', phone: h.contactPhone || h.contactphone || '', email: h.contactEmail || h.contactemail, isPrimary: true }] : [],
-            amenities: [
-              { category: 'Room', items: ['Bed', 'Study Table', 'Fan'] },
-              { category: 'Technology', items: ['WiFi'] },
-            ],
+            amenities: hostelAmenities,
             gallery: [],
-            notices: [],
+            notices: hostelNotices,
           };
         }));
         setHostels(mappedHostels.length > 0 ? mappedHostels : mockHostelsData);
@@ -593,55 +618,23 @@ const FloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
     return (
       <div className="text-center py-12">
         <Icons.Building className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
-        <p className="text-neutral-500">No floor details available</p>
-        <p className="text-sm text-neutral-400 mt-2">Floor information is derived from rooms. Add rooms with floor numbers to see floor details.</p>
+        <p className="text-neutral-500">No floors configured</p>
+        <p className="text-sm text-neutral-400 mt-2">Add floors from the edit page to see floor details here.</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-2">
       {floors.map((floor) => (
-        <Card key={floor.id}>
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between mb-4">
-              <h4 className="font-semibold text-neutral-900 dark:text-white">{floor.floorName}</h4>
-              <span className="text-sm text-neutral-500">Floor {floor.floorNumber}</span>
-            </div>
-            <div className="grid grid-cols-3 md:grid-cols-5 gap-4 mb-4">
-              <div className="text-center p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                <p className="text-lg font-bold text-blue-600">{floor.singleRooms}</p>
-                <p className="text-xs text-blue-500">Single</p>
-              </div>
-              <div className="text-center p-2 bg-green-50 dark:bg-green-900/20 rounded-lg">
-                <p className="text-lg font-bold text-green-600">{floor.doubleRooms}</p>
-                <p className="text-xs text-green-500">Double</p>
-              </div>
-              <div className="text-center p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg">
-                <p className="text-lg font-bold text-amber-600">{floor.tripleRooms}</p>
-                <p className="text-xs text-amber-500">Triple</p>
-              </div>
-              <div className="text-center p-2 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
-                <p className="text-lg font-bold text-neutral-600">{floor.toilets}</p>
-                <p className="text-xs text-neutral-500">Toilets</p>
-              </div>
-              <div className="text-center p-2 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
-                <p className="text-lg font-bold text-neutral-600">{floor.bathrooms}</p>
-                <p className="text-xs text-neutral-500">Bathrooms</p>
-              </div>
-            </div>
-            {Object.entries(floor.specialRooms).some(([_, v]) => v) && (
-              <div className="flex flex-wrap gap-2">
-                {floor.specialRooms.wardenRoom && <span className="px-2 py-1 bg-purple-100 text-purple-700 rounded-full text-xs">Warden Room</span>}
-                {floor.specialRooms.rtRoom && <span className="px-2 py-1 bg-indigo-100 text-indigo-700 rounded-full text-xs">RT Room</span>}
-                {floor.specialRooms.sickRoom && <span className="px-2 py-1 bg-red-100 text-red-700 rounded-full text-xs">Sick Room</span>}
-                {floor.specialRooms.guestRoom && <span className="px-2 py-1 bg-orange-100 text-orange-700 rounded-full text-xs">Guest Room</span>}
-                {floor.specialRooms.readingRoom && <span className="px-2 py-1 bg-teal-100 text-teal-700 rounded-full text-xs">Reading Room</span>}
-                {floor.specialRooms.commonRoom && <span className="px-2 py-1 bg-cyan-100 text-cyan-700 rounded-full text-xs">Common Room</span>}
-              </div>
-            )}
-          </CardContent>
-        </Card>
+        <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
+          <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
+            <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>
+          </div>
+          <div className="flex-1">
+            <span className="font-medium text-neutral-900 dark:text-white">{floor.floorName}</span>
+          </div>
+        </div>
       ))}
     </div>
   );
@@ -1151,6 +1144,8 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
 };
 
 const NoticesTab: React.FC<{ notices: HostelNotice[] }> = ({ notices }) => {
+  const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null);
+
   if (notices.length === 0) {
     return (
       <div className="text-center py-12">
@@ -1169,26 +1164,73 @@ const NoticesTab: React.FC<{ notices: HostelNotice[] }> = ({ notices }) => {
   };
 
   return (
-    <div className="space-y-4">
-      {notices.map((notice) => (
-        <Card key={notice.id} className={notice.isPinned ? 'border-2 border-primary-300' : ''}>
-          <CardContent className="p-4">
-            <div className="flex items-start gap-3">
-              {notice.isPinned && <Icons.Pin className="w-5 h-5 text-primary-500 flex-shrink-0 mt-0.5" />}
-              <div className="flex-1">
-                <div className="flex items-center gap-2 mb-2">
-                  <h4 className="font-semibold text-neutral-900 dark:text-white">{notice.title}</h4>
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${getNoticeColor(notice.type)}`}>
-                    {notice.type}
-                  </span>
+    <>
+      <div className="space-y-4">
+        {[...notices].sort((a, b) => new Date(b.publishDate).getTime() - new Date(a.publishDate).getTime()).map((notice) => (
+          <Card key={notice.id} className={notice.isPinned ? 'border-2 border-primary-300' : ''}>
+            <CardContent className="p-4">
+              <div className="flex items-start gap-3">
+                {notice.isPinned && <Icons.Pin className="w-5 h-5 text-primary-500 flex-shrink-0 mt-0.5" />}
+                <div className="flex-1">
+                  <div className="flex items-center gap-2 mb-2">
+                    <h4 className="font-semibold text-neutral-900 dark:text-white">{notice.title}</h4>
+                    <span className="text-xs text-neutral-500">{new Date(notice.publishDate).toLocaleDateString()}</span>
+                    <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${getNoticeColor(notice.type)}`}>
+                      {notice.type}
+                    </span>
+                  </div>
+                  <div className="text-neutral-600 dark:text-neutral-400 text-sm mb-2 prose prose-sm dark:prose-invert max-w-none [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5" dangerouslySetInnerHTML={{ __html: notice.content || '' }} />
                 </div>
-                <p className="text-neutral-600 dark:text-neutral-400 text-sm mb-2">{notice.content}</p>
-                <p className="text-xs text-neutral-400">Published: {new Date(notice.publishDate).toLocaleDateString()}</p>
+                {notice.imageUrl && (
+                  <div className="flex-shrink-0 ml-3">
+                    {notice.imageUrl.startsWith('data:application/pdf') ? (
+                      <div className="flex flex-col items-center gap-2 p-4 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 w-32">
+                        <Icons.FileText className="w-12 h-12 text-red-500" />
+                        <span className="text-xs font-semibold text-red-700 dark:text-red-400">PDF Attachment</span>
+                        <div className="flex gap-2 mt-1">
+                          <button onClick={() => setPdfViewerUrl(notice.imageUrl!)} className="p-2 rounded-lg bg-white dark:bg-neutral-800 border border-red-200 dark:border-red-700 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors" title="View PDF">
+                            <Icons.Eye className="w-4 h-4 text-red-600 dark:text-red-400" />
+                          </button>
+                          <a href={notice.imageUrl} download="notice-attachment.pdf" className="p-2 rounded-lg bg-white dark:bg-neutral-800 border border-red-200 dark:border-red-700 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors" title="Download PDF">
+                            <Icons.Download className="w-4 h-4 text-red-600 dark:text-red-400" />
+                          </a>
+                        </div>
+                      </div>
+                    ) : (
+                      <img src={notice.imageUrl} alt="Notice attachment" className="w-28 h-28 rounded-lg object-cover border border-neutral-200 dark:border-neutral-700" />
+                    )}
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      {/* PDF Viewer Modal */}
+      {pdfViewerUrl && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" onClick={() => setPdfViewerUrl(null)}>
+          <div className="bg-white dark:bg-neutral-900 rounded-2xl w-full max-w-4xl h-[85vh] flex flex-col overflow-hidden shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-3 border-b border-neutral-200 dark:border-neutral-700">
+              <div className="flex items-center gap-2">
+                <Icons.FileText className="w-5 h-5 text-red-500" />
+                <span className="font-semibold text-neutral-900 dark:text-white">PDF Viewer</span>
+              </div>
+              <div className="flex items-center gap-2">
+                <a href={pdfViewerUrl} download="notice-attachment.pdf" className="p-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors" title="Download PDF">
+                  <Icons.Download className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
+                </a>
+                <button onClick={() => setPdfViewerUrl(null)} className="p-2 rounded-lg hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors" title="Close">
+                  <Icons.X className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
+                </button>
               </div>
             </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
+            <div className="flex-1">
+              <iframe src={pdfViewerUrl} className="w-full h-full border-0" title="PDF Viewer" />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 };

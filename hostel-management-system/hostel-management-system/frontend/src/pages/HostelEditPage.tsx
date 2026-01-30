@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Card, CardContent, Button, PageHeader, Spinner, Badge, Icons
 } from '../components/ui';
 import { RichTextEditor } from '../components/ui/RichTextEditor';
-import type { HostelDetails, HostelFloor, HostelContact, HostelAmenity, HostelNotice, HostelGalleryImage } from '../types/hostel';
-import { defaultAmenities, amenityCategories } from '../types/hostel';
+import type { HostelDetails, HostelFloor, HostelContact, HostelNotice, HostelGalleryImage } from '../types/hostel';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -21,10 +20,11 @@ const itemVariants = {
 const HostelEditPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const isNew = id === 'new';
+  const [searchParams] = useSearchParams();
+  const isNew = !id || id === 'new';
   const [isLoading, setIsLoading] = useState(!isNew);
   const [isSaving, setIsSaving] = useState(false);
-  const [activeTab, setActiveTab] = useState('basic');
+  const [activeTab, setActiveTab] = useState(searchParams.get('tab') || 'basic');
   const [contactRoles, setContactRoles] = useState<Array<{ code: string; name: string }>>([]);
   
   const [hostel, setHostel] = useState<Partial<HostelDetails>>({
@@ -96,10 +96,12 @@ const HostelEditPage: React.FC = () => {
     if (!id) return;
     setIsLoading(true);
     try {
-      const [hostelRes, galleryRes, roomsRes] = await Promise.all([
+      const [hostelRes, galleryRes, roomsRes, noticesRes, floorsRes] = await Promise.all([
         fetch(`/api/v1/hostels/${id}`),
         fetch(`/api/v1/hostels/${id}/gallery`),
-        fetch(`/api/v1/rooms?hostelId=${id}`),
+        fetch(`/api/v1/rooms?hostelId=${id}&pageSize=100`),
+        fetch(`/api/v1/hostels/${id}/notices`),
+        fetch(`/api/v1/hostels/${id}/floors`),
       ]);
       
       const hostelJson = hostelRes.ok ? await hostelRes.json() : null;
@@ -111,7 +113,11 @@ const HostelEditPage: React.FC = () => {
       console.log('Gallery data extracted:', galleryData);
       const roomsJson = roomsRes.ok ? await roomsRes.json() : null;
       const roomsData = roomsJson?.data || [];
-      
+      const noticesJson = noticesRes.ok ? await noticesRes.json() : null;
+      const noticesData = noticesJson?.data || noticesJson || [];
+      const floorsJson = floorsRes.ok ? await floorsRes.json() : null;
+      const floorsData = floorsJson?.data || floorsJson || [];
+
       if (!hostelData) {
         console.error('Hostel not found');
         navigate('/hostels');
@@ -157,7 +163,14 @@ const HostelEditPage: React.FC = () => {
         singleRooms: singleRooms,
         doubleRooms: doubleRooms,
         tripleRooms: tripleRooms,
-        floors: [],
+        floors: (Array.isArray(floorsData) ? floorsData : []).map((f: any) => ({
+          id: f.id,
+          hostelId: f.hostelId,
+          floorNumber: f.floorNumber,
+          floorName: f.floorName,
+          displayOrder: f.displayOrder ?? 0,
+          isActive: f.isActive ?? true,
+        })),
         contacts: (hostelData.contactEmail || hostelData.contactemail || hostelData.contactPhone || hostelData.contactphone) ? [
           { 
             id: '1', 
@@ -172,7 +185,16 @@ const HostelEditPage: React.FC = () => {
         ] : [],
         amenities: [],
         gallery: galleryImages,
-        notices: [],
+        notices: (Array.isArray(noticesData) ? noticesData : []).map((n: any) => ({
+          id: n.id,
+          title: n.title || '',
+          content: n.content || '',
+          type: n.type || 'General',
+          isPinned: n.isPinned ?? false,
+          publishDate: n.publishDate || new Date().toISOString().split('T')[0],
+          expiryDate: n.expiryDate || undefined,
+          imageUrl: n.imageUrl || undefined,
+        })),
       });
     } catch (error) {
       console.error('Failed to load hostel:', error);
@@ -208,6 +230,52 @@ const HostelEditPage: React.FC = () => {
       });
 
       if (response.ok) {
+        const hostelId = isNew ? (await response.json())?.data?.id : id;
+
+        // Save floors
+        if (hostelId && hostel.floors && hostel.floors.length > 0) {
+          const startFromZero = hostel.floors.some(f => f.floorNumber === 0);
+          await fetch(`/api/v1/hostels/${hostelId}/floors`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              startFromZero,
+              floors: hostel.floors.map(f => ({
+                id: f.id?.startsWith('new-') ? null : f.id,
+                floorNumber: f.floorNumber,
+                floorName: f.floorName,
+              })),
+            }),
+          }).catch((err) => console.error('Failed to save floors:', err));
+        } else if (hostelId) {
+          // If no floors, clear them
+          await fetch(`/api/v1/hostels/${hostelId}/floors`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ startFromZero: false, floors: [] }),
+          }).catch((err) => console.error('Failed to clear floors:', err));
+        }
+
+        // Also save all notices for existing hostels
+        if (hostelId && hostel.notices && hostel.notices.length > 0) {
+          await Promise.all(
+            hostel.notices.map((notice) =>
+              fetch(`/api/v1/hostels/${hostelId}/notices/${notice.id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  title: notice.title,
+                  content: notice.content,
+                  type: notice.type,
+                  isPinned: notice.isPinned,
+                  publishDate: notice.publishDate,
+                  expiryDate: notice.expiryDate || '',
+                  imageUrl: notice.imageUrl || '',
+                }),
+              }).catch((err) => console.error('Failed to save notice:', err))
+            )
+          );
+        }
         navigate('/hostels');
       } else {
         const error = await response.json();
@@ -229,6 +297,7 @@ const HostelEditPage: React.FC = () => {
   const tabs = [
     { id: 'basic', label: 'Basic Info', icon: <Icons.FileText className="w-4 h-4" /> },
     { id: 'building', label: 'Building', icon: <Icons.Building className="w-4 h-4" /> },
+    { id: 'floors', label: 'Floors', icon: <Icons.Layers className="w-4 h-4" /> },
     { id: 'contacts', label: 'Contacts', icon: <Icons.Users className="w-4 h-4" /> },
     { id: 'amenities', label: 'Amenities', icon: <Icons.Star className="w-4 h-4" /> },
     { id: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
@@ -283,6 +352,7 @@ const HostelEditPage: React.FC = () => {
           <CardContent className="p-6">
             {activeTab === 'basic' && <BasicInfoTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'building' && <BuildingTab hostel={hostel} updateField={updateField} />}
+            {activeTab === 'floors' && <FloorsEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'contacts' && <ContactsEditTab hostel={hostel} updateField={updateField} contactRoles={contactRoles} />}
             {activeTab === 'amenities' && <AmenitiesEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'gallery' && <GalleryEditTab hostel={hostel} updateField={updateField} />}
@@ -497,45 +567,89 @@ const BuildingTab: React.FC<TabProps> = ({ hostel, updateField }) => (
 
 const FloorsEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
   const floors = hostel.floors || [];
+  const [startFromZero, setStartFromZero] = React.useState(() => floors.some(f => f.floorNumber === 0));
+
+  const renumberFloors = (floorList: HostelFloor[], fromZero: boolean): HostelFloor[] => {
+    const startNum = fromZero ? 0 : 1;
+    return floorList.map((f, idx) => {
+      const num = startNum + idx;
+      return {
+        ...f,
+        floorNumber: num,
+        floorName: num === 0 ? 'Ground Floor' : `Floor ${num}`,
+        displayOrder: idx,
+      };
+    });
+  };
+
+  const handleStartFromZeroToggle = (checked: boolean) => {
+    setStartFromZero(checked);
+    if (floors.length > 0) {
+      updateField('floors', renumberFloors(floors, checked));
+    }
+  };
 
   const addFloor = () => {
+    const startNum = startFromZero ? 0 : 1;
+    const nextNum = floors.length > 0
+      ? Math.max(...floors.map(f => f.floorNumber)) + 1
+      : startNum;
     const newFloor: HostelFloor = {
-      id: Date.now().toString(),
-      floorNumber: floors.length,
-      floorName: `Floor ${floors.length}`,
-      singleRooms: 0,
-      doubleRooms: 0,
-      tripleRooms: 0,
-      toilets: 0,
-      bathrooms: 0,
-      specialRooms: { wardenRoom: false, rtRoom: false, sickRoom: false, guestRoom: false, readingRoom: false, commonRoom: false },
+      id: `new-${Date.now()}`,
+      floorNumber: nextNum,
+      floorName: nextNum === 0 ? 'Ground Floor' : `Floor ${nextNum}`,
+      displayOrder: floors.length,
+      isActive: true,
     };
     updateField('floors', [...floors, newFloor]);
   };
 
-  const updateFloor = (index: number, field: keyof HostelFloor, value: any) => {
+  const updateFloorName = (index: number, name: string) => {
     const updated = [...floors];
-    updated[index] = { ...updated[index], [field]: value };
-    updateField('floors', updated);
-  };
-
-  const updateSpecialRoom = (index: number, room: keyof HostelFloor['specialRooms'], value: boolean) => {
-    const updated = [...floors];
-    updated[index] = { ...updated[index], specialRooms: { ...updated[index].specialRooms, [room]: value } };
+    updated[index] = { ...updated[index], floorName: name };
     updateField('floors', updated);
   };
 
   const removeFloor = (index: number) => {
-    updateField('floors', floors.filter((_, i) => i !== index));
+    const updated = floors.filter((_, i) => i !== index);
+    updateField('floors', renumberFloors(updated, startFromZero));
+  };
+
+  const removeLastFloor = () => {
+    if (floors.length === 0) return;
+    const updated = floors.slice(0, -1);
+    updateField('floors', updated);
   };
 
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="font-semibold text-neutral-900 dark:text-white">Floor Configuration</h3>
-        <Button variant="outline" size="sm" onClick={addFloor}>
-          <Icons.Plus className="w-4 h-4 mr-1" /> Add Floor
-        </Button>
+        <div className="flex gap-2">
+          {floors.length > 0 && (
+            <Button variant="outline" size="sm" onClick={removeLastFloor}>
+              <Icons.Minus className="w-4 h-4 mr-1" /> Remove Last
+            </Button>
+          )}
+          <Button variant="outline" size="sm" onClick={addFloor}>
+            <Icons.Plus className="w-4 h-4 mr-1" /> Add Floor
+          </Button>
+        </div>
+      </div>
+
+      <div className="p-3 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
+        <label className="flex items-center gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={startFromZero}
+            onChange={(e) => handleStartFromZeroToggle(e.target.checked)}
+            className="w-5 h-5 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+          />
+          <div>
+            <span className="font-medium text-neutral-900 dark:text-white">Start from Floor 0 (Ground Floor)</span>
+            <p className="text-sm text-neutral-500">Enable this if the building has a ground floor numbered as 0</p>
+          </div>
+        </label>
       </div>
 
       {floors.length === 0 ? (
@@ -545,63 +659,25 @@ const FloorsEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
           <Button variant="primary" size="sm" className="mt-4" onClick={addFloor}>Add First Floor</Button>
         </div>
       ) : (
-        floors.map((floor, idx) => (
-          <Card key={floor.id}>
-            <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-4">
-                  <input
-                    type="text"
-                    value={floor.floorName}
-                    onChange={(e) => updateFloor(idx, 'floorName', e.target.value)}
-                    className="font-semibold text-lg bg-transparent border-b border-transparent hover:border-neutral-300 focus:border-primary-500 focus:outline-none text-neutral-900 dark:text-white"
-                  />
-                  <span className="text-sm text-neutral-500">Floor {floor.floorNumber}</span>
-                </div>
-                <button onClick={() => removeFloor(idx)} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg">
-                  <Icons.Trash2 className="w-4 h-4" />
-                </button>
+        <div className="space-y-2">
+          {floors.map((floor, idx) => (
+            <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
+              <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
+                <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>
               </div>
-
-              <div className="grid grid-cols-3 md:grid-cols-5 gap-4 mb-4">
-                <div>
-                  <label className="text-xs text-neutral-500">Single</label>
-                  <input type="number" value={floor.singleRooms} onChange={(e) => updateFloor(idx, 'singleRooms', parseInt(e.target.value) || 0)} className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white" />
-                </div>
-                <div>
-                  <label className="text-xs text-neutral-500">Double</label>
-                  <input type="number" value={floor.doubleRooms} onChange={(e) => updateFloor(idx, 'doubleRooms', parseInt(e.target.value) || 0)} className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white" />
-                </div>
-                <div>
-                  <label className="text-xs text-neutral-500">Triple</label>
-                  <input type="number" value={floor.tripleRooms} onChange={(e) => updateFloor(idx, 'tripleRooms', parseInt(e.target.value) || 0)} className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white" />
-                </div>
-                <div>
-                  <label className="text-xs text-neutral-500">Toilets</label>
-                  <input type="number" value={floor.toilets} onChange={(e) => updateFloor(idx, 'toilets', parseInt(e.target.value) || 0)} className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white" />
-                </div>
-                <div>
-                  <label className="text-xs text-neutral-500">Bathrooms</label>
-                  <input type="number" value={floor.bathrooms} onChange={(e) => updateFloor(idx, 'bathrooms', parseInt(e.target.value) || 0)} className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white" />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap gap-3">
-                {Object.entries(floor.specialRooms).map(([room, checked]) => (
-                  <label key={room} className="flex items-center gap-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(e) => updateSpecialRoom(idx, room as keyof HostelFloor['specialRooms'], e.target.checked)}
-                      className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
-                    />
-                    <span className="text-sm text-neutral-600 dark:text-neutral-400 capitalize">{room.replace(/([A-Z])/g, ' $1').trim()}</span>
-                  </label>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        ))
+              <input
+                type="text"
+                value={floor.floorName}
+                onChange={(e) => updateFloorName(idx, e.target.value)}
+                className="flex-1 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                placeholder="Floor name"
+              />
+              <button onClick={() => removeFloor(idx)} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg flex-shrink-0">
+                <Icons.Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -728,57 +804,161 @@ const ContactsEditTab: React.FC<TabProps & { contactRoles: Array<{ code: string;
   );
 };
 
-const AmenitiesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
-  const amenities = hostel.amenities || [];
+interface AmenityItem {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+  icon?: string;
+}
 
-  const toggleAmenity = (category: HostelAmenity['category'], item: string) => {
-    const catIndex = amenities.findIndex(a => a.category === category);
-    if (catIndex === -1) {
-      updateField('amenities', [...amenities, { category, items: [item] }]);
-    } else {
-      const updated = [...amenities];
-      const items = updated[catIndex].items;
-      if (items.includes(item)) {
-        updated[catIndex] = { ...updated[catIndex], items: items.filter(i => i !== item) };
-        if (updated[catIndex].items.length === 0) {
-          updated.splice(catIndex, 1);
-        }
-      } else {
-        updated[catIndex] = { ...updated[catIndex], items: [...items, item] };
+interface AmenityGroup {
+  category: string;
+  amenities: AmenityItem[];
+}
+
+const AmenitiesEditTab: React.FC<TabProps> = ({ hostel }) => {
+  const [allAmenities, setAllAmenities] = React.useState<AmenityGroup[]>([]);
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set());
+  const [isLoadingAmenities, setIsLoadingAmenities] = React.useState(true);
+  const [isSaving, setIsSaving] = React.useState(false);
+  const [saveStatus, setSaveStatus] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    loadAmenities();
+  }, [hostel.hostelId]);
+
+  const loadAmenities = async () => {
+    setIsLoadingAmenities(true);
+    try {
+      // Fetch global amenities and hostel's assigned amenities in parallel
+      const fetches: Promise<Response>[] = [fetch('/api/v1/amenities')];
+      if (hostel.hostelId) {
+        fetches.push(fetch(`/api/v1/amenities/hostel/${hostel.hostelId}`));
       }
-      updateField('amenities', updated);
+
+      const responses = await Promise.all(fetches);
+
+      // Parse global amenities
+      const allJson = await responses[0].json();
+      const groups: AmenityGroup[] = allJson?.data || [];
+      setAllAmenities(groups);
+
+      // Parse hostel's assigned amenities
+      if (responses[1]) {
+        const assignedJson = await responses[1].json();
+        const assignedGroups = assignedJson?.data || [];
+        const ids = new Set<string>();
+        assignedGroups.forEach((g: any) => {
+          (g.amenities || []).forEach((a: any) => ids.add(a.id));
+        });
+        setSelectedIds(ids);
+      }
+    } catch (error) {
+      console.error('Failed to load amenities:', error);
+    } finally {
+      setIsLoadingAmenities(false);
     }
   };
 
-  const isSelected = (category: HostelAmenity['category'], item: string) => {
-    const cat = amenities.find(a => a.category === category);
-    return cat?.items.includes(item) || false;
+  const toggleAmenity = (id: string) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+    setSaveStatus(null);
   };
+
+  const saveAmenities = async () => {
+    if (!hostel.hostelId) return;
+    setIsSaving(true);
+    setSaveStatus(null);
+    try {
+      const response = await fetch(`/api/v1/amenities/hostel/${hostel.hostelId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amenityIds: Array.from(selectedIds) }),
+      });
+      if (response.ok) {
+        setSaveStatus('saved');
+        setTimeout(() => setSaveStatus(null), 2000);
+      } else {
+        setSaveStatus('error');
+      }
+    } catch (error) {
+      console.error('Failed to save amenities:', error);
+      setSaveStatus('error');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  if (isLoadingAmenities) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      {amenityCategories.map((category) => (
-        <Card key={category}>
-          <CardContent className="p-4">
-            <h4 className="font-semibold text-neutral-900 dark:text-white mb-3">{category}</h4>
-            <div className="flex flex-wrap gap-2">
-              {defaultAmenities[category].map((item) => (
-                <button
-                  key={item}
-                  onClick={() => toggleAmenity(category, item)}
-                  className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                    isSelected(category, item)
-                      ? 'bg-primary-500 text-white'
-                      : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700'
-                  }`}
-                >
-                  {item}
-                </button>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      ))}
+      <div className="flex justify-between items-center">
+        <p className="text-sm text-neutral-500">Select amenities available at this hostel. Changes are saved when you click Save.</p>
+        <div className="flex items-center gap-2">
+          {saveStatus === 'saved' && (
+            <span className="text-sm text-green-600 flex items-center gap-1">
+              <Icons.Check className="w-4 h-4" /> Saved
+            </span>
+          )}
+          {saveStatus === 'error' && (
+            <span className="text-sm text-red-600">Failed to save</span>
+          )}
+          <Button variant="primary" size="sm" onClick={saveAmenities} disabled={isSaving || !hostel.hostelId}>
+            {isSaving ? (
+              <><Icons.Loader2 className="w-4 h-4 mr-1 animate-spin" /> Saving...</>
+            ) : (
+              <><Icons.Save className="w-4 h-4 mr-1" /> Save Amenities</>
+            )}
+          </Button>
+        </div>
+      </div>
+
+      {allAmenities.length === 0 ? (
+        <div className="text-center py-12 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
+          <Icons.Sparkles className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
+          <p className="text-neutral-500">No amenities configured. Add amenities from the global Amenities page first.</p>
+        </div>
+      ) : (
+        allAmenities.map((group) => (
+          <Card key={group.category}>
+            <CardContent className="p-4">
+              <h4 className="font-semibold text-neutral-900 dark:text-white mb-3">{group.category}</h4>
+              <div className="flex flex-wrap gap-2">
+                {group.amenities.map((amenity) => (
+                  <button
+                    key={amenity.id}
+                    onClick={() => toggleAmenity(amenity.id)}
+                    className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                      selectedIds.has(amenity.id)
+                        ? 'bg-primary-500 text-white'
+                        : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-neutral-700'
+                    }`}
+                    title={amenity.description || undefined}
+                  >
+                    {amenity.name}
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        ))
+      )}
     </div>
   );
 };
@@ -1035,17 +1215,59 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
 
 const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
   const notices = hostel.notices || [];
+  const [isSavingNotice, setIsSavingNotice] = React.useState<string | null>(null);
 
-  const addNotice = () => {
-    const newNotice: HostelNotice = {
-      id: Date.now().toString(),
-      title: '',
-      content: '',
-      type: 'General',
-      isPinned: false,
-      publishDate: new Date().toISOString().split('T')[0],
-    };
-    updateField('notices', [...notices, newNotice]);
+  const addNotice = async () => {
+    if (!hostel.hostelId) {
+      // For new hostels, just add to state
+      const newNotice: HostelNotice = {
+        id: Date.now().toString(),
+        title: '',
+        content: '',
+        type: 'General',
+        isPinned: false,
+        publishDate: new Date().toISOString().split('T')[0],
+      };
+      updateField('notices', [...notices, newNotice]);
+      return;
+    }
+
+    setIsSavingNotice('new');
+    try {
+      const response = await fetch(`/api/v1/hostels/${hostel.hostelId}/notices`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'New Notice',
+          content: '',
+          type: 'General',
+          isPinned: false,
+          publishDate: new Date().toISOString().split('T')[0],
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        const data = result.data || result;
+        const newNotice: HostelNotice = {
+          id: data.id,
+          title: data.title || 'New Notice',
+          content: data.content || '',
+          type: data.type || 'General',
+          isPinned: data.isPinned ?? false,
+          publishDate: data.publishDate || new Date().toISOString().split('T')[0],
+          expiryDate: data.expiryDate || undefined,
+          imageUrl: data.imageUrl || undefined,
+        };
+        updateField('notices', [...notices, newNotice]);
+      } else {
+        console.error('Failed to create notice');
+      }
+    } catch (error) {
+      console.error('Error creating notice:', error);
+    } finally {
+      setIsSavingNotice(null);
+    }
   };
 
   const updateNotice = (index: number, field: keyof HostelNotice, value: any) => {
@@ -1054,14 +1276,48 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     updateField('notices', updated);
   };
 
-  const removeNotice = (index: number) => {
+  const saveNotice = async (index: number) => {
+    const notice = notices[index];
+    if (!hostel.hostelId || !notice.id) return;
+
+    setIsSavingNotice(notice.id);
+    try {
+      await fetch(`/api/v1/hostels/${hostel.hostelId}/notices/${notice.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: notice.title,
+          content: notice.content,
+          type: notice.type,
+          isPinned: notice.isPinned,
+          publishDate: notice.publishDate,
+          expiryDate: notice.expiryDate || '',
+          imageUrl: notice.imageUrl || '',
+        }),
+      });
+    } catch (error) {
+      console.error('Error saving notice:', error);
+    } finally {
+      setIsSavingNotice(null);
+    }
+  };
+
+  const removeNotice = async (index: number) => {
+    const notice = notices[index];
+    if (hostel.hostelId && notice.id) {
+      try {
+        await fetch(`/api/v1/hostels/${hostel.hostelId}/notices/${notice.id}`, { method: 'DELETE' });
+      } catch (error) {
+        console.error('Error deleting notice:', error);
+      }
+    }
     updateField('notices', notices.filter((_, i) => i !== index));
   };
 
   const handleImageUpload = (index: number, event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (file.type !== 'image/jpeg' && file.type !== 'image/png') return;
+    if (file.type !== 'image/jpeg' && file.type !== 'image/png' && file.type !== 'application/pdf') return;
 
     const reader = new FileReader();
     reader.onload = (e) => {
@@ -1078,8 +1334,12 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="font-semibold text-neutral-900 dark:text-white">Notices & Announcements</h3>
-        <Button variant="outline" size="sm" onClick={addNotice}>
-          <Icons.Plus className="w-4 h-4 mr-1" /> Add Notice
+        <Button variant="outline" size="sm" onClick={addNotice} disabled={isSavingNotice === 'new'}>
+          {isSavingNotice === 'new' ? (
+            <><Icons.Loader2 className="w-4 h-4 mr-1 animate-spin" /> Adding...</>
+          ) : (
+            <><Icons.Plus className="w-4 h-4 mr-1" /> Add Notice</>
+          )}
         </Button>
       </div>
 
@@ -1095,22 +1355,48 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
             <CardContent className="p-4">
               <div className="flex justify-between items-start mb-4">
                 <span className="text-sm text-neutral-500">Notice {idx + 1}</span>
-                <button onClick={() => removeNotice(idx)} className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">
-                  <Icons.Trash2 className="w-4 h-4" />
-                </button>
+                <div className="flex gap-1">
+                  {hostel.hostelId && (
+                    <button
+                      onClick={() => saveNotice(idx)}
+                      disabled={isSavingNotice === notice.id}
+                      className="p-1 text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded"
+                      title="Save notice"
+                    >
+                      {isSavingNotice === notice.id ? (
+                        <Icons.Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Icons.Save className="w-4 h-4" />
+                      )}
+                    </button>
+                  )}
+                  <button onClick={() => removeNotice(idx)} className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">
+                    <Icons.Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
               <div className="space-y-4">
                 <input type="text" value={notice.title} onChange={(e) => updateNotice(idx, 'title', e.target.value)} placeholder="Notice Title" className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white" />
-                <textarea value={notice.content} onChange={(e) => updateNotice(idx, 'content', e.target.value)} placeholder="Notice content..." rows={3} className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white resize-none" />
-                
+                <RichTextEditor value={notice.content} onChange={(value) => updateNotice(idx, 'content', value)} placeholder="Notice content..." minHeight="120px" />
+
                 <div>
-                  <label className="text-xs text-neutral-500 mb-2 block">Attachment Image (JPEG, PNG)</label>
+                  <label className="text-xs text-neutral-500 mb-2 block">Attachment (JPEG, PNG, PDF)</label>
                   {notice.imageUrl ? (
                     <div className="relative rounded-lg overflow-hidden bg-neutral-100 dark:bg-neutral-700">
-                      <img src={notice.imageUrl} alt="Notice attachment" className="w-full h-40 object-cover" />
+                      {notice.imageUrl.startsWith('data:application/pdf') ? (
+                        <div className="flex items-center gap-3 p-4">
+                          <Icons.FileText className="w-10 h-10 text-red-500 flex-shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-neutral-900 dark:text-white truncate">PDF Attachment</p>
+                            <p className="text-xs text-neutral-500">PDF document uploaded</p>
+                          </div>
+                        </div>
+                      ) : (
+                        <img src={notice.imageUrl} alt="Notice attachment" className="w-full h-40 object-cover" />
+                      )}
                       <div className="absolute top-2 right-2 flex gap-1">
                         <label className="cursor-pointer p-1.5 bg-white/90 dark:bg-neutral-800/90 rounded-lg hover:bg-white shadow-sm">
-                          <input type="file" accept="image/jpeg,image/png" onChange={(e) => handleImageUpload(idx, e)} className="hidden" />
+                          <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => handleImageUpload(idx, e)} className="hidden" />
                           <Icons.Upload className="w-4 h-4 text-neutral-600 dark:text-neutral-400" />
                         </label>
                         <button onClick={() => removeImage(idx)} className="p-1.5 bg-white/90 dark:bg-neutral-800/90 rounded-lg hover:bg-white shadow-sm">
@@ -1120,9 +1406,9 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
                     </div>
                   ) : (
                     <label className="cursor-pointer flex items-center justify-center gap-2 py-4 px-4 rounded-lg border-2 border-dashed border-neutral-300 dark:border-neutral-600 hover:border-primary-400 dark:hover:border-primary-500 bg-neutral-50 dark:bg-neutral-800 transition-colors">
-                      <input type="file" accept="image/jpeg,image/png" onChange={(e) => handleImageUpload(idx, e)} className="hidden" />
+                      <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => handleImageUpload(idx, e)} className="hidden" />
                       <Icons.Upload className="w-5 h-5 text-neutral-400" />
-                      <span className="text-sm text-neutral-500">Upload Image</span>
+                      <span className="text-sm text-neutral-500">Upload File</span>
                     </label>
                   )}
                 </div>
