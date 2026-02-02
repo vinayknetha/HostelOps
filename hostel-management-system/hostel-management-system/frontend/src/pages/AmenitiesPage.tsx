@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Card, CardContent, Button, SearchInput,
+  Card, CardContent, Button,
   PageHeader, Spinner, EmptyState, cn, Icons
 } from '../components/ui';
 import { useAuthStore } from '../store';
@@ -391,7 +391,7 @@ const AmenitiesPage: React.FC = () => {
   const fetchAmenities = async () => {
     try {
       setLoading(true);
-      const response = await authFetch('/api/v1/amenities', { accessToken });
+      const response = await authFetch('/api/v1/amenities');
       const data = await response.json();
       if (data.success) {
         setAmenityData(data.data);
@@ -460,7 +460,6 @@ const AmenitiesPage: React.FC = () => {
         : `/api/v1/amenities/${selectedAmenity?.id}`;
       
       const response = await authFetch(url, {
-        accessToken,
         method: isCreating ? 'POST' : 'PUT',
         body: JSON.stringify(data),
       });
@@ -485,7 +484,6 @@ const AmenitiesPage: React.FC = () => {
     setIsDeleting(true);
     try {
       const response = await authFetch(`/api/v1/amenities/${selectedAmenity.id}`, {
-        accessToken,
         method: 'DELETE',
       });
       
@@ -520,7 +518,7 @@ const AmenitiesPage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title="Amenities"
-        subtitle={`Manage ${totalCount} amenities across ${categories.length} categories`}
+        description={`Manage ${totalCount} amenities across ${categories.length} categories`}
         actions={
           <Button
             variant="primary"

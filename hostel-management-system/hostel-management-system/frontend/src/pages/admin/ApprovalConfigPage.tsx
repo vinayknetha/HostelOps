@@ -418,7 +418,7 @@ const ApprovalConfigPage: React.FC = () => {
 
                 {/* Approval Levels */}
                 <AnimatePresence mode="popLayout">
-                  {levels.map((level, index) => (
+                  {levels.map((level) => (
                     <motion.div
                       key={level.id}
                       layout
@@ -464,7 +464,7 @@ const ApprovalConfigPage: React.FC = () => {
           <h3 className="text-lg font-semibold text-white mb-4">Workflow Preview</h3>
           <div className="flex items-center gap-2 flex-wrap">
             <Badge variant="info">Submitted</Badge>
-            {levels.filter(l => l.roleCode).map((level, index) => (
+            {levels.filter(l => l.roleCode).map((level) => (
               <React.Fragment key={level.id}>
                 <Icons.ArrowRight className="w-4 h-4 text-slate-500" />
                 <Badge variant="warning">{level.name}: {level.roleCode}</Badge>

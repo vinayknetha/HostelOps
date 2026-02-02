@@ -34,7 +34,7 @@ export const RoleBlock: React.FC<RoleBlockProps> = ({ role, isUsed = false }) =>
   return (
     <motion.div
       draggable={!isUsed}
-      onDragStart={handleDragStart}
+      onDragStart={handleDragStart as any}
       whileHover={!isUsed ? { scale: 1.02 } : {}}
       whileTap={!isUsed ? { scale: 0.98 } : {}}
       className={`

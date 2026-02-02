@@ -111,12 +111,11 @@ interface RoomAmenity {
   icon: string | null;
 }
 
-const RoomDetailsModal: React.FC<{ 
-  room: RoomDto | null; 
+const RoomDetailsModal: React.FC<{
+  room: RoomDto | null;
   onClose: () => void;
   onUpdate?: () => void;
-  accessToken: string | null;
-}> = ({ room, onClose, onUpdate, accessToken }) => {
+}> = ({ room, onClose, onUpdate }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [availableAmenities, setAvailableAmenities] = useState<RoomAmenity[]>([]);
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
@@ -145,7 +144,7 @@ const RoomDetailsModal: React.FC<{
   const fetchRoomAmenities = async () => {
     setLoadingAmenities(true);
     try {
-      const response = await authFetch('/api/v1/amenities/category/Room', { accessToken });
+      const response = await authFetch('/api/v1/amenities/category/Room');
       const data = await response.json();
       if (data.success) {
         setAvailableAmenities(data.data);
@@ -699,7 +698,7 @@ interface RoomStats {
 }
 
 const RoomsPage: React.FC = () => {
-  const { user, hasAnyRole, accessToken } = useAuthStore();
+  const { user, hasAnyRole } = useAuthStore();
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [rooms, setRooms] = useState<RoomDto[]>([]);
   const [roomStats, setRoomStats] = useState<RoomStats[]>([]);
@@ -1073,7 +1072,6 @@ const RoomsPage: React.FC = () => {
             <RoomDetailsModal
               room={selectedRoom}
               onClose={() => setSelectedRoom(null)}
-              accessToken={accessToken}
               onUpdate={() => selectedHostel && loadRoomsForHostel(selectedHostel.hostelid)}
             />
           )}

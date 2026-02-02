@@ -90,12 +90,15 @@ export function SuperAdminDashboardPage() {
         activeTenants: 0,
         totalUsers: 0,
         activeUsers: 0,
+        totalHostels: 0,
+        totalRooms: 0,
         totalBookings: 0,
         activeBookings: 0,
         totalRevenue: 0,
         monthlyRevenue: 0,
         bookingsByStatus: {},
         usersByRole: {},
+        bookingsByTenant: {},
         revenueByTenant: [],
         dailyTrend: [],
       });
@@ -108,12 +111,15 @@ export function SuperAdminDashboardPage() {
         activeTenants: 0,
         totalUsers: 0,
         activeUsers: 0,
+        totalHostels: 0,
+        totalRooms: 0,
         totalBookings: 0,
         activeBookings: 0,
         totalRevenue: 0,
         monthlyRevenue: 0,
         bookingsByStatus: {},
         usersByRole: {},
+        bookingsByTenant: {},
         revenueByTenant: [],
         dailyTrend: [],
       });
@@ -381,7 +387,7 @@ function OverviewTab({
   const totalRevenue = analytics?.totalRevenue ?? 0;
   const monthlyRevenue = analytics?.monthlyRevenue ?? 0;
   const bookingsByStatus = analytics?.bookingsByStatus ?? {};
-  const usersByRole = analytics?.usersByRole ?? {};
+  void analytics?.usersByRole;
   const revenueByTenant = analytics?.revenueByTenant ?? [];
 
   return (

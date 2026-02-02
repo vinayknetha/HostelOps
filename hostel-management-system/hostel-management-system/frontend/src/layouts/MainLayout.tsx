@@ -356,7 +356,7 @@ const Sidebar: React.FC = () => {
               <p className="text-sm font-medium text-neutral-900 dark:text-white truncate">
                 {user?.displayName}
               </p>
-              <p className="text-xs text-neutral-500 truncate">{user?.roles?.[0]?.name || user?.roles?.[0]?.code || user?.roles?.[0]}</p>
+              <p className="text-xs text-neutral-500 truncate">{typeof user?.roles?.[0] === 'object' ? (user?.roles?.[0] as any)?.name || (user?.roles?.[0] as any)?.code : user?.roles?.[0]}</p>
             </div>
           )}
         </div>
@@ -697,7 +697,7 @@ const SuperAdminHeader: React.FC = () => {
 const MainLayout: React.FC = () => {
   const { sidebarCollapsed } = useUIStore();
   const { isImpersonating, hasAnyRole } = useAuthStore();
-  const location = useLocation();
+  useLocation(); // keep router context
 
   // Check if current user is SuperAdmin - they get simplified layout without sidebar
   const isSuperAdmin = hasAnyRole(['SUPER_ADMIN']);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import {
   Card, CardContent, Button, PageHeader, Spinner, Badge, Icons, Avatar
@@ -579,7 +579,7 @@ const HostelsPage: React.FC = () => {
 
 export default HostelsPage;
 
-const FloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
+export const _FloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
   const [floors, setFloors] = useState<HostelFloor[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -640,7 +640,7 @@ const FloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
   );
 };
 
-const ContactsTab: React.FC<{ contacts: HostelContact[] }> = ({ contacts }) => {
+export const _ContactsTab: React.FC<{ contacts: HostelContact[] }> = ({ contacts }) => {
   if (contacts.length === 0) {
     return (
       <div className="text-center py-12">
@@ -686,7 +686,7 @@ const ContactsTab: React.FC<{ contacts: HostelContact[] }> = ({ contacts }) => {
   );
 };
 
-const AmenitiesTab: React.FC<{ amenities: HostelAmenity[] }> = ({ amenities }) => {
+export const _AmenitiesTab: React.FC<{ amenities: HostelAmenity[] }> = ({ amenities }) => {
   if (amenities.length === 0) {
     return (
       <div className="text-center py-12">
@@ -762,7 +762,7 @@ const ImageLightbox: React.FC<{ src: string; title: string; onClose: () => void 
   </div>
 );
 
-const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
+export const _GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
   const [images, setImages] = useState<{ imageid: string; title: string; imageurl: string; category: string }[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [lightboxImage, setLightboxImage] = useState<{ src: string; title: string } | null>(null);
@@ -868,7 +868,7 @@ const APPROVAL_LEVEL_NAMES = [
   { level: 3, name: 'Hostel Administration', description: 'Final level - Hostel admin approval' },
 ];
 
-const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
+export const _ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
   const [approvers, setApprovers] = useState<Approver[]>([]);
   const [availableUsers, setAvailableUsers] = useState<AvailableUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -1143,7 +1143,7 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
   );
 };
 
-const NoticesTab: React.FC<{ notices: HostelNotice[] }> = ({ notices }) => {
+export const _NoticesTab: React.FC<{ notices: HostelNotice[] }> = ({ notices }) => {
   const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null);
 
   if (notices.length === 0) {

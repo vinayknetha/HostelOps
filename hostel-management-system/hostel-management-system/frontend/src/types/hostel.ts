@@ -16,7 +16,7 @@ export interface HostelBasic {
 export interface HostelContact {
   id: string;
   name: string;
-  type: 'Warden' | 'Associate Warden' | 'Caretaker' | 'Office Staff' | 'Security' | 'Maintenance';
+  type: string;
   phone: string;
   email: string;
   department?: string;
@@ -60,16 +60,18 @@ export interface HostelDetails {
   hostelId: string;
   hostelCode: string;
   hostelName: string;
+  name?: string;
   buildingName?: string;
   gender: 'Boys' | 'Girls' | 'Mixed' | 'Guest';
   shortDescription: string;
   fullDescription: string;
   studentTypes: string[];
   heroImage?: string;
+  imageUrl?: string;
   isActive: boolean;
   isFeatured: boolean;
-  
-  buildingType: 'RCC Concrete' | 'Steel Frame' | 'Wooden Cottage' | 'Prefab' | 'Mixed';
+
+  buildingType?: string;
   numberOfFloors: number;
   yearEstablished?: number;
   address: string;

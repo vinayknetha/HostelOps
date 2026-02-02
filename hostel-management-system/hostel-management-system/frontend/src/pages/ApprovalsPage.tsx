@@ -268,7 +268,6 @@ const ApprovalCard: React.FC<{
   const [isExpanded, setIsExpanded] = useState(false);
   
   // Normalize data from both API formats
-  const bookingId = approval.bookingid || approval.id || approval.Id || '';
   const bookingNumber = approval.bookingnumber || approval.BookingNumber || '---';
   const guestName = approval.PrimaryGuest?.FullName || 
     `${approval.guest_firstname || ''} ${approval.guest_lastname || ''}`.trim() || 'Guest';

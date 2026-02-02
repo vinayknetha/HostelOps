@@ -980,7 +980,7 @@ const FacilitiesSection: React.FC = () => {
   );
 };
 
-const ImageLightbox: React.FC<{ src: string; title: string; onClose: () => void }> = ({ src, title, onClose }) => (
+export const _ImageLightbox: React.FC<{ src: string; title: string; onClose: () => void }> = ({ src, title, onClose }) => (
   <div className="fixed inset-0 bg-black/95 z-[100] flex items-center justify-center p-4" onClick={onClose}>
     <button 
       onClick={onClose}
