@@ -850,7 +850,7 @@ app.post('/api/bookings/:id/reject', async (req, res) => {
 // Lightweight sidebar badge counts - single query instead of 5 full-entity fetches
 app.get('/api/sidebar-counts', async (req, res) => {
   try {
-    const tenantId = getTenantId(req);
+    const tenantId = await getTenantId(pool);
     const { hostelId } = req.query;
 
     const params: string[] = [tenantId];
