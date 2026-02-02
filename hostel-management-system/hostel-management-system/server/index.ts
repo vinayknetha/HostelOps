@@ -42,6 +42,15 @@ app.use(cors({
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 }));
 app.use(express.json());
+
+// Normalize /api/v1/* to /api/* so frontend v1-prefixed calls hit existing routes
+app.use((req, _res, next) => {
+  if (req.url.startsWith('/api/v1/')) {
+    req.url = '/api/' + req.url.slice('/api/v1/'.length);
+  }
+  next();
+});
+
 app.use(authMiddleware);
 
 // Health check endpoint - responds immediately for deployment verification
