@@ -18,6 +18,7 @@ declare global {
 const PUBLIC_ROUTES: Array<string | RegExp> = [
   '/health',
   '/api/auth/login',
+  '/api/v1/auth/login',
   '/api/excel-template',
   '/api/parse-excel',
 ];

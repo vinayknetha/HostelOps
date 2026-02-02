@@ -1191,7 +1191,7 @@ app.post('/api/bookings/bulk', async (req, res) => {
   }
 });
 
-app.post('/api/auth/login', async (req, res) => {
+app.post(['/api/auth/login', '/api/v1/auth/login'], async (req, res) => {
   try {
     const { email, password } = req.body;
 
