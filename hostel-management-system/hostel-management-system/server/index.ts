@@ -1230,6 +1230,10 @@ app.post(['/api/auth/login', '/api/v1/auth/login'], async (req, res) => {
       if (!valid) {
         return res.status(401).json({ error: 'Invalid email or password' });
       }
+    } else if (storedHash === 'dev-mode-no-password' || storedHash === '') {
+      // Dev-mode or empty password — accept any password and hash it
+      const newHash = await bcrypt.hash(password, 10);
+      await pool.query('UPDATE users SET passwordhash = $1 WHERE userid = $2', [newHash, user.userid]);
     } else {
       // Legacy plaintext password
       if (password !== storedHash) {
