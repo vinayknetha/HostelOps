@@ -1191,12 +1191,65 @@ app.post('/api/bookings/bulk', async (req, res) => {
   }
 });
 
+// Test users fallback (mirrors .NET backend) — checked before DB lookup
+const TEST_USERS: Record<string, { password: string; firstName: string; lastName: string; roles: string[] }> = {
+  'admin@nitc.ac.in': { password: 'Admin@123', firstName: 'Admin', lastName: 'User', roles: ['TENANT_ADMIN'] },
+  'superadmin@hostelops.in': { password: 'SuperAdmin@123', firstName: 'Super', lastName: 'Admin', roles: ['SUPER_ADMIN'] },
+  'hosteladmin@nitc.ac.in': { password: 'Admin@123', firstName: 'Hostel', lastName: 'Admin', roles: ['HOSTEL_ADMIN'] },
+  'warden@nitc.ac.in': { password: 'Warden@123', firstName: 'Dr. Suresh', lastName: 'Kumar', roles: ['WARDEN'] },
+  'caretaker@nitc.ac.in': { password: 'Caretaker@123', firstName: 'Ravi', lastName: 'Sharma', roles: ['CARETAKER'] },
+  'faculty@nitc.ac.in': { password: 'Faculty@123', firstName: 'Dr. Priya', lastName: 'Nair', roles: ['DEPT_HEAD'] },
+};
+
 app.post(['/api/auth/login', '/api/v1/auth/login'], async (req, res) => {
   try {
     const { email, password } = req.body;
 
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
+    }
+
+    // Check test users first (for development/bootstrap convenience)
+    const testUser = TEST_USERS[email.toLowerCase()];
+    if (testUser && password === testUser.password) {
+      // Try to find the real user in DB to get their actual ID
+      const dbUser = await pool.query(
+        'SELECT userid, tenantid, hostelid FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+        [email]
+      );
+      const userId = dbUser.rows[0]?.userid || '00000000-0000-0000-0000-000000000000';
+      const tenantId = dbUser.rows[0]?.tenantid || null;
+      const hostelId = dbUser.rows[0]?.hostelid || null;
+
+      const hostelResult = hostelId ? await pool.query('SELECT hostelname FROM hostels WHERE hostelid = $1', [hostelId]) : null;
+
+      const jwtPayload = {
+        sub: userId,
+        email: email.toLowerCase(),
+        roles: testUser.roles,
+        tenant_id: tenantId,
+        hostel_id: hostelId || undefined,
+        org_code: 'nitc',
+      };
+
+      return res.json({
+        accessToken: signAccessToken(jwtPayload),
+        refreshToken: signRefreshToken(jwtPayload),
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        user: {
+          id: userId,
+          email: email.toLowerCase(),
+          firstName: testUser.firstName,
+          lastName: testUser.lastName,
+          displayName: `${testUser.firstName} ${testUser.lastName}`,
+          department: '',
+          designation: '',
+          hostelId,
+          hostelName: hostelResult?.rows[0]?.hostelname || null,
+          isActive: true,
+          roles: testUser.roles,
+        },
+      });
     }
 
     const userResult = await pool.query(
