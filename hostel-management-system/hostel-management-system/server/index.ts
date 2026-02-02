@@ -6,17 +6,43 @@ import { Pool } from 'pg';
 import { registerObjectStorageRoutes } from './replit_integrations/object_storage';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
+import bcrypt from 'bcryptjs';
+import { signAccessToken, signRefreshToken } from './utils/jwt.js';
+import { getTenantId } from './utils/tenant.js';
+import { authMiddleware } from './middleware/auth.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },  // 5MB max
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['.xlsx', '.xls'];
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, allowed.includes(ext));
+  },
+});
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '5000', 10);
 
-app.use(cors());
+app.use(cors({
+  origin: [
+    'http://localhost:3000',
+    'http://localhost:5000',
+    'http://localhost:5173',
+    'https://nitchostel.in',
+    'https://www.nitchostel.in',
+    /\.replit\.dev$/,
+    /\.replit\.app$/,
+    /\.repl\.co$/,
+  ],
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
+}));
 app.use(express.json());
+app.use(authMiddleware);
 
 // Health check endpoint - responds immediately for deployment verification
 app.get('/health', (req, res) => {
@@ -32,20 +58,22 @@ const pool = new Pool({
 
 registerObjectStorageRoutes(app);
 
-// Debug endpoint to check table schema
-app.get('/debug/schema/:table', async (req, res) => {
-  try {
-    const result = await pool.query(`
-      SELECT column_name, data_type 
-      FROM information_schema.columns 
-      WHERE table_name = $1
-      ORDER BY ordinal_position
-    `, [req.params.table]);
-    res.json(result.rows);
-  } catch (error: any) {
-    res.status(500).json({ error: error.message });
-  }
-});
+// Debug endpoint to check table schema - development only
+if (process.env.NODE_ENV === 'development') {
+  app.get('/debug/schema/:table', async (req, res) => {
+    try {
+      const result = await pool.query(`
+        SELECT column_name, data_type
+        FROM information_schema.columns
+        WHERE table_name = $1
+        ORDER BY ordinal_position
+      `, [req.params.table]);
+      res.json(result.rows);
+    } catch (error: any) {
+      res.status(500).json({ error: error.message });
+    }
+  });
+}
 
 app.get('/api/excel-template', (req, res) => {
   const wb = XLSX.utils.book_new();
@@ -140,8 +168,7 @@ app.get('/api/hostels/:id/gallery', async (req, res) => {
 app.post('/api/hostels/:id/gallery', async (req, res) => {
   try {
     const { title, category, imageUrl, thumbnailUrl } = req.body;
-    const tenantResult = await pool.query('SELECT tenantid FROM tenants LIMIT 1');
-    const tenantId = tenantResult.rows[0]?.tenantid;
+    const tenantId = await getTenantId(pool);
     
     const result = await pool.query(
       `INSERT INTO galleryimages (imageid, tenantid, hostelid, title, category, imageurl, thumbnailurl, displayorder, isactive, createdat)
@@ -531,14 +558,14 @@ app.post('/api/users', async (req, res) => {
       return res.status(400).json({ error: 'A user with this email already exists' });
     }
     
-    const tenantResult = await pool.query('SELECT tenantid FROM tenants LIMIT 1');
-    const tenantId = tenantResult.rows[0]?.tenantid;
-    
+    const tenantId = await getTenantId(pool);
+    const hashedPassword = await bcrypt.hash(password || 'Welcome@123', 10);
+
     const result = await pool.query(`
       INSERT INTO users (tenantid, email, passwordhash, firstname, lastname, phone, department, designation, hostelid, isactive, createdat, updatedat)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, NOW(), NOW())
-      RETURNING *
-    `, [tenantId, email, password || 'User@123', firstname, lastname || '', phone || '', department || '', designation || '', hostelid || null]);
+      RETURNING userid, tenantid, email, firstname, lastname, phone, department, designation, hostelid, isactive, createdat, updatedat
+    `, [tenantId, email, hashedPassword, firstname, lastname || '', phone || '', department || '', designation || '', hostelid || null]);
     
     res.status(201).json(result.rows[0]);
   } catch (error) {
@@ -698,8 +725,7 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
       const guest = guestResult.rows[0];
       
       if (guest) {
-        const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
-        const tenantId = tenantResult.rows[0]?.tenantid;
+        const tenantId = await getTenantId(pool);
         
         await client.query(`
           INSERT INTO notifications (
@@ -964,14 +990,13 @@ app.post('/api/bookings', async (req, res) => {
       nights,
     } = req.body;
     
-    const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
-    const tenantId = tenantResult.rows[0]?.tenantid;
-    
+    const tenantId = await getTenantId(pool);
+
     const defaultUserResult = await client.query(
       "SELECT userid FROM users WHERE email = 'admin@nitc.ac.in' LIMIT 1"
     );
     const defaultUserId = defaultUserResult.rows[0]?.userid;
-    
+
     const nameParts = guestDetails.fullName.trim().split(' ');
     const firstName = nameParts[0] || '';
     const lastName = nameParts.slice(1).join(' ') || '';
@@ -1089,14 +1114,13 @@ app.post('/api/bookings/bulk', async (req, res) => {
       return res.status(400).json({ error: 'Missing required fields' });
     }
     
-    const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
-    const tenantId = tenantResult.rows[0]?.tenantid;
-    
+    const tenantId = await getTenantId(pool);
+
     const defaultUserResult = await client.query(
       "SELECT userid FROM users WHERE email = 'admin@nitc.ac.in' LIMIT 1"
     );
     const defaultUserId = defaultUserResult.rows[0]?.userid;
-    
+
     const createdBookings = [];
     
     for (const guest of guests) {
@@ -1170,17 +1194,20 @@ app.post('/api/bookings/bulk', async (req, res) => {
 app.post('/api/auth/login', async (req, res) => {
   try {
     const { email, password } = req.body;
-    
+
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required' });
     }
 
     const userResult = await pool.query(
-      `SELECT u.userid, u.email, u.firstname, u.lastname, u.phone, 
+      `SELECT u.userid, u.email, u.firstname, u.lastname, u.phone,
               u.department, u.designation, u.isactive, u.hostelid,
-              h.hostelname
+              u.passwordhash, u.tenantid,
+              h.hostelname,
+              t.tenantcode
        FROM users u
        LEFT JOIN hostels h ON u.hostelid = h.hostelid
+       LEFT JOIN tenants t ON u.tenantid = t.tenantid
        WHERE LOWER(u.email) = LOWER($1)`,
       [email]
     );
@@ -1195,8 +1222,26 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ error: 'Account is inactive. Please contact administrator.' });
     }
 
+    // Password validation with legacy plaintext migration
+    const storedHash = user.passwordhash || '';
+    if (storedHash.startsWith('$2')) {
+      // Proper bcrypt hash
+      const valid = await bcrypt.compare(password, storedHash);
+      if (!valid) {
+        return res.status(401).json({ error: 'Invalid email or password' });
+      }
+    } else {
+      // Legacy plaintext password
+      if (password !== storedHash) {
+        return res.status(401).json({ error: 'Invalid email or password' });
+      }
+      // Re-hash for future logins
+      const newHash = await bcrypt.hash(password, 10);
+      await pool.query('UPDATE users SET passwordhash = $1 WHERE userid = $2', [newHash, user.userid]);
+    }
+
     const rolesResult = await pool.query(
-      `SELECT r.rolename 
+      `SELECT r.rolename
        FROM userroles ur
        JOIN roles r ON ur.roleid = r.roleid
        WHERE ur.userid = $1`,
@@ -1204,6 +1249,19 @@ app.post('/api/auth/login', async (req, res) => {
     );
 
     const roles = rolesResult.rows.map(r => r.rolename.toUpperCase().replace(/\s+/g, '_'));
+    const finalRoles = roles.length > 0 ? roles : ['STAFF'];
+
+    const jwtPayload = {
+      sub: user.userid,
+      email: user.email,
+      roles: finalRoles,
+      tenant_id: user.tenantid,
+      hostel_id: user.hostelid || undefined,
+      org_code: (user.tenantcode || 'nitc').toLowerCase(),
+    };
+
+    const accessToken = signAccessToken(jwtPayload);
+    const refreshToken = signRefreshToken(jwtPayload);
 
     const userData = {
       id: user.userid,
@@ -1217,12 +1275,12 @@ app.post('/api/auth/login', async (req, res) => {
       hostelId: user.hostelid,
       hostelName: user.hostelname,
       isActive: user.isactive,
-      roles: roles.length > 0 ? roles : ['STAFF'],
+      roles: finalRoles,
     };
 
     res.json({
-      accessToken: 'token-' + user.userid,
-      refreshToken: 'refresh-' + user.userid,
+      accessToken,
+      refreshToken,
       expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
       user: userData,
     });
@@ -1334,8 +1392,7 @@ app.put('/api/notification-templates/:id', async (req, res) => {
 
 async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string, purpose: string = '', checkInDate: string = '', checkOutDate: string = '', organization: string = '') {
   try {
-    const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
-    const tenantId = tenantResult.rows[0]?.tenantid;
+    const tenantId = await getTenantId(pool);
     
     const templateResult = await client.query(
       "SELECT * FROM notificationtemplates WHERE templatecode = 'APPROVAL_REQUIRED' AND isactive = true LIMIT 1"
@@ -1464,9 +1521,8 @@ app.post('/api/payment/:token/process', async (req, res) => {
       return res.status(410).json({ error: 'Payment link has expired' });
     }
     
-    const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
-    const tenantId = tenantResult.rows[0]?.tenantid;
-    
+    const tenantId = await getTenantId(pool);
+
     const paymentNumber = `PAY-${new Date().toISOString().slice(0,10).replace(/-/g, '')}-${String(Math.floor(Math.random() * 9999)).padStart(4, '0')}`;
     
     await client.query(`
@@ -2003,8 +2059,20 @@ app.post(['/api/v1/superadmin/impersonate', '/api/superadmin/impersonate'], asyn
           roles: user.roles || [],
           tenantId: user.tenantid,
         },
-        accessToken: `impersonate-token-${user.userid}`,
-        refreshToken: `impersonate-refresh-${user.userid}`,
+        accessToken: signAccessToken({
+          sub: user.userid,
+          email: user.email,
+          roles: (user.roles || []).map((r: string) => r.toUpperCase().replace(/\s+/g, '_')),
+          tenant_id: user.tenantid,
+          org_code: 'nitc',
+        }),
+        refreshToken: signRefreshToken({
+          sub: user.userid,
+          email: user.email,
+          roles: (user.roles || []).map((r: string) => r.toUpperCase().replace(/\s+/g, '_')),
+          tenant_id: user.tenantid,
+          org_code: 'nitc',
+        }),
       },
       message: 'Impersonation started successfully',
     });
