@@ -1,6 +1,6 @@
 /**
- * Authenticated fetch helper that includes the Authorization header
- * Use this instead of plain fetch() for API calls that require authentication
+ * Authenticated fetch helper that includes the Authorization header.
+ * Handles 401 responses by clearing stale auth state and redirecting to login.
  */
 export const authFetch = async (url: string, options: RequestInit = {}): Promise<Response> => {
   const token = localStorage.getItem('accessToken');
@@ -11,7 +11,16 @@ export const authFetch = async (url: string, options: RequestInit = {}): Promise
   if (token) {
     (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
   }
-  return fetch(url, { ...options, headers });
+  const response = await fetch(url, { ...options, headers });
+
+  if (response.status === 401 && !url.includes('/auth/login')) {
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+    localStorage.removeItem('auth-storage');
+    window.location.href = '/login';
+  }
+
+  return response;
 };
 
 export default authFetch;

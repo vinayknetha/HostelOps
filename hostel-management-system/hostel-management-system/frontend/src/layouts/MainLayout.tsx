@@ -122,6 +122,7 @@ const Sidebar: React.FC = () => {
   }>({ bookings: 0, pendingApprovals: 0, rooms: 0, guests: 0, hostels: 0 });
 
   useEffect(() => {
+    if (!localStorage.getItem('accessToken')) return;
     const fetchCounts = async () => {
       try {
         const isWarden = hasAnyRole(['WARDEN', 'CARETAKER']);
