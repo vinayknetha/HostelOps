@@ -47,6 +47,10 @@ args = "cd hostel-management-system/hostel-management-system/server && PORT=3001
 waitForPort = 3001
 
 [[ports]]
+localPort = 3000
+externalPort = 3002
+
+[[ports]]
 localPort = 3001
 externalPort = 3001
 
