@@ -1233,21 +1233,24 @@ app.post(['/api/auth/login', '/api/v1/auth/login'], async (req, res) => {
       };
 
       return res.json({
-        accessToken: signAccessToken(jwtPayload),
-        refreshToken: signRefreshToken(jwtPayload),
-        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-        user: {
-          id: userId,
-          email: email.toLowerCase(),
-          firstName: testUser.firstName,
-          lastName: testUser.lastName,
-          displayName: `${testUser.firstName} ${testUser.lastName}`,
-          department: '',
-          designation: '',
-          hostelId,
-          hostelName: hostelResult?.rows[0]?.hostelname || null,
-          isActive: true,
-          roles: testUser.roles,
+        success: true,
+        data: {
+          accessToken: signAccessToken(jwtPayload),
+          refreshToken: signRefreshToken(jwtPayload),
+          expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+          user: {
+            id: userId,
+            email: email.toLowerCase(),
+            firstName: testUser.firstName,
+            lastName: testUser.lastName,
+            displayName: `${testUser.firstName} ${testUser.lastName}`,
+            department: '',
+            designation: '',
+            hostelId,
+            hostelName: hostelResult?.rows[0]?.hostelname || null,
+            isActive: true,
+            roles: testUser.roles,
+          },
         },
       });
     }
@@ -1336,10 +1339,13 @@ app.post(['/api/auth/login', '/api/v1/auth/login'], async (req, res) => {
     };
 
     res.json({
-      accessToken,
-      refreshToken,
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      user: userData,
+      success: true,
+      data: {
+        accessToken,
+        refreshToken,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        user: userData,
+      },
     });
   } catch (error) {
     console.error('Error during login:', error);
