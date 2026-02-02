@@ -128,49 +128,23 @@ const Sidebar: React.FC = () => {
         const hostelId = isWarden && user?.hostelId ? user.hostelId : null;
         const hostelParam = hostelId ? `?hostelId=${hostelId}` : '';
 
-        // Helper to extract count from response (handles wrapped and paginated responses)
-        const extractCount = (res: unknown): number => {
-          if (Array.isArray(res)) return res.length;
-          if (res && typeof res === 'object') {
-            const obj = res as Record<string, unknown>;
-            // Check pagination.totalItems first (most accurate for paginated APIs)
-            if (obj.pagination && typeof obj.pagination === 'object') {
-              const pagination = obj.pagination as { totalItems?: number };
-              if (typeof pagination.totalItems === 'number') return pagination.totalItems;
-            }
-            if ('data' in obj) {
-              const data = obj.data;
-              if (Array.isArray(data)) return data.length;
-              if (data && typeof data === 'object') {
-                const paged = data as { totalCount?: number; items?: unknown[] };
-                if (typeof paged.totalCount === 'number') return paged.totalCount;
-                if (Array.isArray(paged.items)) return paged.items.length;
-              }
-            }
-          }
-          return 0;
-        };
-
-        const [bookingsRes, approvalsRes, roomsRes, guestsRes, hostelsRes] = await Promise.all([
-          authFetch(`/api/v1/bookings${hostelParam}`).then(r => r.json()).catch(() => []),
-          authFetch('/api/v1/approvals').then(r => r.json()).catch(() => []),
-          authFetch(`/api/v1/rooms${hostelParam}`).then(r => r.json()).catch(() => []),
-          authFetch(`/api/v1/guests${hostelParam}`).then(r => r.json()).catch(() => []),
-          authFetch('/api/v1/hostels').then(r => r.json()).catch(() => []),
-        ]);
-        setCounts({
-          bookings: extractCount(bookingsRes),
-          pendingApprovals: extractCount(approvalsRes),
-          rooms: extractCount(roomsRes),
-          guests: extractCount(guestsRes),
-          hostels: extractCount(hostelsRes),
-        });
+        const res = await authFetch(`/api/v1/sidebar-counts${hostelParam}`);
+        if (res.ok) {
+          const data = await res.json();
+          setCounts({
+            bookings: data.bookings || 0,
+            pendingApprovals: data.pendingApprovals || 0,
+            rooms: data.rooms || 0,
+            guests: data.guests || 0,
+            hostels: data.hostels || 0,
+          });
+        }
       } catch (error) {
         console.error('Error fetching counts:', error);
       }
     };
     fetchCounts();
-    const interval = setInterval(fetchCounts, 30000);
+    const interval = setInterval(fetchCounts, 120000); // 2 minutes
     return () => clearInterval(interval);
   }, [user?.hostelId]);
 
@@ -405,7 +379,7 @@ const Header: React.FC = () => {
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 30000);
+    const interval = setInterval(fetchNotifications, 120000); // 2 minutes
     return () => clearInterval(interval);
   }, [user?.id]);
 

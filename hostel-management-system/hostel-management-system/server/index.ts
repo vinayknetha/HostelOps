@@ -847,6 +847,38 @@ app.post('/api/bookings/:id/reject', async (req, res) => {
   }
 });
 
+// Lightweight sidebar badge counts - single query instead of 5 full-entity fetches
+app.get('/api/sidebar-counts', async (req, res) => {
+  try {
+    const tenantId = getTenantId(req);
+    const { hostelId } = req.query;
+
+    const params: string[] = [tenantId];
+    const hostelFilter = hostelId ? (params.push(hostelId as string), ` AND hostelid = $${params.length}`) : '';
+
+    const result = await pool.query(`
+      SELECT
+        (SELECT COUNT(*) FROM bookings WHERE tenantid = $1${hostelFilter}) AS bookings,
+        (SELECT COUNT(*) FROM bookings WHERE tenantid = $1 AND status IN ('PENDING_APPROVAL','SUBMITTED')${hostelFilter}) AS pending_approvals,
+        (SELECT COUNT(*) FROM rooms WHERE tenantid = $1${hostelFilter}) AS rooms,
+        (SELECT COUNT(*) FROM guests WHERE tenantid = $1) AS guests,
+        (SELECT COUNT(*) FROM hostels WHERE tenantid = $1) AS hostels
+    `, params);
+
+    const row = result.rows[0] || {};
+    res.json({
+      bookings: parseInt(row.bookings) || 0,
+      pendingApprovals: parseInt(row.pending_approvals) || 0,
+      rooms: parseInt(row.rooms) || 0,
+      guests: parseInt(row.guests) || 0,
+      hostels: parseInt(row.hostels) || 0,
+    });
+  } catch (error: any) {
+    console.error('Error fetching sidebar counts:', error);
+    res.status(500).json({ error: 'Failed to fetch counts' });
+  }
+});
+
 app.get('/api/dashboard/stats', async (req, res) => {
   try {
     const { hostelId } = req.query;
