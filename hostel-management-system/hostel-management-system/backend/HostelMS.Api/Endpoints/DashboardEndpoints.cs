@@ -145,3 +145,43 @@ public static class DashboardEndpoints
         return group;
     }
 }
+
+public static class SidebarEndpoints
+{
+    public static RouteGroupBuilder MapSidebarEndpoints(this RouteGroupBuilder group)
+    {
+        // GET /api/v1/sidebar-counts
+        group.MapGet("/sidebar-counts", async (HostelDbContext db, Guid? hostelId) =>
+        {
+            var bookingsQuery = db.Bookings.AsQueryable();
+            var roomsQuery = db.Rooms.AsQueryable();
+
+            if (hostelId.HasValue)
+            {
+                var roomIds = db.Rooms.Where(r => r.HostelId == hostelId.Value).Select(r => r.Id);
+                bookingsQuery = bookingsQuery.Where(b =>
+                    db.BookingRooms.Any(br => br.BookingId == b.Id && roomIds.Contains(br.RoomId)));
+                roomsQuery = roomsQuery.Where(r => r.HostelId == hostelId.Value);
+            }
+
+            var bookings = await bookingsQuery.CountAsync();
+            var pendingApprovals = await bookingsQuery
+                .Where(b => b.Status == BookingStatus.Pending || b.Status == BookingStatus.PendingApproval)
+                .CountAsync();
+            var rooms = await roomsQuery.CountAsync();
+            var guests = await db.Guests.CountAsync();
+            var hostels = await db.Hostels.Where(h => h.IsActive).CountAsync();
+
+            return Results.Ok(new
+            {
+                bookings,
+                pendingApprovals,
+                rooms,
+                guests,
+                hostels
+            });
+        });
+
+        return group;
+    }
+}

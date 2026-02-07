@@ -293,11 +293,58 @@ public static class WorkflowConfigEndpoints
             if (req.Address != null) tenant.Address = req.Address;
             if (req.LogoUrl != null) tenant.LogoUrl = req.LogoUrl;
             if (req.PrimaryColor != null) tenant.PrimaryColor = req.PrimaryColor;
+            if (req.SecondaryColor != null) tenant.SecondaryColor = req.SecondaryColor;
 
             await db.SaveChangesAsync();
 
             return Results.Ok(ApiResponse<object>.Ok(tenant.ToDto()));
         });
+
+        // POST /api/v1/config/upload-logo - Upload tenant logo image
+        group.MapPost("/upload-logo", async (HttpRequest httpReq, HostelDbContext db, DevAuthContext auth) =>
+        {
+            var tenantId = await auth.GetTenantIdAsync();
+            var tenant = await db.Tenants.FindAsync(tenantId);
+            if (tenant == null)
+                return Results.NotFound(ApiResponse<object>.Error("Tenant not found"));
+
+            if (!httpReq.HasFormContentType)
+                return Results.BadRequest(ApiResponse<object>.Error("Request must be multipart/form-data"));
+
+            var form = await httpReq.ReadFormAsync();
+            var file = form.Files.GetFile("logo");
+            if (file == null || file.Length == 0)
+                return Results.BadRequest(ApiResponse<object>.Error("No logo file provided"));
+
+            // Validate file type
+            var allowedTypes = new[] { "image/png", "image/jpeg", "image/jpg", "image/gif", "image/svg+xml", "image/webp" };
+            if (!allowedTypes.Contains(file.ContentType.ToLower()))
+                return Results.BadRequest(ApiResponse<object>.Error("Invalid file type. Allowed: PNG, JPEG, GIF, SVG, WebP"));
+
+            // Validate file size (max 2MB)
+            if (file.Length > 2 * 1024 * 1024)
+                return Results.BadRequest(ApiResponse<object>.Error("File size must be less than 2MB"));
+
+            // Save file
+            var uploadsDir = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads", "logos");
+            Directory.CreateDirectory(uploadsDir);
+
+            var ext = Path.GetExtension(file.FileName).ToLower();
+            var fileName = $"{tenantId}{ext}";
+            var filePath = Path.Combine(uploadsDir, fileName);
+
+            using (var stream = new FileStream(filePath, FileMode.Create))
+            {
+                await file.CopyToAsync(stream);
+            }
+
+            // Update tenant logoUrl
+            var logoUrl = $"/uploads/logos/{fileName}";
+            tenant.LogoUrl = logoUrl;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok(new { logoUrl }));
+        }).DisableAntiforgery();
 
         // GET /api/v1/config/roles - Get available roles for approvers
         group.MapGet("/roles", async (HostelDbContext db, DevAuthContext auth) =>

@@ -58,6 +58,51 @@ export function SuperAdminDashboardPage() {
   const [impersonationMode, setImpersonationMode] = useState<ImpersonationMode>('view_only');
   const [isImpersonating, setIsImpersonating] = useState(false);
 
+  // Quick impersonation (bypasses dialog)
+  const handleQuickImpersonate = async (user: UserSummaryDto, mode: ImpersonationMode) => {
+    if (!user.canImpersonate) return;
+    setIsImpersonating(true);
+    setError(null);
+
+    try {
+      const response = await superAdminService.startImpersonation({
+        targetUserId: user.id,
+        mode,
+      });
+
+      startImpersonation(
+        {
+          id: response.session.id,
+          adminUserId: response.session.adminUserId,
+          adminUserName: response.session.adminUserName,
+          targetUserId: response.session.targetUserId,
+          targetUserName: response.session.targetUserName,
+          targetUserEmail: response.session.targetUserEmail,
+          targetUserRoles: response.session.targetUserRoles,
+          targetTenantId: response.session.targetTenantId,
+          targetTenantName: response.session.targetTenantName,
+          mode: response.session.mode === 'view_only' ? 'view_only' : 'full_access',
+          startedAt: response.session.startedAt,
+          expiresAt: response.session.expiresAt,
+          isActive: response.session.isActive,
+          remainingMinutes: response.session.remainingMinutes,
+        },
+        {
+          ...response.impersonatedUser,
+          displayName: `${response.impersonatedUser.firstName} ${response.impersonatedUser.lastName || ''}`.trim(),
+        },
+        response.accessToken,
+        response.refreshToken
+      );
+
+      navigate('/dashboard');
+    } catch (err: any) {
+      setError(err.response?.data?.message || err.message || 'Failed to start impersonation');
+    } finally {
+      setIsImpersonating(false);
+    }
+  };
+
   useEffect(() => {
     if (!hasRole(ROLES.SUPER_ADMIN)) {
       navigate('/dashboard');
@@ -316,6 +361,8 @@ export function SuperAdminDashboardPage() {
           totalPages={totalUserPages}
           roles={roles}
           onImpersonate={setImpersonateUser}
+          onQuickImpersonate={handleQuickImpersonate}
+          isImpersonatingGlobal={isImpersonating}
         />
       )}
 
@@ -580,6 +627,8 @@ function UsersTab({
   totalPages,
   roles,
   onImpersonate,
+  onQuickImpersonate,
+  isImpersonatingGlobal,
 }: {
   users: UserSummaryDto[];
   tenants: TenantSummaryDto[];
@@ -598,6 +647,8 @@ function UsersTab({
   totalPages: number;
   roles: string[];
   onImpersonate: (user: UserSummaryDto) => void;
+  onQuickImpersonate: (user: UserSummaryDto, mode: ImpersonationMode) => void;
+  isImpersonatingGlobal: boolean;
 }) {
   return (
     <div className="space-y-4">
@@ -672,6 +723,18 @@ function UsersTab({
 
       {/* Users Table */}
       <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm border border-gray-200 dark:border-gray-700 overflow-hidden">
+        {/* Icon Legend */}
+        <div className="px-6 py-3 bg-gray-50 dark:bg-gray-900/30 border-b border-gray-200 dark:border-gray-700 flex items-center gap-6 text-xs text-gray-500 dark:text-gray-400">
+          <span className="font-medium text-gray-700 dark:text-gray-300">Impersonation:</span>
+          <span className="inline-flex items-center gap-1.5">
+            <Eye className="h-3.5 w-3.5 text-amber-500" />
+            View Only (read-only)
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <Shield className="h-3.5 w-3.5 text-orange-500" />
+            Full Access (all permissions)
+          </span>
+        </div>
         {isLoading ? (
           <div className="flex items-center justify-center h-64">
             <RefreshCw className="h-8 w-8 animate-spin text-gray-400" />
@@ -761,23 +824,43 @@ function UsersTab({
                           : 'Never'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right">
-                        <button
-                          onClick={() => onImpersonate(user)}
-                          disabled={!user.canImpersonate}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-sm font-medium rounded-lg ${
-                            user.canImpersonate
-                              ? 'text-purple-600 dark:text-purple-400 hover:bg-purple-50 dark:hover:bg-purple-900/20 border border-purple-200 dark:border-purple-700'
-                              : 'text-gray-400 dark:text-gray-600 cursor-not-allowed border border-gray-200 dark:border-gray-700'
-                          }`}
-                          title={
-                            user.canImpersonate
-                              ? 'Impersonate this user'
-                              : 'Cannot impersonate SuperAdmin'
-                          }
-                        >
-                          <UserCog className="h-4 w-4" />
-                          Impersonate
-                        </button>
+                        <div className="flex items-center justify-end gap-2">
+                          {/* Eye icon — View Only (read-only) impersonation */}
+                          <button
+                            onClick={() => onQuickImpersonate(user, 'view_only')}
+                            disabled={!user.canImpersonate || isImpersonatingGlobal}
+                            className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors ${
+                              user.canImpersonate && !isImpersonatingGlobal
+                                ? 'text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/20 border border-amber-200 dark:border-amber-700'
+                                : 'text-gray-300 dark:text-gray-600 cursor-not-allowed border border-gray-200 dark:border-gray-700'
+                            }`}
+                            title={
+                              !user.canImpersonate
+                                ? 'Cannot impersonate SuperAdmin'
+                                : 'View Only — read-only access as this user'
+                            }
+                          >
+                            <Eye className="h-4 w-4" />
+                          </button>
+
+                          {/* Shield icon — Full Access impersonation */}
+                          <button
+                            onClick={() => onQuickImpersonate(user, 'full_access')}
+                            disabled={!user.canImpersonate || isImpersonatingGlobal}
+                            className={`inline-flex items-center justify-center w-9 h-9 rounded-lg transition-colors ${
+                              user.canImpersonate && !isImpersonatingGlobal
+                                ? 'text-orange-600 dark:text-orange-400 hover:bg-orange-50 dark:hover:bg-orange-900/20 border border-orange-200 dark:border-orange-700'
+                                : 'text-gray-300 dark:text-gray-600 cursor-not-allowed border border-gray-200 dark:border-gray-700'
+                            }`}
+                            title={
+                              !user.canImpersonate
+                                ? 'Cannot impersonate SuperAdmin'
+                                : 'Full Access — full permissions as this user'
+                            }
+                          >
+                            <Shield className="h-4 w-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

@@ -4,6 +4,17 @@
 # =====================================================
 
 # =====================================================
+# Secrets & Environment Files (NEVER commit these)
+# =====================================================
+.env
+.env.local
+.env.*.local
+appsettings.Local.json
+appsettings.Secrets.json
+**/appsettings.Local.json
+**/appsettings.Secrets.json
+
+# =====================================================
 # .NET / C# Build Artifacts
 # =====================================================
 [Bb]in/
@@ -536,7 +547,10 @@ docs/api/
 
 # Data files (not part of source code)
 NITC-Hostels-Data/
-h o s t e l - m a n a g e m e n t - s y s t e m / h o s t e l - m a n a g e m e n t - s y s t e m / l e g a c y / b a c k e n d / n u l  
- h o s t e l - m a n a g e m e n t - s y s t e m / h o s t e l - m a n a g e m e n t - s y s t e m / l e g a c y / b a c k e n d / s r c / H o s t e l M S . A P I / n u l  
- n u l  
+h o s t e l - m a n a g e m e n t - s y s t e m / h o s t e l - m a n a g e m e n t - s y s t e m / l e g a c y / b a c k e n d / n u l 
+ 
+ h o s t e l - m a n a g e m e n t - s y s t e m / h o s t e l - m a n a g e m e n t - s y s t e m / l e g a c y / b a c k e n d / s r c / H o s t e l M S . A P I / n u l 
+ 
+ n u l 
+ 
  

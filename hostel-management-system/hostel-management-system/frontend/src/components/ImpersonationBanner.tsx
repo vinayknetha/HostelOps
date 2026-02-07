@@ -137,7 +137,7 @@ export function ImpersonationBanner() {
           {user?.roles && user.roles.length > 0 && (
             <>
               <span>|</span>
-              <span>Roles: {user.roles.join(', ')}</span>
+              <span>Roles: {user.roles.map((r: any) => typeof r === 'string' ? r : r?.code || r?.name || String(r)).join(', ')}</span>
             </>
           )}
         </div>

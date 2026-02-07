@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import {
   Card, CardContent, Button, PageHeader, Spinner, Icons
@@ -50,6 +50,10 @@ const TenantInfoPage: React.FC = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editForm, setEditForm] = useState<Partial<TenantInfo>>({});
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [logoPreview, setLogoPreview] = useState<string | null>(null);
+  const [logoError, setLogoError] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadTenantInfo();
@@ -107,6 +111,7 @@ const TenantInfoPage: React.FC = () => {
         toast.success('Tenant information updated successfully');
         setTenant(editForm as TenantInfo);
         setIsEditing(false);
+        setLogoPreview(null);
       } else {
         toast.error('Failed to update tenant information');
       }
@@ -115,6 +120,81 @@ const TenantInfoPage: React.FC = () => {
       toast.error('Failed to save changes');
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const handleLogoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Client-side validation
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'image/gif', 'image/svg+xml', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Invalid file type. Allowed: PNG, JPEG, GIF, SVG, WebP');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      toast.error('File size must be less than 2MB');
+      return;
+    }
+
+    // Show preview immediately
+    const reader = new FileReader();
+    reader.onload = (ev) => setLogoPreview(ev.target?.result as string);
+    reader.readAsDataURL(file);
+
+    // Upload to server
+    setIsUploadingLogo(true);
+    try {
+      const formData = new FormData();
+      formData.append('logo', file);
+
+      const token = localStorage.getItem('token');
+      const response = await fetch('/api/v1/config/upload-logo', {
+        method: 'POST',
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {},
+        body: formData,
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const logoUrl = data.data?.logoUrl;
+        if (logoUrl) {
+          setEditForm((prev) => ({ ...prev, logoUrl }));
+          setTenant((prev) => prev ? { ...prev, logoUrl } : prev);
+          setLogoError(false);
+          toast.success('Logo uploaded successfully');
+        }
+      } else {
+        const err = await response.json().catch(() => ({}));
+        toast.error(err.message || 'Failed to upload logo');
+        setLogoPreview(null);
+      }
+    } catch (error) {
+      console.error('Logo upload failed:', error);
+      toast.error('Failed to upload logo');
+      setLogoPreview(null);
+    } finally {
+      setIsUploadingLogo(false);
+      // Reset input so re-selecting same file triggers change
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveLogo = async () => {
+    setEditForm((prev) => ({ ...prev, logoUrl: '' }));
+    setLogoPreview(null);
+    setLogoError(false);
+    // Save empty logoUrl to DB
+    try {
+      await authFetch('/api/v1/config/tenant', {
+        method: 'PUT',
+        body: JSON.stringify({ logoUrl: '' }),
+      });
+      setTenant((prev) => prev ? { ...prev, logoUrl: null } : prev);
+      toast.success('Logo removed');
+    } catch {
+      toast.error('Failed to remove logo');
     }
   };
 
@@ -324,40 +404,128 @@ const TenantInfoPage: React.FC = () => {
                 Branding
               </h3>
               <div className="space-y-4">
+                {/* Logo section */}
                 <div>
-                  <label className="block text-sm font-medium text-slate-500 mb-1">Logo</label>
-                  {tenant?.logoUrl ? (
-                    <img src={tenant.logoUrl} alt="Logo" className="w-24 h-24 object-contain rounded-lg border border-slate-200 dark:border-slate-700" />
-                  ) : (
-                    <div className="w-24 h-24 bg-slate-100 dark:bg-slate-800 rounded-lg flex items-center justify-center">
-                      <Icons.Image className="w-8 h-8 text-slate-400" />
+                  <label className="block text-sm font-medium text-slate-500 mb-2">Logo</label>
+                  <div className="flex items-center gap-4">
+                    {/* Logo preview */}
+                    <div className="relative group">
+                      {(logoPreview || (tenant?.logoUrl && !logoError)) ? (
+                        <img
+                          src={logoPreview || tenant?.logoUrl || ''}
+                          alt="Logo"
+                          className="w-24 h-24 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800"
+                          onError={() => { setLogoError(true); setLogoPreview(null); }}
+                        />
+                      ) : (
+                        <div className="w-24 h-24 bg-slate-100 dark:bg-slate-800 rounded-lg flex items-center justify-center border-2 border-dashed border-slate-300 dark:border-slate-600">
+                          <Icons.Image className="w-8 h-8 text-slate-400" />
+                        </div>
+                      )}
+                      {isUploadingLogo && (
+                        <div className="absolute inset-0 bg-white/80 dark:bg-slate-900/80 rounded-lg flex items-center justify-center">
+                          <Spinner size="sm" />
+                        </div>
+                      )}
                     </div>
-                  )}
+
+                    {/* Upload/Remove actions */}
+                    {isEditing && (
+                      <div className="flex flex-col gap-2">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/png,image/jpeg,image/jpg,image/gif,image/svg+xml,image/webp"
+                          onChange={handleLogoUpload}
+                          className="hidden"
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => fileInputRef.current?.click()}
+                          disabled={isUploadingLogo}
+                        >
+                          <Icons.Upload className="w-4 h-4 mr-1.5" />
+                          {tenant?.logoUrl ? 'Change Logo' : 'Upload Logo'}
+                        </Button>
+                        {(tenant?.logoUrl || logoPreview) && (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={handleRemoveLogo}
+                            className="text-red-600 hover:text-red-700 border-red-200 hover:border-red-300"
+                          >
+                            <Icons.Trash2 className="w-4 h-4 mr-1.5" />
+                            Remove
+                          </Button>
+                        )}
+                        <p className="text-xs text-slate-400 mt-1">PNG, JPEG, SVG, WebP. Max 2MB.</p>
+                      </div>
+                    )}
+                  </div>
                 </div>
+
+                {/* Color section */}
                 <div className="flex gap-6">
                   <div>
                     <label className="block text-sm font-medium text-slate-500 mb-1">Primary Color</label>
-                    <div className="flex items-center gap-2">
-                      <div
-                        className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700"
-                        style={{ backgroundColor: tenant?.primaryColor || '#0ea5e9' }}
-                      />
-                      <span className="text-sm font-mono text-slate-600 dark:text-slate-400">
-                        {tenant?.primaryColor || '#0ea5e9'}
-                      </span>
-                    </div>
+                    {isEditing ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={editForm.primaryColor || '#0ea5e9'}
+                          onChange={(e) => setEditForm({ ...editForm, primaryColor: e.target.value })}
+                          className="w-10 h-10 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer p-0.5"
+                        />
+                        <input
+                          type="text"
+                          value={editForm.primaryColor || '#0ea5e9'}
+                          onChange={(e) => setEditForm({ ...editForm, primaryColor: e.target.value })}
+                          className="w-24 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-mono"
+                          placeholder="#0ea5e9"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700"
+                          style={{ backgroundColor: tenant?.primaryColor || '#0ea5e9' }}
+                        />
+                        <span className="text-sm font-mono text-slate-600 dark:text-slate-400">
+                          {tenant?.primaryColor || '#0ea5e9'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-slate-500 mb-1">Secondary Color</label>
-                    <div className="flex items-center gap-2">
-                      <div
-                        className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700"
-                        style={{ backgroundColor: tenant?.secondaryColor || '#f59e0b' }}
-                      />
-                      <span className="text-sm font-mono text-slate-600 dark:text-slate-400">
-                        {tenant?.secondaryColor || '#f59e0b'}
-                      </span>
-                    </div>
+                    {isEditing ? (
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="color"
+                          value={editForm.secondaryColor || '#f59e0b'}
+                          onChange={(e) => setEditForm({ ...editForm, secondaryColor: e.target.value })}
+                          className="w-10 h-10 rounded-lg border border-slate-200 dark:border-slate-700 cursor-pointer p-0.5"
+                        />
+                        <input
+                          type="text"
+                          value={editForm.secondaryColor || '#f59e0b'}
+                          onChange={(e) => setEditForm({ ...editForm, secondaryColor: e.target.value })}
+                          className="w-24 px-2 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white text-sm font-mono"
+                          placeholder="#f59e0b"
+                        />
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <div
+                          className="w-8 h-8 rounded-lg border border-slate-200 dark:border-slate-700"
+                          style={{ backgroundColor: tenant?.secondaryColor || '#f59e0b' }}
+                        />
+                        <span className="text-sm font-mono text-slate-600 dark:text-slate-400">
+                          {tenant?.secondaryColor || '#f59e0b'}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

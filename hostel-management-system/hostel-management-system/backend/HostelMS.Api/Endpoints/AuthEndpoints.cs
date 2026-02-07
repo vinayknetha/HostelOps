@@ -76,6 +76,7 @@ public static class AuthEndpoints
         {
             { ("admin@nitc.ac.in", "Admin@123"), ("Admin", "User", new[] { "TENANT_ADMIN" }) },
             { ("superadmin@hostelops.in", "SuperAdmin@123"), ("Super", "Admin", new[] { "SUPER_ADMIN" }) },
+            { ("superadmin@hostels.in", "SuperAdmin@123"), ("Super", "Admin", new[] { "SUPER_ADMIN" }) },
             { ("hosteladmin@nitc.ac.in", "Admin@123"), ("Hostel", "Admin", new[] { "HOSTEL_ADMIN" }) },
             { ("warden@nitc.ac.in", "Warden@123"), ("Dr. Suresh", "Kumar", new[] { "WARDEN" }) },
             { ("caretaker@nitc.ac.in", "Caretaker@123"), ("Ravi", "Sharma", new[] { "CARETAKER" }) },

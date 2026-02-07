@@ -40,5 +40,6 @@ public record UpdateTenantRequest(
     string? ContactPhone,
     string? Address,
     string? LogoUrl,
-    string? PrimaryColor
+    string? PrimaryColor,
+    string? SecondaryColor
 );
