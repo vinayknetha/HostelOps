@@ -143,11 +143,16 @@ public static class SuperAdminEndpoints
                 query = query.Where(u => u.TenantId == tid);
 
             if (!string.IsNullOrEmpty(searchTerm))
+            {
+                var searchLower = searchTerm.ToLower();
                 query = query.Where(u =>
-                    u.Email.Contains(searchTerm) ||
-                    u.FirstName.Contains(searchTerm) ||
-                    (u.LastName != null && u.LastName.Contains(searchTerm)) ||
-                    (u.Department != null && u.Department.Contains(searchTerm)));
+                    u.Email.ToLower().Contains(searchLower) ||
+                    u.FirstName.ToLower().Contains(searchLower) ||
+                    (u.LastName != null && u.LastName.ToLower().Contains(searchLower)) ||
+                    (u.FirstName.ToLower() + " " + (u.LastName != null ? u.LastName.ToLower() : "")).Contains(searchLower) ||
+                    (u.Department != null && u.Department.ToLower().Contains(searchLower)) ||
+                    (u.Designation != null && u.Designation.ToLower().Contains(searchLower)));
+            }
 
             if (!string.IsNullOrEmpty(role))
                 query = query.Where(u => u.UserRoles.Any(ur => ur.Role != null && ur.Role.Code == role));
@@ -169,22 +174,64 @@ public static class SuperAdminEndpoints
                 .Where(t => tenantIds.Contains(t.Id))
                 .ToDictionaryAsync(t => t.Id, t => t.Name);
 
-            var items = users.Select(u => new
+            // Load hostel assignments from hostels table (wardenid/caretakerid → hostel name)
+            var userIds = users.Select(u => u.Id).ToList();
+            var hostelAssignments = await db.Hostels
+                .Where(h => (h.WardenId != null && userIds.Contains(h.WardenId.Value)) ||
+                            (h.CaretakerId != null && userIds.Contains(h.CaretakerId.Value)))
+                .Select(h => new { h.Name, h.WardenId, h.CaretakerId })
+                .ToListAsync();
+
+            var userHostelMap = new Dictionary<Guid, List<string>>();
+            foreach (var h in hostelAssignments)
             {
-                id = u.Id.ToString(),
-                email = u.Email,
-                firstName = u.FirstName,
-                lastName = u.LastName,
-                fullName = u.FullName ?? $"{u.FirstName} {u.LastName}".Trim(),
-                phone = u.Phone,
-                department = u.Department,
-                roles = u.UserRoles.Where(ur => ur.Role != null).Select(ur => ur.Role!.Code).ToList(),
-                tenantId = u.TenantId == Guid.Empty ? null : u.TenantId.ToString(),
-                tenantName = tenantMap.TryGetValue(u.TenantId, out var tn) ? tn : null,
-                assignedHostelId = u.AssignedHostelId?.ToString(),
-                isActive = u.IsActive,
-                lastLoginAt = u.LastLoginAt,
-                canImpersonate = !u.UserRoles.Any(ur => ur.Role != null && ur.Role.Code == RoleCodes.SuperAdmin),
+                if (h.WardenId.HasValue)
+                {
+                    if (!userHostelMap.ContainsKey(h.WardenId.Value)) userHostelMap[h.WardenId.Value] = new();
+                    userHostelMap[h.WardenId.Value].Add(h.Name);
+                }
+                if (h.CaretakerId.HasValue)
+                {
+                    if (!userHostelMap.ContainsKey(h.CaretakerId.Value)) userHostelMap[h.CaretakerId.Value] = new();
+                    userHostelMap[h.CaretakerId.Value].Add(h.Name);
+                }
+            }
+
+            var items = users.Select(u => {
+                var hostelName = userHostelMap.TryGetValue(u.Id, out var hnames) ? string.Join(", ", hnames) : (string?)null;
+                // Fallback: extract hostel name from designation like "Warden - MHB 2 G Block"
+                if (hostelName == null && !string.IsNullOrEmpty(u.Designation))
+                {
+                    var d = u.Designation;
+                    var prefixes = new[] { "Warden - ", "Caretaker - ", "Chairperson / ", "Chairperson - " };
+                    foreach (var prefix in prefixes)
+                    {
+                        if (d.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                        {
+                            hostelName = d.Substring(prefix.Length).Trim();
+                            var parenIdx = hostelName.IndexOf('(');
+                            if (parenIdx > 0) hostelName = hostelName.Substring(0, parenIdx).Trim();
+                            break;
+                        }
+                    }
+                }
+                return new
+                {
+                    id = u.Id.ToString(),
+                    email = u.Email,
+                    firstName = u.FirstName,
+                    lastName = u.LastName,
+                    fullName = u.FullName ?? $"{u.FirstName} {u.LastName}".Trim(),
+                    phone = u.Phone,
+                    department = u.Department,
+                    roles = u.UserRoles.Where(ur => ur.Role != null).Select(ur => ur.Role!.Code).ToList(),
+                    tenantId = u.TenantId == Guid.Empty ? null : u.TenantId.ToString(),
+                    tenantName = tenantMap.TryGetValue(u.TenantId, out var tn) ? tn : null,
+                    assignedHostelName = hostelName,
+                    isActive = u.IsActive,
+                    lastLoginAt = u.LastLoginAt,
+                    canImpersonate = !u.UserRoles.Any(ur => ur.Role != null && ur.Role.Code == RoleCodes.SuperAdmin),
+                };
             });
 
             var totalPages = (int)Math.Ceiling((double)totalCount / pageSize);

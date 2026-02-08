@@ -23,6 +23,12 @@ public static class HostelDataSeedService
         // Always clean up test hostels regardless of seed state
         await DeleteTestHostels(db);
 
+        // Always remove non-essential users (keep only 27 wardens + 3 admins = 30)
+        await PruneNonEssentialUsers(db);
+
+        // Always ensure warden profile images are set
+        await SeedWardenProfileImages(db);
+
         // Check if rooms have actually been seeded (not just the hostel record)
         // F-HOSTEL having rooms means the full seed completed successfully
         var fHostel = await db.Hostels.FirstOrDefaultAsync(h => h.Code == "F-HOSTEL");
@@ -252,6 +258,116 @@ public static class HostelDataSeedService
         Console.WriteLine("  [HostelSeed] Test hostels cleaned up");
     }
 
+    /// <summary>
+    /// Removes all users except the 27 wardens + 3 admin accounts (30 total).
+    /// Kept: warden_*@nitc.ac.in, chiefwarden@nitc.ac.in, admin@nitc.ac.in,
+    ///       chairperson.cow@nitc.ac.in, superintendent.hostels@nitc.ac.in
+    /// Cleans up FK references (userroles, hostel assignments) before deleting.
+    /// </summary>
+    private static async Task PruneNonEssentialUsers(HostelDbContext db)
+    {
+        // Check if pruning is needed (skip if already at 30 or fewer)
+        var totalUsers = await db.Users.CountAsync();
+        if (totalUsers <= 30)
+        {
+            Console.WriteLine($"  [HostelSeed] User count already {totalUsers}, skipping prune.");
+            return;
+        }
+
+        Console.WriteLine($"  [HostelSeed] Pruning non-essential users ({totalUsers} → 30)...");
+
+        // The emails to KEEP
+        var keepEmails = new List<string>
+        {
+            "admin@nitc.ac.in",
+            "chairperson.cow@nitc.ac.in",
+            "superintendent.hostels@nitc.ac.in",
+            "chiefwarden@nitc.ac.in",
+        };
+
+        // Also keep all warden_*@nitc.ac.in emails
+        var wardenEmails = await db.Users
+            .Where(u => u.Email.StartsWith("warden_") && u.Email.EndsWith("@nitc.ac.in"))
+            .Select(u => u.Email)
+            .ToListAsync();
+        keepEmails.AddRange(wardenEmails);
+
+        // Get IDs of users to delete
+        var usersToDelete = await db.Users
+            .Where(u => !keepEmails.Contains(u.Email))
+            .ToListAsync();
+
+        if (usersToDelete.Count == 0)
+        {
+            Console.WriteLine("  [HostelSeed] No users to prune.");
+            return;
+        }
+
+        var deleteIds = usersToDelete.Select(u => u.Id).ToList();
+
+        // 1. Remove userroles for these users
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM userroles WHERE userid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        // 2. Remove refresh tokens
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM refreshtokens WHERE userid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        // 3. Remove hostelapprovers references
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM hostelapprovers WHERE userid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        // 4. Null out hostel FK references (wardenid, caretakerid)
+        await db.Database.ExecuteSqlRawAsync(
+            "UPDATE hostels SET wardenid = NULL WHERE wardenid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+        await db.Database.ExecuteSqlRawAsync(
+            "UPDATE hostels SET caretakerid = NULL WHERE caretakerid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        // 5. Null out approval levels referencing these users as approvers
+        await db.Database.ExecuteSqlRawAsync(
+            "UPDATE approvallevels SET approveruserid = NULL WHERE approveruserid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        // 6. Delete approval history for bookings by these users AND by these approvers
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM approvalhistory WHERE bookingid IN (SELECT bookingid FROM bookings WHERE bookedbyuserid = ANY(@p0) OR invitedbyuserid = ANY(@p0))",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM approvalhistory WHERE approveruserid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        // 7. Delete payments for bookings by these users
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM payments WHERE bookingid IN (SELECT bookingid FROM bookings WHERE bookedbyuserid = ANY(@p0) OR invitedbyuserid = ANY(@p0))",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        // 8. Delete bookingrooms then bookings
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM bookingrooms WHERE bookingid IN (SELECT bookingid FROM bookings WHERE bookedbyuserid = ANY(@p0) OR invitedbyuserid = ANY(@p0))",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM bookings WHERE bookedbyuserid = ANY(@p0) OR invitedbyuserid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        // 9. Delete notifications for these users
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM notifications WHERE recipientuserid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        // 10. Delete the users
+        await db.Database.ExecuteSqlRawAsync(
+            "DELETE FROM users WHERE userid = ANY(@p0)",
+            new Npgsql.NpgsqlParameter("@p0", deleteIds.ToArray()));
+
+        var remaining = await db.Users.CountAsync();
+        Console.WriteLine($"  [HostelSeed] Pruned {usersToDelete.Count} users. Remaining: {remaining}");
+    }
+
     // ===================================================================
     // SEED WARDENS
     // ===================================================================
@@ -274,6 +390,7 @@ public static class HostelDataSeedService
                     (gen_random_uuid(), tid, 'warden_ahostel_sm@nitc.ac.in', 'Subhasis',  'Mandal',        '$2a$11$placeholder', 'CHED',  'Warden - A Hostel',                   '9564000810', true, NOW(), NOW()),
                     (gen_random_uuid(), tid, 'warden_ahostel_sf@nitc.ac.in', 'Shareef',   'M',             '$2a$11$placeholder', 'PHY',   'Warden - A Hostel (Co-Convenor)',     '9633919891', true, NOW(), NOW()),
                     (gen_random_uuid(), tid, 'warden_bhostel_pd@nitc.ac.in', 'Pranesh',   'Das',           '$2a$11$placeholder', 'CSED',  'Warden - B Hostel',                   '8787897693', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_bhostel_am@nitc.ac.in', 'Ashiq Muhammed','P E',       '$2a$11$placeholder', 'EED',   'Warden - B Hostel',                   '9483910501', true, NOW(), NOW()),
                     (gen_random_uuid(), tid, 'warden_chostel_ms@nitc.ac.in', 'Muniyandi', 'Sankaralingam', '$2a$11$placeholder', 'CHY',   'Warden - C Hostel',                   '9003586778', true, NOW(), NOW()),
                     (gen_random_uuid(), tid, 'warden_chostel_ds@nitc.ac.in', 'Devesh',    'Shukla',        '$2a$11$placeholder', 'EED',   'Warden - C Hostel',                   '8009819147', true, NOW(), NOW()),
                     (gen_random_uuid(), tid, 'warden_dhostel_sd@nitc.ac.in', 'Sudev',     'Das',           '$2a$11$placeholder', 'CHED',  'Warden - D Hostel',                   '9402331995', true, NOW(), NOW()),
@@ -308,7 +425,7 @@ public static class HostelDataSeedService
                   AND NOT EXISTS (SELECT 1 FROM userroles ur WHERE ur.userid = u.userid AND ur.roleid = warden_role);
             END $$;
         ");
-        Console.WriteLine("  [HostelSeed] 26 wardens seeded");
+        Console.WriteLine("  [HostelSeed] 27 wardens seeded");
     }
 
     // ===================================================================
@@ -884,5 +1001,182 @@ public static class HostelDataSeedService
                 new SpecialRoom("MBA-MESS", "SPECIAL", 0, 0, "Mess"),
             }),
         };
+    }
+
+    /// <summary>
+    /// Copies warden photos from NITC-Hostels-Data/Wardens/ to wwwroot/uploads/wardens/
+    /// and sets profileimageurl on each warden user record. Idempotent.
+    /// </summary>
+    private static async Task SeedWardenProfileImages(HostelDbContext db)
+    {
+        // Mapping: email → source image filename (from NITC-Hostels-Data/Wardens/)
+        var wardenImageMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["chiefwarden@nitc.ac.in"]        = "Dr. K. Haribabu.png",
+            ["warden_ahostel_sm@nitc.ac.in"] = "subashish mandal.jpg",
+            ["warden_ahostel_sf@nitc.ac.in"] = "95905 - Dr Shareef M.jpg",
+            ["warden_bhostel_pd@nitc.ac.in"] = "Pranesh Das.jpg",
+            ["warden_chostel_ms@nitc.ac.in"] = "Sankaralingam 01.jpg",
+            ["warden_chostel_ds@nitc.ac.in"] = "Photo_v1 - Devesh Shukla.jpg",
+            ["warden_dhostel_sd@nitc.ac.in"] = "Sudev das.jpeg",
+            ["warden_ehostel_lk@nitc.ac.in"] = "Lalit_pic - Lalit Kumar.jpg",
+            ["warden_fhostel_kk@nitc.ac.in"] = "Kiruthiga K.jpeg",
+            ["warden_ghl_ss@nitc.ac.in"]     = "Samiksha.jpg",
+            ["warden_pg1_nt@nitc.ac.in"]     = "Nehem Tudu.png",
+            ["warden_pg2_bk@nitc.ac.in"]     = "Basil kuriachen.jpg",
+            ["warden_mhb1_rv@nitc.ac.in"]    = "Vijayakumar Ramakrishnan.jpg",
+            ["warden_mhb2a_sc@nitc.ac.in"]   = "DSC_0871 (1) - Sudarshan Annadanam.JPG",
+            ["warden_mhb2a_nk@nitc.ac.in"]   = "Passport photo - Dr Noel Jacob K.jpg",
+            ["warden_mhb2a_st@nitc.ac.in"]   = "Srinivasa T.M.jpg",
+            ["warden_mhb2b_sn@nitc.ac.in"]   = "suresh - Dr Suresh Kumar Nadupuri (2).jpg",
+            ["warden_mhb2de_mk@nitc.ac.in"]  = "Madhavan - Madhavan K.jpg",
+            ["warden_mhb2g_sb@nitc.ac.in"]   = "7L5A1959 - Copy - Sharu B K.JPG",
+            ["warden_mhb2g_aa@nitc.ac.in"]   = "photo_NITC_joining - Allen Anilkumar (1).jpg",
+            ["warden_lh_tv@nitc.ac.in"]       = "Veni - Veni T.png",
+            ["warden_mhl_sp@nitc.ac.in"]      = "Seethalakshmi P.jpg",
+            ["warden_mhl_sm@nitc.ac.in"]      = "Shreelakshmi.jfif",
+            ["warden_mba_mm@nitc.ac.in"]      = "Manju Mahipalan.png",
+        };
+
+        // Ensure all wardens exist in DB (handles case where main seed already ran before a warden was added)
+        var tenantId = await GetNitcTenantId(db);
+        if (tenantId != Guid.Empty)
+        {
+            // Wardens that might be missing from initial seed
+            var missingWardens = new[]
+            {
+                new { Email = "warden_bhostel_am@nitc.ac.in", First = "Ashiq Muhammed", Last = "P E", Phone = "9483910501", Dept = "EED", Designation = "Warden - B Hostel" },
+            };
+            foreach (var w in missingWardens)
+            {
+                var userExists = await db.Users.AnyAsync(u => u.Email == w.Email);
+                if (!userExists)
+                {
+                    var wardenRoleId = await db.Roles.Where(r => r.Code == "WARDEN").Select(r => r.Id).FirstOrDefaultAsync();
+                    if (wardenRoleId != Guid.Empty)
+                    {
+                        var pwHash = "$2a$11$placeholder";
+                        await db.Database.ExecuteSqlAsync(
+                            $@"INSERT INTO users (userid, tenantid, email, firstname, lastname, passwordhash, department, designation, phone, isactive, createdat, updatedat)
+                               VALUES (gen_random_uuid(), {tenantId}, {w.Email}, {w.First}, {w.Last}, {pwHash}, {w.Dept}, {w.Designation}, {w.Phone}, true, NOW(), NOW())");
+                        // Get the newly created user ID and assign warden role
+                        var newUserId = await db.Users.Where(u => u.Email == w.Email).Select(u => u.Id).FirstOrDefaultAsync();
+                        if (newUserId != Guid.Empty)
+                        {
+                            await db.Database.ExecuteSqlAsync(
+                                $@"INSERT INTO userroles (userroleid, userid, roleid, assignedat, assignedby)
+                                   SELECT gen_random_uuid(), {newUserId}, {wardenRoleId}, NOW(), {newUserId}
+                                   WHERE NOT EXISTS (SELECT 1 FROM userroles WHERE userid = {newUserId} AND roleid = {wardenRoleId})");
+                        }
+                        Console.WriteLine($"[WardenImages] Inserted missing warden: {w.Email}");
+                    }
+                }
+            }
+        }
+
+        // Resolve paths: source folder is relative to solution root
+        // At runtime, ContentRootPath is the HostelMS.Api folder, so go up to find NITC-Hostels-Data
+        var apiDir = AppContext.BaseDirectory; // e.g. .../bin/Debug/net10.0/
+        // Walk up to find the workspace root (contains NITC-Hostels-Data)
+        var searchDir = new DirectoryInfo(apiDir);
+        string? sourceFolder = null;
+        for (int i = 0; i < 10; i++)
+        {
+            if (searchDir == null) break;
+            var candidate = Path.Combine(searchDir.FullName, "NITC-Hostels-Data", "Wardens");
+            if (Directory.Exists(candidate))
+            {
+                sourceFolder = candidate;
+                break;
+            }
+            searchDir = searchDir.Parent;
+        }
+
+        if (sourceFolder == null)
+        {
+            Console.WriteLine("[WardenImages] NITC-Hostels-Data/Wardens folder not found, skipping image seed.");
+            return;
+        }
+
+        // Destination: wwwroot/uploads/wardens/ (relative to content root)
+        // We need to find the wwwroot folder similarly
+        var wwwrootSearch = new DirectoryInfo(apiDir);
+        string? wwwrootPath = null;
+        for (int i = 0; i < 10; i++)
+        {
+            if (wwwrootSearch == null) break;
+            // Look for the HostelMS.Api/wwwroot folder
+            var candidate = Path.Combine(wwwrootSearch.FullName, "wwwroot");
+            if (Directory.Exists(candidate))
+            {
+                wwwrootPath = candidate;
+                break;
+            }
+            wwwrootSearch = wwwrootSearch.Parent;
+        }
+
+        if (wwwrootPath == null)
+        {
+            // Create wwwroot in the project directory (walk up from bin to find .csproj)
+            var projSearch = new DirectoryInfo(apiDir);
+            for (int i = 0; i < 10; i++)
+            {
+                if (projSearch == null) break;
+                if (projSearch.GetFiles("*.csproj").Length > 0)
+                {
+                    wwwrootPath = Path.Combine(projSearch.FullName, "wwwroot");
+                    Directory.CreateDirectory(wwwrootPath);
+                    break;
+                }
+                projSearch = projSearch.Parent;
+            }
+        }
+
+        if (wwwrootPath == null)
+        {
+            Console.WriteLine("[WardenImages] Could not locate wwwroot, skipping image seed.");
+            return;
+        }
+
+        var destFolder = Path.Combine(wwwrootPath, "uploads", "wardens");
+        Directory.CreateDirectory(destFolder);
+
+        int copied = 0, updated = 0;
+
+        foreach (var (email, sourceFile) in wardenImageMap)
+        {
+            var sourcePath = Path.Combine(sourceFolder, sourceFile);
+            if (!File.Exists(sourcePath))
+            {
+                Console.WriteLine($"[WardenImages] Source not found: {sourceFile}");
+                continue;
+            }
+
+            // Clean destination filename: email prefix + original extension
+            var emailSlug = email.Replace("@nitc.ac.in", "").Replace("@", "_");
+            var ext = Path.GetExtension(sourceFile).ToLowerInvariant();
+            // Normalize jfif to jpg
+            if (ext == ".jfif") ext = ".jpg";
+            var destFileName = $"{emailSlug}{ext}";
+            var destPath = Path.Combine(destFolder, destFileName);
+
+            // Copy if not already there or size differs
+            var srcInfo = new FileInfo(sourcePath);
+            var dstInfo = new FileInfo(destPath);
+            if (!dstInfo.Exists || dstInfo.Length != srcInfo.Length)
+            {
+                File.Copy(sourcePath, destPath, overwrite: true);
+                copied++;
+            }
+
+            // Update DB: set profileimageurl
+            var urlPath = $"/uploads/wardens/{destFileName}";
+            var emailLower = email.ToLowerInvariant();
+            var rowsAffected = await db.Database.ExecuteSqlAsync(
+                $"UPDATE users SET profileimageurl = {urlPath} WHERE LOWER(email) = {emailLower} AND (profileimageurl IS NULL OR profileimageurl != {urlPath})");
+            if (rowsAffected > 0) updated++;
+        }
+
+        Console.WriteLine($"[WardenImages] Done: {copied} images copied, {updated} DB records updated (of {wardenImageMap.Count} mapped).");
     }
 }

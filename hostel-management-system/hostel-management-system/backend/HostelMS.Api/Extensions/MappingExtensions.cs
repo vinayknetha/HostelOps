@@ -6,7 +6,7 @@ namespace HostelMS.Api.Extensions;
 public static class MappingExtensions
 {
     // User mappings
-    public static object ToDto(this User user, Tenant? tenant = null) => new
+    public static object ToDto(this User user, Tenant? tenant = null, string? hostelName = null) => new
     {
         user.Id,
         user.TenantId,
@@ -24,7 +24,10 @@ public static class MappingExtensions
         user.IsActive,
         user.LastLoginAt,
         user.AssignedHostelId,
-        AssignedHostel = user.AssignedHostel?.ToSimpleDto(),
+        AssignedHostel = hostelName != null
+            ? new { Name = hostelName }
+            : user.AssignedHostel != null ? user.AssignedHostel.ToSimpleDto() : null,
+        AssignedHostelName = hostelName,
         Roles = user.UserRoles.Select(ur => ur.Role?.ToDto()).Where(r => r != null),
         Tenant = tenant?.ToSimpleDto()
     };

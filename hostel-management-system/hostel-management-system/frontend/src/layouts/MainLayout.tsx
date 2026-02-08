@@ -57,10 +57,10 @@ const navigationItems = [
     roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN'],
   },
   {
-    label: 'Users',
-    icon: Icons.UserCog,
-    path: '/users',
-    roles: ['SUPER_ADMIN'],
+    label: 'Employees',
+    icon: Icons.UsersRound,
+    path: '/admin/employees',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
   },
   {
     label: 'Settings',
@@ -76,12 +76,6 @@ const adminNavItems = [
     label: 'Tenant Info',
     icon: Icons.Building,
     path: '/admin/tenant',
-    roles: ['TENANT_ADMIN'],
-  },
-  {
-    label: 'Employees',
-    icon: Icons.UsersRound,
-    path: '/admin/employees',
     roles: ['TENANT_ADMIN'],
   },
   {

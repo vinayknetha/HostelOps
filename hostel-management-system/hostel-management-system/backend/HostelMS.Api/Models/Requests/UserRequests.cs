@@ -10,7 +10,7 @@ public record CreateUserRequest(
     string? Department,
     string? Designation,
     Guid? AssignedHostelId,
-    List<string> RoleCodes
+    List<string>? RoleCodes
 );
 
 public record UpdateUserRequest(

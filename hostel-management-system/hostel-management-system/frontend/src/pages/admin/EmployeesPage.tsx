@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
-  Card, CardContent, Button, Badge, PageHeader, Spinner, Icons
+  Card, CardContent, Button, Badge, PageHeader, Spinner, Icons, cn
 } from '../../components/ui';
 import toast from 'react-hot-toast';
 import { authFetch } from '../../utils/authFetch';
@@ -20,6 +21,7 @@ interface Employee {
   lastLoginAt: string | null;
   roles: Array<{ id: string; code: string; name: string }>;
   assignedHostel?: { id: string; name: string } | null;
+  assignedHostelName?: string | null;
 }
 
 interface PaginationInfo {
@@ -27,6 +29,11 @@ interface PaginationInfo {
   pageSize: number;
   totalItems: number;
   totalPages: number;
+}
+
+interface Hostel {
+  hostelid: string;
+  hostelname: string;
 }
 
 const containerVariants = {
@@ -43,18 +50,38 @@ const itemVariants = {
 };
 
 const EmployeesPage: React.FC = () => {
+  const navigate = useNavigate();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [pagination, setPagination] = useState<PaginationInfo | null>(null);
+  const [stats, setStats] = useState<{ total: number; active: number; admins: number; hostelStaff: number } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 20;
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [showAddModal, setShowAddModal] = useState(false);
 
+  // Debounce searchQuery → debouncedSearch (400ms)
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+    }, 400);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [searchQuery]);
+
+  // Reset page to 1 whenever the resolved search term changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [debouncedSearch]);
+
+  // Main data-fetch effect — fires on page, filters, or resolved search term
   useEffect(() => {
     loadEmployees();
-  }, [currentPage, roleFilter, statusFilter]);
+  }, [currentPage, roleFilter, statusFilter, debouncedSearch]);
 
   const loadEmployees = async () => {
     setIsLoading(true);
@@ -64,7 +91,7 @@ const EmployeesPage: React.FC = () => {
         pageSize: pageSize.toString(),
       });
       
-      if (searchQuery) params.append('search', searchQuery);
+      if (debouncedSearch && debouncedSearch.length >= 3) params.append('search', debouncedSearch);
       if (roleFilter) params.append('role', roleFilter);
       if (statusFilter) params.append('isActive', statusFilter);
 
@@ -74,6 +101,7 @@ const EmployeesPage: React.FC = () => {
       if (data.success) {
         setEmployees(data.data || []);
         setPagination(data.pagination || null);
+        if (data.stats) setStats(data.stats);
       }
     } catch (error) {
       console.error('Failed to load employees:', error);
@@ -135,7 +163,7 @@ const EmployeesPage: React.FC = () => {
         title="Employees"
         description="Manage employees and their roles within your organization"
         actions={
-          <Button onClick={() => window.location.href = '/users'}>
+          <Button onClick={() => setShowAddModal(true)}>
             <Icons.UserPlus className="w-4 h-4 mr-2" />
             Add Employee
           </Button>
@@ -197,7 +225,7 @@ const EmployeesPage: React.FC = () => {
               <Icons.Users className="w-5 h-5 text-blue-600" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-slate-900 dark:text-white">{pagination?.totalItems || employees.length}</p>
+              <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats?.total ?? pagination?.totalItems ?? employees.length}</p>
               <p className="text-sm text-slate-500">Total Employees</p>
             </div>
           </CardContent>
@@ -208,7 +236,7 @@ const EmployeesPage: React.FC = () => {
               <Icons.UserCheck className="w-5 h-5 text-emerald-600" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-slate-900 dark:text-white">{employees.filter(e => e.isActive).length}</p>
+              <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats?.active ?? employees.filter(e => e.isActive).length}</p>
               <p className="text-sm text-slate-500">Active</p>
             </div>
           </CardContent>
@@ -220,7 +248,7 @@ const EmployeesPage: React.FC = () => {
             </div>
             <div>
               <p className="text-2xl font-bold text-slate-900 dark:text-white">
-                {employees.filter(e => e.roles.some(r => ['TENANT_ADMIN', 'HOSTEL_ADMIN'].includes(r.code))).length}
+                {stats?.admins ?? employees.filter(e => e.roles.some(r => ['TENANT_ADMIN', 'HOSTEL_ADMIN'].includes(r.code))).length}
               </p>
               <p className="text-sm text-slate-500">Admins</p>
             </div>
@@ -233,7 +261,7 @@ const EmployeesPage: React.FC = () => {
             </div>
             <div>
               <p className="text-2xl font-bold text-slate-900 dark:text-white">
-                {employees.filter(e => e.roles.some(r => ['WARDEN', 'CARETAKER'].includes(r.code))).length}
+                {stats?.hostelStaff ?? employees.filter(e => e.roles.some(r => ['WARDEN', 'CARETAKER'].includes(r.code))).length}
               </p>
               <p className="text-sm text-slate-500">Hostel Staff</p>
             </div>
@@ -269,7 +297,12 @@ const EmployeesPage: React.FC = () => {
                           {employee.firstName?.[0]}{employee.lastName?.[0]}
                         </div>
                         <div>
-                          <p className="font-medium text-slate-900 dark:text-white">{employee.fullName}</p>
+                          <button
+                            onClick={() => navigate(`/admin/employees/${employee.id}`)}
+                            className="font-medium text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 hover:underline text-left cursor-pointer"
+                          >
+                            {employee.fullName}
+                          </button>
                           <p className="text-sm text-slate-500">{employee.email}</p>
                           {employee.employeeId && (
                             <p className="text-xs text-slate-400 font-mono">{employee.employeeId}</p>
@@ -278,12 +311,7 @@ const EmployeesPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <div>
-                        <p className="text-slate-900 dark:text-white">{employee.department || '-'}</p>
-                        {employee.designation && (
-                          <p className="text-sm text-slate-500">{employee.designation}</p>
-                        )}
-                      </div>
+                      <p className="text-slate-900 dark:text-white">{employee.department || '-'}</p>
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex flex-wrap gap-1">
@@ -295,8 +323,8 @@ const EmployeesPage: React.FC = () => {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      {employee.assignedHostel ? (
-                        <span className="text-slate-900 dark:text-white">{employee.assignedHostel.name}</span>
+                      {(employee.assignedHostelName || employee.assignedHostel) ? (
+                        <span className="text-slate-900 dark:text-white">{employee.assignedHostelName || employee.assignedHostel?.name}</span>
                       ) : (
                         <span className="text-slate-400">-</span>
                       )}
@@ -353,7 +381,184 @@ const EmployeesPage: React.FC = () => {
           )}
         </CardContent>
       </Card>
+
+      {/* Add Employee Modal */}
+      {showAddModal && (
+        <AddEmployeeModal
+          onClose={() => setShowAddModal(false)}
+          onSave={() => loadEmployees()}
+        />
+      )}
     </motion.div>
+  );
+};
+
+/* ─── Add Employee Modal ─── */
+const AddEmployeeModal: React.FC<{ onClose: () => void; onSave: () => void }> = ({ onClose, onSave }) => {
+  const [formData, setFormData] = useState({
+    email: '',
+    firstname: '',
+    lastname: '',
+    phone: '',
+    department: '',
+    designation: '',
+    hostelid: '',
+    password: 'User@123',
+  });
+  const [isSaving, setIsSaving] = useState(false);
+  const [hostels, setHostels] = useState<Hostel[]>([]);
+  const [hostelSearch, setHostelSearch] = useState('');
+  const [showHostelDropdown, setShowHostelDropdown] = useState(false);
+
+  useEffect(() => {
+    authFetch('/api/v1/hostels')
+      .then(res => res.json())
+      .then(jsonData => {
+        const rawData = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
+        setHostels(rawData.map((h: any) => ({
+          hostelid: h.hostelid || h.id || '',
+          hostelname: h.hostelname || h.name || h.hostelName || '',
+        })));
+      })
+      .catch(err => console.error('Failed to fetch hostels:', err));
+  }, []);
+
+  const filteredHostels = hostels.filter(h =>
+    (h.hostelname || '').toLowerCase().includes(hostelSearch.toLowerCase())
+  );
+
+  const handleSelectHostel = (hostel: Hostel) => {
+    setFormData({ ...formData, hostelid: hostel.hostelid });
+    setHostelSearch(hostel.hostelname);
+    setShowHostelDropdown(false);
+  };
+
+  const handleSave = async () => {
+    if (!formData.email || !formData.firstname) {
+      toast.error('Email and First Name are required');
+      return;
+    }
+    setIsSaving(true);
+    try {
+      const response = await authFetch('/api/v1/users', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: formData.email,
+          password: formData.password,
+          firstName: formData.firstname,
+          lastName: formData.lastname,
+          phone: formData.phone || null,
+          department: formData.department || null,
+          designation: formData.designation || null,
+          assignedHostelId: formData.hostelid || null,
+          roleCodes: [],
+        }),
+      });
+      if (response.ok) {
+        toast.success('Employee created successfully');
+        onSave();
+        onClose();
+      } else {
+        const err = await response.json();
+        toast.error(err.error || 'Failed to create employee');
+      }
+    } catch {
+      toast.error('Failed to create employee');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="p-6 border-b border-neutral-200 dark:border-neutral-700">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-bold text-neutral-900 dark:text-white">Add New Employee</h2>
+            <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg">
+              <Icons.X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="p-6 space-y-4">
+          <div>
+            <label className="block text-sm font-medium mb-1">Email <span className="text-red-500">*</span></label>
+            <input type="email" value={formData.email} onChange={e => setFormData({ ...formData, email: e.target.value })}
+              placeholder="user@nitc.ac.in"
+              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">First Name <span className="text-red-500">*</span></label>
+              <input type="text" value={formData.firstname} onChange={e => setFormData({ ...formData, firstname: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Last Name</label>
+              <input type="text" value={formData.lastname} onChange={e => setFormData({ ...formData, lastname: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+            </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Phone</label>
+            <input type="text" value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })}
+              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium mb-1">Department</label>
+              <input type="text" value={formData.department} onChange={e => setFormData({ ...formData, department: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Designation</label>
+              <input type="text" value={formData.designation} onChange={e => setFormData({ ...formData, designation: e.target.value })}
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+            </div>
+          </div>
+          <div className="relative">
+            <label className="block text-sm font-medium mb-1">Assigned Hostel</label>
+            <div className="relative">
+              <input type="text" value={hostelSearch}
+                onChange={e => { setHostelSearch(e.target.value); setShowHostelDropdown(true); if (!e.target.value) setFormData({ ...formData, hostelid: '' }); }}
+                onFocus={() => setShowHostelDropdown(true)}
+                placeholder="Search hostel..."
+                className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+              <Icons.ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+            </div>
+            {showHostelDropdown && filteredHostels.length > 0 && (
+              <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg shadow-lg max-h-48 overflow-auto">
+                {filteredHostels.map(hostel => (
+                  <button key={hostel.hostelid} type="button" onClick={() => handleSelectHostel(hostel)}
+                    className={cn('w-full px-3 py-2 text-left hover:bg-neutral-100 dark:hover:bg-neutral-600 text-sm',
+                      formData.hostelid === hostel.hostelid && 'bg-primary-50 dark:bg-primary-900/20')}>
+                    {hostel.hostelname}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3">
+            <p className="text-sm text-amber-700 dark:text-amber-400">
+              <strong>Default Password:</strong> User@123 (user should change on first login)
+            </p>
+          </div>
+        </div>
+
+        <div className="p-6 border-t border-neutral-200 dark:border-neutral-700 flex gap-3 justify-end">
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={handleSave} disabled={isSaving}>
+            {isSaving ? 'Creating...' : 'Create Employee'}
+          </Button>
+        </div>
+      </motion.div>
+    </div>
   );
 };
 

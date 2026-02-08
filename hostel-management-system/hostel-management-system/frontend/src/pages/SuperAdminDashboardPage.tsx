@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Building2,
@@ -52,6 +52,8 @@ export function SuperAdminDashboardPage() {
   const [selectedTenantId, setSelectedTenantId] = useState(searchParams.get('tenantId') || '');
   const [selectedRole, setSelectedRole] = useState(searchParams.get('role') || '');
   const [activeOnly, setActiveOnly] = useState(true);
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState(searchTerm);
+  const searchDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Impersonation dialog
   const [impersonateUser, setImpersonateUser] = useState<UserSummaryDto | null>(null);
@@ -113,11 +115,25 @@ export function SuperAdminDashboardPage() {
     }
   }, []);
 
+  // Debounce searchTerm → debouncedSearchTerm (400ms)
+  useEffect(() => {
+    if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current);
+    searchDebounceRef.current = setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm);
+    }, 400);
+    return () => { if (searchDebounceRef.current) clearTimeout(searchDebounceRef.current); };
+  }, [searchTerm]);
+
+  // Reset page when debounced search changes
+  useEffect(() => {
+    setUserPagination((prev) => ({ ...prev, page: 1 }));
+  }, [debouncedSearchTerm]);
+
   useEffect(() => {
     if (activeTab === 'users') {
       loadUsers();
     }
-  }, [activeTab, userPagination.page]);
+  }, [activeTab, userPagination.page, selectedTenantId, selectedRole, activeOnly, debouncedSearchTerm]);
 
   const loadData = async () => {
     setIsLoading(true);
@@ -179,7 +195,7 @@ export function SuperAdminDashboardPage() {
 
     try {
       const response: PagedResponse<UserSummaryDto> = await superAdminService.getAllUsers({
-        searchTerm: searchTerm || undefined,
+        searchTerm: (debouncedSearchTerm && debouncedSearchTerm.length >= 3) ? debouncedSearchTerm : undefined,
         tenantId: selectedTenantId || undefined,
         role: selectedRole || undefined,
         isActive: activeOnly ? true : undefined,
@@ -673,7 +689,7 @@ function UsersTab({
             {/* Tenant Filter */}
             <select
               value={selectedTenantId}
-              onChange={(e) => setSelectedTenantId(e.target.value)}
+              onChange={(e) => { setSelectedTenantId(e.target.value); setPagination(prev => ({ ...prev, page: 1 })); }}
               className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent"
             >
               <option value="">All Tenants</option>
@@ -687,7 +703,7 @@ function UsersTab({
             {/* Role Filter */}
             <select
               value={selectedRole}
-              onChange={(e) => setSelectedRole(e.target.value)}
+              onChange={(e) => { setSelectedRole(e.target.value); setPagination(prev => ({ ...prev, page: 1 })); }}
               className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-900 text-gray-900 dark:text-white focus:ring-2 focus:ring-purple-500 focus:border-transparent"
             >
               <option value="">All Roles</option>
@@ -703,7 +719,7 @@ function UsersTab({
               <input
                 type="checkbox"
                 checked={activeOnly}
-                onChange={(e) => setActiveOnly(e.target.checked)}
+                onChange={(e) => { setActiveOnly(e.target.checked); setPagination(prev => ({ ...prev, page: 1 })); }}
                 className="rounded text-purple-600 focus:ring-purple-500"
               />
               <span className="text-sm text-gray-700 dark:text-gray-300">Active only</span>
@@ -749,6 +765,12 @@ function UsersTab({
                       User
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Department
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
+                      Hostel
+                    </th>
+                    <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
                       Tenant
                     </th>
                     <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 dark:text-gray-400 uppercase tracking-wider">
@@ -772,10 +794,13 @@ function UsersTab({
                         <div>
                           <div className="text-sm font-medium text-gray-900 dark:text-white">{user.fullName}</div>
                           <div className="text-sm text-gray-500 dark:text-gray-400">{user.email}</div>
-                          {user.department && (
-                            <div className="text-xs text-gray-400 dark:text-gray-500">{user.department}</div>
-                          )}
                         </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                        {user.department || '-'}
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700 dark:text-gray-300">
+                        {user.assignedHostelName || '-'}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 dark:text-gray-400">
                         {user.tenantName || '-'}

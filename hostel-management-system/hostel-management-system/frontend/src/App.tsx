@@ -37,6 +37,7 @@ const SuperAdminDashboardPage = lazy(() => import('./pages/SuperAdminDashboardPa
 const ApprovalConfigPage = lazy(() => import('./pages/admin/ApprovalConfigPage'));
 const TenantInfoPage = lazy(() => import('./pages/admin/TenantInfoPage'));
 const EmployeesPage = lazy(() => import('./pages/admin/EmployeesPage'));
+const EmployeeDetailPage = lazy(() => import('./pages/admin/EmployeeDetailPage'));
 
 // Query Client configuration
 const queryClient = new QueryClient({
@@ -214,11 +215,7 @@ const App: React.FC = () => {
                 <Route path="/amenities" element={<AmenitiesPage />} />
                 <Route
                   path="/users"
-                  element={
-                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN']}>
-                      <UsersPage />
-                    </ProtectedRoute>
-                  }
+                  element={<Navigate to="/admin/employees" replace />}
                 />
                 <Route path="/settings" element={<SettingsPage />} />
                 <Route path="/user-settings" element={<UserSettingsPage />} />
@@ -238,6 +235,14 @@ const App: React.FC = () => {
                   element={
                     <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN']}>
                       <EmployeesPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/employees/:id"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN']}>
+                      <EmployeeDetailPage />
                     </ProtectedRoute>
                   }
                 />

@@ -57,9 +57,9 @@ const UserDetailsModal: React.FC<{
   const handleToggleStatus = async () => {
     try {
       const userId = user.userid || user.id;
-      const response = await authFetch(`/api/v1/users/${userId}`, {
-        method: 'PUT',
-        body: JSON.stringify({ isactive: !isActive }),
+      const action = isActive ? 'deactivate' : 'activate';
+      const response = await authFetch(`/api/v1/users/${userId}/${action}`, {
+        method: 'POST',
       });
       if (response.ok) {
         toast.success(isActive ? 'User deactivated' : 'User activated');
@@ -188,10 +188,14 @@ const EditUserModal: React.FC<{
         const response = await authFetch('/api/v1/hostels');
         const jsonData = await response.json();
         // Handle wrapped responses
-        const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
-        setHostels(data);
+        const rawData = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
+        const mapped = rawData.map((h: any) => ({
+          hostelid: h.hostelid || h.id || '',
+          hostelname: h.hostelname || h.name || h.hostelName || '',
+        }));
+        setHostels(mapped);
         if ((user as any)?.hostelid) {
-          const currentHostel = data.find((h: Hostel) => h.hostelid === (user as any).hostelid);
+          const currentHostel = mapped.find((h: Hostel) => h.hostelid === (user as any).hostelid);
           if (currentHostel) {
             setHostelSearch(currentHostel.hostelname);
           }
@@ -204,7 +208,7 @@ const EditUserModal: React.FC<{
   }, [user]);
 
   const filteredHostels = hostels.filter(h => 
-    h.hostelname.toLowerCase().includes(hostelSearch.toLowerCase())
+    (h.hostelname || '').toLowerCase().includes(hostelSearch.toLowerCase())
   );
 
   if (!user) return null;
@@ -219,9 +223,17 @@ const EditUserModal: React.FC<{
     setIsSaving(true);
     try {
       const userId = user.userid || user.id;
+      const payload = {
+        firstName: formData.firstname,
+        lastName: formData.lastname,
+        phone: formData.phone || null,
+        department: formData.department || null,
+        designation: formData.designation || null,
+        assignedHostelId: formData.hostelid || null,
+      };
       const response = await authFetch(`/api/v1/users/${userId}`, {
         method: 'PUT',
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
       if (response.ok) {
         toast.success('User updated successfully');
@@ -382,8 +394,12 @@ const AddUserModal: React.FC<{
         const response = await authFetch('/api/v1/hostels');
         const jsonData = await response.json();
         // Handle wrapped responses
-        const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
-        setHostels(data);
+        const rawData = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
+        const mapped = rawData.map((h: any) => ({
+          hostelid: h.hostelid || h.id || '',
+          hostelname: h.hostelname || h.name || h.hostelName || '',
+        }));
+        setHostels(mapped);
       } catch (error) {
         console.error('Failed to fetch hostels:', error);
       }
@@ -392,7 +408,7 @@ const AddUserModal: React.FC<{
   }, []);
 
   const filteredHostels = hostels.filter(h => 
-    h.hostelname.toLowerCase().includes(hostelSearch.toLowerCase())
+    (h.hostelname || '').toLowerCase().includes(hostelSearch.toLowerCase())
   );
 
   const handleSelectHostel = (hostel: Hostel) => {
@@ -408,9 +424,20 @@ const AddUserModal: React.FC<{
     }
     setIsSaving(true);
     try {
+      const payload = {
+        email: formData.email,
+        password: formData.password,
+        firstName: formData.firstname,
+        lastName: formData.lastname,
+        phone: formData.phone || null,
+        department: formData.department || null,
+        designation: formData.designation || null,
+        assignedHostelId: formData.hostelid || null,
+        roleCodes: [],
+      };
       const response = await authFetch('/api/v1/users', {
         method: 'POST',
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
       if (response.ok) {
         toast.success('User created successfully');
@@ -612,7 +639,7 @@ const UsersPage: React.FC = () => {
         displayName: `${u.firstName || u.firstname || ''} ${u.lastName || u.lastname || ''}`.trim() || u.email,
         isActive: u.isActive ?? u.isactive ?? true,
         createdAt: u.createdAt || u.createdat,
-        roles: u.roles?.filter((r: string | null) => r) || [],
+        roles: (u.roles || []).map((r: any) => typeof r === 'string' ? r : (r?.code || r?.name || '')).filter(Boolean),
         department: u.department,
         designation: u.designation,
         phone: u.phone,

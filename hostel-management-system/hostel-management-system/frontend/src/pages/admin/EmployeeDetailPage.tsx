@@ -1,0 +1,524 @@
+import React, { useEffect, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  User, Mail, Phone, Building2, Shield, Calendar, MapPin, Briefcase,
+  ArrowLeft, Loader2, AlertCircle, Edit3, Save, X, Key, UserX, UserCheck,
+  ChevronDown, Trash2,
+} from 'lucide-react';
+import toast from 'react-hot-toast';
+import { authFetch } from '../../utils/authFetch';
+import { cn } from '../../components/ui';
+
+interface RoleDto {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+}
+
+interface EmployeeDto {
+  id: string;
+  tenantId: string;
+  email: string;
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  phone?: string;
+  employeeId?: string;
+  department?: string;
+  designation?: string;
+  profileImageUrl?: string;
+  isActive: boolean;
+  lastLoginAt?: string;
+  assignedHostelName?: string;
+  roles: RoleDto[];
+}
+
+interface Hostel {
+  hostelid: string;
+  hostelname: string;
+}
+
+const EmployeeDetailPage: React.FC = () => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const [employee, setEmployee] = useState<EmployeeDto | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  // Edit mode
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [formData, setFormData] = useState({
+    firstName: '',
+    lastName: '',
+    phone: '',
+    department: '',
+    designation: '',
+    hostelId: '',
+  });
+
+  // Hostel picker
+  const [hostels, setHostels] = useState<Hostel[]>([]);
+  const [hostelSearch, setHostelSearch] = useState('');
+  const [showHostelDropdown, setShowHostelDropdown] = useState(false);
+
+  // Action states
+  const [isToggling, setIsToggling] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  const loadEmployee = () => {
+    if (!id) return;
+    setLoading(true);
+    setError(null);
+    authFetch(`/api/v1/users/${id}`)
+      .then(res => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.json();
+      })
+      .then(json => {
+        const data = json?.data ?? json;
+        setEmployee(data);
+        setFormData({
+          firstName: data.firstName || '',
+          lastName: data.lastName || '',
+          phone: data.phone || '',
+          department: data.department || '',
+          designation: data.designation || '',
+          hostelId: '',
+        });
+        setHostelSearch(data.assignedHostelName || '');
+      })
+      .catch(err => setError(err.message || 'Failed to load employee'))
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => { loadEmployee(); }, [id]);
+
+  // Load hostels when entering edit mode
+  useEffect(() => {
+    if (!isEditing) return;
+    authFetch('/api/v1/hostels')
+      .then(res => res.json())
+      .then(jsonData => {
+        const rawData = Array.isArray(jsonData) ? jsonData : (jsonData?.data?.items || jsonData?.data || []);
+        setHostels(rawData.map((h: any) => ({
+          hostelid: h.hostelid || h.id || '',
+          hostelname: h.hostelname || h.name || h.hostelName || '',
+        })));
+      })
+      .catch(err => console.error('Failed to fetch hostels:', err));
+  }, [isEditing]);
+
+  const filteredHostels = hostels.filter(h =>
+    (h.hostelname || '').toLowerCase().includes(hostelSearch.toLowerCase())
+  );
+
+  const handleSelectHostel = (hostel: Hostel) => {
+    setFormData({ ...formData, hostelId: hostel.hostelid });
+    setHostelSearch(hostel.hostelname);
+    setShowHostelDropdown(false);
+  };
+
+  const handleSave = async () => {
+    setIsSaving(true);
+    try {
+      // Send empty GUID to clear hostel assignment, or the actual ID, or null to leave unchanged
+      const hostelIdToSend = formData.hostelId 
+        ? formData.hostelId 
+        : (hostelSearch === '' ? '00000000-0000-0000-0000-000000000000' : null);
+      
+      const response = await authFetch(`/api/v1/users/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          firstName: formData.firstName,
+          lastName: formData.lastName,
+          phone: formData.phone || null,
+          department: formData.department || null,
+          designation: formData.designation || null,
+          assignedHostelId: hostelIdToSend,
+        }),
+      });
+      if (response.ok) {
+        toast.success('Employee updated successfully');
+        setIsEditing(false);
+        loadEmployee();
+      } else {
+        toast.error('Failed to update employee');
+      }
+    } catch {
+      toast.error('Failed to update employee');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleCancelEdit = () => {
+    if (employee) {
+      setFormData({
+        firstName: employee.firstName || '',
+        lastName: employee.lastName || '',
+        phone: employee.phone || '',
+        department: employee.department || '',
+        designation: employee.designation || '',
+        hostelId: '',
+      });
+      setHostelSearch(employee.assignedHostelName || '');
+    }
+    setIsEditing(false);
+  };
+
+  const handleToggleStatus = async () => {
+    if (!employee) return;
+    setIsToggling(true);
+    try {
+      const action = employee.isActive ? 'deactivate' : 'activate';
+      const response = await authFetch(`/api/v1/users/${id}/${action}`, { method: 'POST' });
+      if (response.ok) {
+        toast.success(employee.isActive ? 'Employee deactivated' : 'Employee activated');
+        loadEmployee();
+      } else {
+        toast.error('Failed to update status');
+      }
+    } catch {
+      toast.error('Failed to update status');
+    } finally {
+      setIsToggling(false);
+    }
+  };
+
+  const handleResetPassword = async () => {
+    toast.success('Password reset link sent (feature coming soon)');
+  };
+
+  const handleDelete = async () => {
+    setIsDeleting(true);
+    try {
+      const response = await authFetch(`/api/v1/users/${id}`, { method: 'DELETE' });
+      if (response.ok) {
+        toast.success('Employee deleted');
+        navigate('/admin/employees');
+      } else {
+        toast.error('Failed to delete employee');
+      }
+    } catch {
+      toast.error('Failed to delete employee');
+    } finally {
+      setIsDeleting(false);
+      setShowDeleteConfirm(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <Loader2 className="w-8 h-8 animate-spin text-primary-600" />
+      </div>
+    );
+  }
+
+  if (error || !employee) {
+    return (
+      <div className="max-w-4xl mx-auto mt-12">
+        <button onClick={() => navigate('/admin/employees')} className="flex items-center gap-2 text-primary-600 hover:text-primary-700 mb-6">
+          <ArrowLeft className="w-4 h-4" /> Back to Employees
+        </button>
+        <div className="flex items-center gap-3 text-red-600 bg-red-50 dark:bg-red-900/20 rounded-lg p-4">
+          <AlertCircle className="w-5 h-5 flex-shrink-0" />
+          <p>{error || 'Employee not found'}</p>
+        </div>
+      </div>
+    );
+  }
+
+  const displayName = employee.fullName || `${employee.firstName || ''} ${employee.lastName || ''}`.trim() || 'User';
+  const initials = displayName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
+  const roleDisplay = employee.roles?.map(r => r.name || r.code).join(', ')?.replace(/_/g, ' ') || 'No Role';
+  const backendBase = import.meta.env.VITE_API_URL || 'http://localhost:5001';
+  const profileImgSrc = employee.profileImageUrl ? `${backendBase}${employee.profileImageUrl}` : null;
+
+  return (
+    <div className="max-w-4xl mx-auto">
+      {/* Back button */}
+      <button
+        onClick={() => navigate('/admin/employees')}
+        className="flex items-center gap-2 text-primary-600 hover:text-primary-700 mb-6 transition-colors"
+      >
+        <ArrowLeft className="w-4 h-4" /> Back to Employees
+      </button>
+
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="bg-white dark:bg-neutral-800 rounded-xl shadow-sm border border-neutral-200 dark:border-neutral-700 overflow-hidden"
+      >
+        {/* Header gradient */}
+        <div className="bg-gradient-to-r from-primary-600 to-primary-700 h-32 relative">
+          <div className="absolute -bottom-12 left-8">
+            {profileImgSrc ? (
+              <img
+                src={profileImgSrc}
+                alt={displayName}
+                className="w-24 h-24 rounded-full border-4 border-white dark:border-neutral-700 shadow-lg object-cover bg-white"
+              />
+            ) : (
+              <div className="w-24 h-24 rounded-full bg-white dark:bg-neutral-700 border-4 border-white dark:border-neutral-700 shadow-lg flex items-center justify-center">
+                <span className="text-3xl font-bold text-primary-600 dark:text-primary-400">{initials}</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <div className="pt-16 pb-6 px-8">
+          {/* Name, role badge, status */}
+          <div className="flex flex-col md:flex-row md:items-start md:justify-between mb-6">
+            <div>
+              <h2 className="text-2xl font-bold text-neutral-900 dark:text-white">{displayName}</h2>
+              <p className="text-neutral-500 dark:text-neutral-400">{employee.email}</p>
+            </div>
+            <div className="mt-4 md:mt-0 flex items-center gap-3 flex-wrap">
+              <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${
+                employee.isActive
+                  ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+                  : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
+              }`}>
+                {employee.isActive ? 'Active' : 'Inactive'}
+              </span>
+              <span className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-400 text-sm font-medium">
+                <Shield className="w-4 h-4" />
+                {roleDisplay}
+              </span>
+            </div>
+          </div>
+
+          {/* ── Action Buttons Bar ── */}
+          <div className="flex flex-wrap gap-3 mb-8 pb-6 border-b border-neutral-200 dark:border-neutral-700">
+            {!isEditing ? (
+              <button
+                onClick={() => setIsEditing(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-primary-300 text-primary-700 hover:bg-primary-50 dark:border-primary-700 dark:text-primary-400 dark:hover:bg-primary-900/20 transition-colors"
+              >
+                <Edit3 className="w-4 h-4" /> Edit Employee
+              </button>
+            ) : (
+              <>
+                <button
+                  onClick={handleSave}
+                  disabled={isSaving}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg bg-primary-600 text-white hover:bg-primary-700 disabled:opacity-50 transition-colors"
+                >
+                  <Save className="w-4 h-4" /> {isSaving ? 'Saving...' : 'Save Changes'}
+                </button>
+                <button
+                  onClick={handleCancelEdit}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-400 dark:hover:bg-neutral-700 transition-colors"
+                >
+                  <X className="w-4 h-4" /> Cancel
+                </button>
+              </>
+            )}
+            <button
+              onClick={handleResetPassword}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-700 dark:text-amber-400 dark:hover:bg-amber-900/20 transition-colors"
+            >
+              <Key className="w-4 h-4" /> Reset Password
+            </button>
+            <button
+              onClick={handleToggleStatus}
+              disabled={isToggling}
+              className={cn(
+                'inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border transition-colors',
+                employee.isActive
+                  ? 'border-red-300 text-red-700 hover:bg-red-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-900/20'
+                  : 'border-green-300 text-green-700 hover:bg-green-50 dark:border-green-700 dark:text-green-400 dark:hover:bg-green-900/20'
+              )}
+            >
+              {employee.isActive ? <UserX className="w-4 h-4" /> : <UserCheck className="w-4 h-4" />}
+              {isToggling ? 'Processing...' : employee.isActive ? 'Deactivate' : 'Activate'}
+            </button>
+            {!employee.isActive && (
+              <button
+                onClick={() => setShowDeleteConfirm(true)}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg border border-red-300 text-red-700 hover:bg-red-50 dark:border-red-700 dark:text-red-400 dark:hover:bg-red-900/20 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" /> Delete
+              </button>
+            )}
+          </div>
+
+          {/* Info grid */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {/* Left column — Personal Info */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold text-neutral-900 dark:text-white border-b border-neutral-200 dark:border-neutral-700 pb-2">
+                Personal Information
+              </h3>
+
+              {isEditing ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">First Name</label>
+                      <input type="text" value={formData.firstName} onChange={e => setFormData({ ...formData, firstName: e.target.value })}
+                        className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Last Name</label>
+                      <input type="text" value={formData.lastName} onChange={e => setFormData({ ...formData, lastName: e.target.value })}
+                        className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Phone</label>
+                    <input type="text" value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                      className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Department</label>
+                    <input type="text" value={formData.department} onChange={e => setFormData({ ...formData, department: e.target.value })}
+                      className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <InfoRow icon={<User className="w-5 h-5" />} label="Full Name" value={displayName} />
+                  <InfoRow icon={<Mail className="w-5 h-5" />} label="Email Address" value={employee.email} />
+                  {employee.phone && <InfoRow icon={<Phone className="w-5 h-5" />} label="Phone Number" value={employee.phone} />}
+                  {employee.department && <InfoRow icon={<Briefcase className="w-5 h-5" />} label="Department" value={employee.department} />}
+                  {employee.employeeId && <InfoRow icon={<User className="w-5 h-5" />} label="Employee ID" value={employee.employeeId} />}
+                </>
+              )}
+            </div>
+
+            {/* Right column — Account / Assignment */}
+            <div className="space-y-4">
+              <h3 className="text-lg font-semibold text-neutral-900 dark:text-white border-b border-neutral-200 dark:border-neutral-700 pb-2">
+                Account &amp; Assignment
+              </h3>
+
+              {isEditing ? (
+                <div className="space-y-4">
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Designation</label>
+                    <input type="text" value={formData.designation} onChange={e => setFormData({ ...formData, designation: e.target.value })}
+                      className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
+                  </div>
+                  <div className="relative">
+                    <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Assigned Hostel</label>
+                    <div className="relative">
+                      <input
+                        type="text"
+                        value={hostelSearch}
+                        onChange={e => { setHostelSearch(e.target.value); setShowHostelDropdown(true); if (!e.target.value) setFormData({ ...formData, hostelId: '' }); }}
+                        onFocus={() => setShowHostelDropdown(true)}
+                        placeholder="Search hostel... (leave empty for none)"
+                        className="w-full px-3 py-2 pr-16 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white"
+                      />
+                      {hostelSearch && (
+                        <button
+                          type="button"
+                          onClick={() => { setHostelSearch(''); setFormData({ ...formData, hostelId: '' }); setShowHostelDropdown(false); }}
+                          className="absolute right-8 top-1/2 -translate-y-1/2 p-1 hover:bg-neutral-200 dark:hover:bg-neutral-600 rounded"
+                          title="Clear hostel assignment"
+                        >
+                          <X className="w-4 h-4 text-neutral-500" />
+                        </button>
+                      )}
+                      <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-neutral-400" />
+                    </div>
+                    <p className="text-xs text-neutral-500 mt-1">Clear field to remove hostel assignment</p>
+                    {showHostelDropdown && filteredHostels.length > 0 && (
+                      <div className="absolute z-10 w-full mt-1 bg-white dark:bg-neutral-700 border border-neutral-300 dark:border-neutral-600 rounded-lg shadow-lg max-h-48 overflow-auto">
+                        {filteredHostels.map(hostel => (
+                          <button key={hostel.hostelid} type="button" onClick={() => handleSelectHostel(hostel)}
+                            className={cn('w-full px-3 py-2 text-left hover:bg-neutral-100 dark:hover:bg-neutral-600 text-sm',
+                              formData.hostelId === hostel.hostelid && 'bg-primary-50 dark:bg-primary-900/20')}>
+                            {hostel.hostelname}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <InfoRow icon={<Shield className="w-5 h-5" />} label="Role" value={roleDisplay} />
+                </div>
+              ) : (
+                <>
+                  <InfoRow icon={<Shield className="w-5 h-5" />} label="Role" value={roleDisplay} />
+                  <InfoRow icon={<Building2 className="w-5 h-5" />} label="Assigned Hostel" value={employee.assignedHostelName || 'Not Assigned'} />
+                  {employee.designation && <InfoRow icon={<MapPin className="w-5 h-5" />} label="Designation" value={employee.designation} />}
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-neutral-100 dark:bg-neutral-700 flex items-center justify-center">
+                      <Calendar className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />
+                    </div>
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-neutral-400">Account Status</p>
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                        employee.isActive
+                          ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-400'
+                          : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-400'
+                      }`}>
+                        {employee.isActive ? 'Active' : 'Inactive'}
+                      </span>
+                    </div>
+                  </div>
+                  {employee.lastLoginAt && (
+                    <InfoRow icon={<Calendar className="w-5 h-5" />} label="Last Login" value={new Date(employee.lastLoginAt).toLocaleString()} />
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Delete confirmation modal */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={() => setShowDeleteConfirm(false)}>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white dark:bg-neutral-800 rounded-xl shadow-xl max-w-md w-full p-6"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 rounded-full bg-red-100 dark:bg-red-900/30 flex items-center justify-center">
+                <Trash2 className="w-5 h-5 text-red-600" />
+              </div>
+              <h3 className="text-lg font-bold text-neutral-900 dark:text-white">Delete Employee</h3>
+            </div>
+            <p className="text-neutral-600 dark:text-neutral-400 mb-6">
+              Are you sure you want to permanently delete <strong>{displayName}</strong>? This action cannot be undone.
+            </p>
+            <div className="flex gap-3 justify-end">
+              <button onClick={() => setShowDeleteConfirm(false)}
+                className="px-4 py-2 text-sm font-medium rounded-lg border border-neutral-300 text-neutral-700 hover:bg-neutral-50 dark:border-neutral-600 dark:text-neutral-400 dark:hover:bg-neutral-700">
+                Cancel
+              </button>
+              <button onClick={handleDelete} disabled={isDeleting}
+                className="px-4 py-2 text-sm font-medium rounded-lg bg-red-600 text-white hover:bg-red-700 disabled:opacity-50">
+                {isDeleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+/* ─── tiny reusable row ─── */
+const InfoRow: React.FC<{ icon: React.ReactNode; label: string; value: string }> = ({ icon, label, value }) => (
+  <div className="flex items-center gap-3">
+    <div className="w-10 h-10 rounded-lg bg-neutral-100 dark:bg-neutral-700 flex items-center justify-center text-neutral-600 dark:text-neutral-400">
+      {icon}
+    </div>
+    <div>
+      <p className="text-sm text-neutral-500 dark:text-neutral-400">{label}</p>
+      <p className="font-medium text-neutral-900 dark:text-white">{value}</p>
+    </div>
+  </div>
+);
+
+export default EmployeeDetailPage;
