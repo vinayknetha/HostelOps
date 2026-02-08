@@ -1,0 +1,888 @@
+using Microsoft.EntityFrameworkCore;
+using HostelMS.Api.Data;
+
+namespace HostelMS.Api.Services;
+
+/// <summary>
+/// Seeds real NITC hostel data: hostels, room types, rooms, wardens, caretakers
+/// sourced from the official Hostel-details.xlsx spreadsheet.
+/// All operations are idempotent (safe to re-run).
+///
+/// DB Column Name Reference (differs from C# entity properties):
+///   hostels:    hostelid, hostelcode, hostelname, hosteltype, wardenid, caretakerid
+///   roomtypes:  roomtypeid, typecode, typename, defaulttariff
+///   rooms:      roomid, floornumber, blockname
+///   users:      userid, phone
+///   userroles:  userroleid, userid, roleid
+///   roles:      roleid, rolecode, rolename
+/// </summary>
+public static class HostelDataSeedService
+{
+    public static async Task SeedAsync(HostelDbContext db)
+    {
+        // Always clean up test hostels regardless of seed state
+        await DeleteTestHostels(db);
+
+        // Check if rooms have actually been seeded (not just the hostel record)
+        // F-HOSTEL having rooms means the full seed completed successfully
+        var fHostel = await db.Hostels.FirstOrDefaultAsync(h => h.Code == "F-HOSTEL");
+        if (fHostel != null)
+        {
+            var fRoomCount = await db.Rooms.CountAsync(r => r.HostelId == fHostel.Id);
+            if (fRoomCount > 100)
+            {
+                Console.WriteLine("[HostelSeed] Real hostel data already seeded, skipping.");
+                return;
+            }
+        }
+
+        Console.WriteLine("[HostelSeed] Seeding real NITC hostel data...");
+
+        var tenantId = await GetNitcTenantId(db);
+        if (tenantId == Guid.Empty)
+        {
+            Console.WriteLine("[HostelSeed] NITC tenant not found, skipping.");
+            return;
+        }
+
+        await SeedRoomTypes(db, tenantId);
+        await UpdateExistingHostels(db, tenantId);
+        await AddMissingHostels(db, tenantId);
+        await SeedWardens(db, tenantId);
+        await SeedCaretakers(db, tenantId);
+        await AssignStaffToHostels(db, tenantId);
+        await SeedRooms(db, tenantId);
+        await SeedHostelFloors(db, tenantId);
+
+        Console.WriteLine("[HostelSeed] Real NITC hostel data seeded successfully!");
+    }
+
+    private static async Task<Guid> GetNitcTenantId(HostelDbContext db)
+    {
+        var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Code == "NITC");
+        return tenant?.Id ?? Guid.Empty;
+    }
+
+    // ===================================================================
+    // ROOM TYPES
+    // ===================================================================
+    private static async Task SeedRoomTypes(HostelDbContext db, Guid tenantId)
+    {
+        var types = new (string code, string name, string desc, int occ, decimal price)[]
+        {
+            ("SINGLE",      "Single Room",           "Single occupancy room for one student",              1, 50m),
+            ("DOUBLE",      "Double Room",           "Double occupancy room for two students",             2, 75m),
+            ("TRIPLE",      "Triple Room",           "Triple occupancy room for three students",           3, 100m),
+            ("FOUR-SEATED", "Four Seated Room",      "Four occupancy room for four students",              4, 120m),
+            ("ATTACHED",    "Attached Bathroom",     "Room with attached private bathroom (Non-AC)",       1, 200m),
+            ("ATTACHED-AC", "Attached AC Room",      "Room with attached bathroom and air conditioning",   1, 500m),
+            ("GUEST",       "Guest Room",            "Guest room with attached bathroom",                  2, 300m),
+            ("GUEST-AC",    "Guest AC Room",         "Air-conditioned guest room with attached bathroom",  2, 800m),
+            ("WARDEN",      "Warden Room",           "Reserved room for hostel warden",                    1, 0m),
+            ("SPECIAL",     "Special / Office Room", "Office, store, common room, sick room, etc.",        0, 0m),
+        };
+
+        foreach (var (code, name, desc, occ, price) in types)
+        {
+            await db.Database.ExecuteSqlRawAsync($@"
+                INSERT INTO roomtypes (roomtypeid, tenantid, typecode, typename, description, maxoccupancy, defaulttariff, isactive, createdat)
+                SELECT gen_random_uuid(), '{tenantId}', '{code}', '{name}', '{desc}', {occ}, {price}, true, NOW()
+                WHERE NOT EXISTS (SELECT 1 FROM roomtypes WHERE tenantid = '{tenantId}' AND typecode = '{code}');
+            ");
+        }
+        Console.WriteLine("  [HostelSeed] Room types seeded");
+    }
+
+    // ===================================================================
+    // UPDATE EXISTING HOSTELS
+    // ===================================================================
+    private static async Task UpdateExistingHostels(HostelDbContext db, Guid tenantId)
+    {
+        var tid = tenantId.ToString();
+
+        // G Hostel (code GH in DB) — Central Campus Boys, 228 rooms
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET
+                hostelname = 'G Hostel', hosteltype = 1, totalrooms = 228, totalbeds = 228,
+                description = 'Central Campus boys hostel. 4 floors, 228 rooms: 211 single, 3 double, 7 guest (attached). Facilities: WiFi, water purifier, CCTV, gym, common room.',
+                contactemail = 'ghostel@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'GH';
+        ");
+
+        // A Hostel — 141 rooms, 2 floors
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 141, totalbeds = 339,
+                description = 'Central Campus boys hostel (1960s REC era + 2004 extension). 2 floors, 141 rooms: 107 triple, 5 double, 4 attached. Capacity 465 students.',
+                contactemail = 'warden_ahostel@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'A-HOSTEL';
+        ");
+
+        // B Hostel — 141 rooms, 3 floors
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 141, totalbeds = 359,
+                description = 'Central Campus boys hostel. 3 floors (GF:48, 1F:47, 2F:45). 141 rooms: 113 triple, 5 double, 3 attached. Common: water purifier, geyser, washing machine, CCTV, gym.',
+                contactemail = 'warden_bhostel@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'B-HOSTEL';
+        ");
+
+        // C Hostel — 141 rooms, 3 floors
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 141, totalbeds = 350,
+                description = 'Central Campus boys hostel. 3 floors. 141 rooms: 110 triple, 5 double, 4 attached. Common: water purifier, washing machine, CCTV, basketball ground.',
+                contactemail = 'warden_chostel@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'C-HOSTEL';
+        ");
+
+        // D Hostel — 190 rooms, 3 floors
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 190, totalbeds = 190,
+                description = 'Central Campus boys hostel. 3 floors (GF:59, 1F:66, 2F:63). 190 rooms: 171 single, 3 attached. Common: water purifier, geyser, CCTV, common room.',
+                contactemail = 'warden_dhostel@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'D-HOSTEL';
+        ");
+
+        // E Hostel — 189 rooms, 3 floors
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 189, totalbeds = 189,
+                description = 'Central Campus boys hostel. 3 floors (GF:56, 1F:66, 2F:66). 189 rooms: 172 single. Common: water purifier, CCTV, lift, common room.',
+                contactemail = 'warden_ehostel@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'E-HOSTEL';
+        ");
+
+        // PG-I — 170 rooms, 3 floors
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 170, totalbeds = 170,
+                description = 'Central Campus PG hostel. 3 floors. 170 rooms: 157 single, 1 attached. Common: water purifier, geyser, housekeeping.',
+                contactemail = 'warden_pg1hostel@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'PG-I';
+        ");
+
+        // PG-II — 129 rooms, 3 floors
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 129, totalbeds = 129,
+                description = 'Central Campus PG hostel. 3 floors. 129 rooms: 116 single, 2 attached AC, 3 attached non-AC. Common: water purifier, geyser, common room.',
+                contactemail = 'warden_pg2hostel@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'PG-II';
+        ");
+
+        // MBH-1 — 499 rooms, 7 floors, 3 buildings
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 499, totalbeds = 499,
+                description = 'West Campus MHB-I. 3 buildings, 7 floors. 499 single rooms with shared bathroom. Common: LAN, water purifier, geyser, CCTV, lift, gym, laundry.',
+                contactemail = 'warden_mhb1@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'MBH-1';
+        ");
+
+        // MBH-2 — 1602 rooms, 7 buildings A-G, all double
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 1602, totalbeds = 3204,
+                description = 'West Campus MHB-II. 7 blocks (A:590, B:112, C:96, D:190, E:96, F:96, G:422). All double occupancy. Common: WiFi, CCTV, gym, study room, TV room, indoor sports.',
+                contactemail = 'warden_mhb2@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'MBH-2';
+        ");
+
+        // LH — 334 rooms, 5 blocks
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 334, totalbeds = 448,
+                description = 'West Campus ladies hostel. 4 blocks + recreation centre. 334 rooms: 233 single, 15 double, 1 triple, 55 four-seated. 10 guest rooms, library, gym.',
+                contactemail = 'warden_lhhostel@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'LH';
+        ");
+
+        // MHL — 516 rooms, 9 floors, double
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET totalrooms = 516, totalbeds = 1032,
+                description = 'West Campus mega ladies hostel (MLH). 9 floors. 516 double rooms with shared bathroom. 5 guest rooms (1 AC). Common: WiFi, water purifier, recreation, CCTV, lift, 2 mess halls.',
+                contactemail = 'warden_mhl@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'MHL';
+        ");
+
+        // GHL → Guest Hostel
+        await db.Database.ExecuteSqlRawAsync($@"
+            UPDATE hostels SET
+                hostelname = 'Guest Hostel (GHL)', hosteltype = 3, totalrooms = 50, totalbeds = 100,
+                description = 'Central Campus guest hostel. Temporary accommodation for guests and visitors.',
+                contactemail = 'warden_ghl@nitc.ac.in'
+            WHERE tenantid = '{tid}' AND hostelcode = 'GHL';
+        ");
+
+        Console.WriteLine("  [HostelSeed] Existing hostels updated with real data");
+    }
+
+    // ===================================================================
+    // ADD MISSING HOSTELS
+    // ===================================================================
+    private static async Task AddMissingHostels(HostelDbContext db, Guid tenantId)
+    {
+        var tid = tenantId.ToString();
+
+        // F Hostel: 2 buildings (F1, F2), 3 floors each, 211 rooms
+        await db.Database.ExecuteSqlRawAsync($@"
+            INSERT INTO hostels (hostelid, tenantid, hostelcode, hostelname, hosteltype, description, address, totalrooms, totalbeds, contactphone, contactemail, isactive, createdat)
+            SELECT gen_random_uuid(), '{tid}', 'F-HOSTEL', 'F Hostel', 1,
+                'Central Campus boys hostel. 2 buildings (F1:105, F2:106), 3 floors each. 211 single rooms. Common: WiFi, water purifier, CCTV, security, incinerator.',
+                'NIT Campus, Kozhikode', 211, 211, '0495-2286210', 'warden_fhostel@nitc.ac.in', true, NOW()
+            WHERE NOT EXISTS (SELECT 1 FROM hostels WHERE tenantid = '{tid}' AND hostelcode = 'F-HOSTEL');
+        ");
+
+        // MBA Hostel: 3 blocks + entrance, 225 rooms
+        await db.Database.ExecuteSqlRawAsync($@"
+            INSERT INTO hostels (hostelid, tenantid, hostelcode, hostelname, hosteltype, description, address, totalrooms, totalbeds, contactphone, contactemail, isactive, createdat)
+            SELECT gen_random_uuid(), '{tid}', 'MBA-HOSTEL', 'MBA Hostel', 2,
+                'West Campus ladies hostel. 3 blocks (A:64, B:64, C:72) + entrance (25). 225 rooms: 184 double, 15 single AC (intl), 10 guest. Common: WiFi, laundry, CCTV, security.',
+                'NIT Campus, Kozhikode', 225, 394, '0495-2286223', 'warden_mbahostel@nitc.ac.in', true, NOW()
+            WHERE NOT EXISTS (SELECT 1 FROM hostels WHERE tenantid = '{tid}' AND hostelcode = 'MBA-HOSTEL');
+        ");
+
+        Console.WriteLine("  [HostelSeed] Missing hostels added (F Hostel, MBA Hostel)");
+    }
+
+    // ===================================================================
+    // DELETE TEST HOSTELS
+    // ===================================================================
+    private static async Task DeleteTestHostels(HostelDbContext db)
+    {
+        // Delete rooms first (respecting bookingrooms FK), then the hostel itself
+        await db.Database.ExecuteSqlRawAsync(@"
+            DELETE FROM rooms WHERE hostelid IN (SELECT hostelid FROM hostels WHERE hostelcode = 'V-Hostel')
+              AND NOT EXISTS (SELECT 1 FROM bookingrooms br WHERE br.roomid = rooms.roomid);
+            DELETE FROM hostels WHERE hostelcode = 'V-Hostel'
+              AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.hostelid = hostels.hostelid);
+        ");
+        Console.WriteLine("  [HostelSeed] Test hostels cleaned up");
+    }
+
+    // ===================================================================
+    // SEED WARDENS
+    // ===================================================================
+    private static async Task SeedWardens(HostelDbContext db, Guid tenantId)
+    {
+        var tid = tenantId.ToString();
+        await db.Database.ExecuteSqlRawAsync($@"
+            DO $$
+            DECLARE tid UUID := '{tid}';
+            DECLARE warden_role UUID;
+            BEGIN
+                SELECT roleid INTO warden_role FROM roles WHERE rolecode = 'WARDEN' AND tenantid = tid LIMIT 1;
+                IF warden_role IS NULL THEN
+                    RAISE NOTICE 'WARDEN role not found, skipping';
+                    RETURN;
+                END IF;
+
+                INSERT INTO users (userid, tenantid, email, firstname, lastname, passwordhash, department, designation, phone, isactive, createdat, updatedat)
+                VALUES
+                    (gen_random_uuid(), tid, 'warden_ahostel_sm@nitc.ac.in', 'Subhasis',  'Mandal',        '$2a$11$placeholder', 'CHED',  'Warden - A Hostel',                   '9564000810', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_ahostel_sf@nitc.ac.in', 'Shareef',   'M',             '$2a$11$placeholder', 'PHY',   'Warden - A Hostel (Co-Convenor)',     '9633919891', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_bhostel_pd@nitc.ac.in', 'Pranesh',   'Das',           '$2a$11$placeholder', 'CSED',  'Warden - B Hostel',                   '8787897693', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_chostel_ms@nitc.ac.in', 'Muniyandi', 'Sankaralingam', '$2a$11$placeholder', 'CHY',   'Warden - C Hostel',                   '9003586778', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_chostel_ds@nitc.ac.in', 'Devesh',    'Shukla',        '$2a$11$placeholder', 'EED',   'Warden - C Hostel',                   '8009819147', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_dhostel_sd@nitc.ac.in', 'Sudev',     'Das',           '$2a$11$placeholder', 'CHED',  'Warden - D Hostel',                   '9402331995', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_ehostel_lk@nitc.ac.in', 'Lalit',     'Kumar',         '$2a$11$placeholder', 'ECED',  'Warden - E Hostel',                   '8590244396', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_fhostel_kk@nitc.ac.in', 'Kiruthiga', 'K',             '$2a$11$placeholder', 'DAP',   'Warden - F Hostel',                   '7708037240', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_ghl_ss@nitc.ac.in',     'Samiksha',  'Srichandan',    '$2a$11$placeholder', 'DAP',   'Warden - GHL',                        '8114685970', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_pg1_nt@nitc.ac.in',     'Nehem',     'Tudu',          '$2a$11$placeholder', 'MAT',   'Warden - PG1',                        '8137061940', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_pg2_bk@nitc.ac.in',     'Basil',     'Kuriachen',     '$2a$11$placeholder', 'MED',   'Warden - PG2 (Convenor Central)',     '9947187133', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhb1_rv@nitc.ac.in',    'R.',        'Vijayakumar',   '$2a$11$placeholder', 'MAT',   'Warden - MHB 1',                      '9597321989', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhb2a_sc@nitc.ac.in',   'Sudarshan', 'Chakravarthy',  '$2a$11$placeholder', 'CSED',  'Warden - MHB 2 A Block',              '9866103571', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhb2a_nk@nitc.ac.in',   'Noel Jacob','Kaleekkal',     '$2a$11$placeholder', 'CHED',  'Warden - MHB 2 A Block',              '8754557380', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhb2a_st@nitc.ac.in',   'Srinivasa', 'T M',           '$2a$11$placeholder', 'CSED',  'Warden - MHB 2 A Block',              '9446810142', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhb2b_sn@nitc.ac.in',   'Suresh Kumar','Nadupuri',    '$2a$11$placeholder', 'MAT',   'Warden - MHB 2 B Block (Convener)',   '9447053309', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhb2cf_rk@nitc.ac.in',  'Ravindra',  'Kumar',         '$2a$11$placeholder', 'SOBT',  'Warden - MHB 2 C&F Block',            '9556213211', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhb2de_mk@nitc.ac.in',  'Madhavan',  'K',             '$2a$11$placeholder', 'CED',   'Warden - MHB 2 D&E Block',            '8987105797', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhb2g_sb@nitc.ac.in',   'Sharu',     'B K',           '$2a$11$placeholder', 'MED',   'Warden - MHB 2 G Block',              '8286350004', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhb2g_aa@nitc.ac.in',   'Allen',     'Anilkumar',     '$2a$11$placeholder', 'MED',   'Warden - MHB 2 G Block',              '7709790452', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_lh_lr@nitc.ac.in',      'Lintu',     'Rajan',         '$2a$11$placeholder', 'ECED',  'Warden - LH (Convenor Ladies)',       '9495807919', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_lh_tv@nitc.ac.in',      'T.',        'Veni',          '$2a$11$placeholder', 'CSED',  'Warden - LH',                         '9894613178', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhl_sp@nitc.ac.in',     'Seethalakshmi','P',          '$2a$11$placeholder', 'CED',   'Warden - MHL',                        '9442259922', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mhl_sm@nitc.ac.in',     'Shreelakshmi','M P',         '$2a$11$placeholder', 'EED',   'Warden - MHL/MBA',                    '9656586586', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'warden_mba_mm@nitc.ac.in',     'Manju',     'Mahipalan',     '$2a$11$placeholder', 'CED',   'Warden - MBA Hostel',                 '9446142355', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'chiefwarden@nitc.ac.in',       'K.',        'Haribabu',      '$2a$11$placeholder', 'CHED',  'Chairperson / Chief Warden',          '9495224777', true, NOW(), NOW())
+                ON CONFLICT (tenantid, email) DO NOTHING;
+
+                -- Assign WARDEN role
+                INSERT INTO userroles (userroleid, userid, roleid)
+                SELECT gen_random_uuid(), u.userid, warden_role
+                FROM users u
+                WHERE u.tenantid = tid
+                  AND (u.email LIKE 'warden_%@nitc.ac.in' OR u.email = 'chiefwarden@nitc.ac.in')
+                  AND NOT EXISTS (SELECT 1 FROM userroles ur WHERE ur.userid = u.userid AND ur.roleid = warden_role);
+            END $$;
+        ");
+        Console.WriteLine("  [HostelSeed] 26 wardens seeded");
+    }
+
+    // ===================================================================
+    // SEED CARETAKERS
+    // ===================================================================
+    private static async Task SeedCaretakers(HostelDbContext db, Guid tenantId)
+    {
+        var tid = tenantId.ToString();
+        await db.Database.ExecuteSqlRawAsync($@"
+            DO $$
+            DECLARE tid UUID := '{tid}';
+            DECLARE caretaker_role UUID;
+            BEGIN
+                SELECT roleid INTO caretaker_role FROM roles WHERE rolecode = 'CARETAKER' AND tenantid = tid LIMIT 1;
+                IF caretaker_role IS NULL THEN
+                    RAISE NOTICE 'CARETAKER role not found, skipping';
+                    RETURN;
+                END IF;
+
+                INSERT INTO users (userid, tenantid, email, firstname, lastname, passwordhash, department, designation, phone, isactive, createdat, updatedat)
+                VALUES
+                    (gen_random_uuid(), tid, 'ct_savitha@nitc.ac.in',   'Savitha',   'P K',         '$2a$11$placeholder', 'Hostel Office', 'Caretaker - MBA Hostel',           '9496891675', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'ct_sreelatha@nitc.ac.in', 'Sreelatha', 'K',           '$2a$11$placeholder', 'Hostel Office', 'Caretaker - GHL/FHL',              '9539479000', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'ct_mujesh@nitc.ac.in',    'Mujesh',    'K M',         '$2a$11$placeholder', 'Hostel Office', 'Caretaker - MHB-2',                '8848036672', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'ct_vijin@nitc.ac.in',     'Vijin',     'P',           '$2a$11$placeholder', 'Hostel Office', 'Caretaker - MHB-2',                '9645654992', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'ct_rajasree@nitc.ac.in',  'Rajasree',  'K T',         '$2a$11$placeholder', 'Hostel Office', 'Caretaker - Ladies Hostel',         '8589810218', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'ct_jubin@nitc.ac.in',     'Jubin',     'M',           '$2a$11$placeholder', 'Hostel Office', 'Caretaker - MHB I',                '8136910173', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'ct_prahul@nitc.ac.in',    'Prahul',    'E',           '$2a$11$placeholder', 'Hostel Office', 'Caretaker - Central Campus',        '9400391189', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'ct_sreejisha@nitc.ac.in', 'Sreejisha', 'P T',         '$2a$11$placeholder', 'Hostel Office', 'Caretaker - Mega Ladies Hostel',    '8075102961', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'ct_sajin@nitc.ac.in',     'Sajin',     'Padikkottil', '$2a$11$placeholder', 'Hostel Office', 'Caretaker - Central Campus',        '8848465005', true, NOW(), NOW())
+                ON CONFLICT (tenantid, email) DO NOTHING;
+
+                INSERT INTO userroles (userroleid, userid, roleid)
+                SELECT gen_random_uuid(), u.userid, caretaker_role
+                FROM users u
+                WHERE u.tenantid = tid
+                  AND u.email LIKE 'ct_%@nitc.ac.in'
+                  AND NOT EXISTS (SELECT 1 FROM userroles ur WHERE ur.userid = u.userid AND ur.roleid = caretaker_role);
+            END $$;
+        ");
+        Console.WriteLine("  [HostelSeed] 9 caretakers seeded");
+    }
+
+    // ===================================================================
+    // ASSIGN STAFF TO HOSTELS
+    // ===================================================================
+    private static async Task AssignStaffToHostels(HostelDbContext db, Guid tenantId)
+    {
+        var tid = tenantId.ToString();
+        await db.Database.ExecuteSqlRawAsync($@"
+            DO $$
+            DECLARE tid UUID := '{tid}';
+            BEGIN
+                -- Wardens
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_ahostel_sm@nitc.ac.in' AND tenantid = tid LIMIT 1) WHERE hostelcode = 'A-HOSTEL' AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_bhostel_pd@nitc.ac.in' AND tenantid = tid LIMIT 1) WHERE hostelcode = 'B-HOSTEL' AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_chostel_ms@nitc.ac.in' AND tenantid = tid LIMIT 1) WHERE hostelcode = 'C-HOSTEL' AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_dhostel_sd@nitc.ac.in' AND tenantid = tid LIMIT 1) WHERE hostelcode = 'D-HOSTEL' AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_ehostel_lk@nitc.ac.in' AND tenantid = tid LIMIT 1) WHERE hostelcode = 'E-HOSTEL' AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_fhostel_kk@nitc.ac.in' AND tenantid = tid LIMIT 1) WHERE hostelcode = 'F-HOSTEL' AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_ghl_ss@nitc.ac.in'     AND tenantid = tid LIMIT 1) WHERE hostelcode IN ('GH','GHL') AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_pg1_nt@nitc.ac.in'     AND tenantid = tid LIMIT 1) WHERE hostelcode = 'PG-I'    AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_pg2_bk@nitc.ac.in'     AND tenantid = tid LIMIT 1) WHERE hostelcode = 'PG-II'   AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_mhb1_rv@nitc.ac.in'    AND tenantid = tid LIMIT 1) WHERE hostelcode = 'MBH-1'   AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_mhb2a_sc@nitc.ac.in'   AND tenantid = tid LIMIT 1) WHERE hostelcode = 'MBH-2'   AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_lh_lr@nitc.ac.in'      AND tenantid = tid LIMIT 1) WHERE hostelcode = 'LH'      AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_mhl_sp@nitc.ac.in'     AND tenantid = tid LIMIT 1) WHERE hostelcode = 'MHL'     AND tenantid = tid AND wardenid IS NULL;
+                UPDATE hostels SET wardenid = (SELECT userid FROM users WHERE email = 'warden_mba_mm@nitc.ac.in'     AND tenantid = tid LIMIT 1) WHERE hostelcode = 'MBA-HOSTEL' AND tenantid = tid AND wardenid IS NULL;
+
+                -- Caretakers
+                UPDATE hostels SET caretakerid = (SELECT userid FROM users WHERE email = 'ct_prahul@nitc.ac.in' AND tenantid = tid LIMIT 1)
+                    WHERE hostelcode IN ('A-HOSTEL','B-HOSTEL','C-HOSTEL','D-HOSTEL','E-HOSTEL','PG-I','PG-II') AND tenantid = tid AND caretakerid IS NULL;
+                UPDATE hostels SET caretakerid = (SELECT userid FROM users WHERE email = 'ct_sreelatha@nitc.ac.in' AND tenantid = tid LIMIT 1)
+                    WHERE hostelcode IN ('GH','GHL','F-HOSTEL') AND tenantid = tid AND caretakerid IS NULL;
+                UPDATE hostels SET caretakerid = (SELECT userid FROM users WHERE email = 'ct_mujesh@nitc.ac.in' AND tenantid = tid LIMIT 1)
+                    WHERE hostelcode = 'MBH-2' AND tenantid = tid AND caretakerid IS NULL;
+                UPDATE hostels SET caretakerid = (SELECT userid FROM users WHERE email = 'ct_jubin@nitc.ac.in' AND tenantid = tid LIMIT 1)
+                    WHERE hostelcode = 'MBH-1' AND tenantid = tid AND caretakerid IS NULL;
+                UPDATE hostels SET caretakerid = (SELECT userid FROM users WHERE email = 'ct_rajasree@nitc.ac.in' AND tenantid = tid LIMIT 1)
+                    WHERE hostelcode = 'LH' AND tenantid = tid AND caretakerid IS NULL;
+                UPDATE hostels SET caretakerid = (SELECT userid FROM users WHERE email = 'ct_sreejisha@nitc.ac.in' AND tenantid = tid LIMIT 1)
+                    WHERE hostelcode = 'MHL' AND tenantid = tid AND caretakerid IS NULL;
+                UPDATE hostels SET caretakerid = (SELECT userid FROM users WHERE email = 'ct_savitha@nitc.ac.in' AND tenantid = tid LIMIT 1)
+                    WHERE hostelcode = 'MBA-HOSTEL' AND tenantid = tid AND caretakerid IS NULL;
+            END $$;
+        ");
+        Console.WriteLine("  [HostelSeed] Wardens and caretakers assigned to hostels");
+    }
+
+    // ===================================================================
+    // ROOM GENERATION
+    // ===================================================================
+    private static async Task SeedRooms(HostelDbContext db, Guid tenantId)
+    {
+        var hostelRoomPlans = GetHostelRoomPlans();
+
+        foreach (var plan in hostelRoomPlans)
+        {
+            var hostel = await db.Hostels.FirstOrDefaultAsync(h => h.Code == plan.HostelCode && h.TenantId == tenantId);
+            if (hostel == null)
+            {
+                Console.WriteLine($"  [HostelSeed] {plan.HostelCode}: hostel not found in DB, skipping");
+                continue;
+            }
+
+            var existingRoomCount = await db.Rooms.CountAsync(r => r.HostelId == hostel.Id);
+            if (existingRoomCount >= plan.TotalExpectedRooms / 2)
+            {
+                Console.WriteLine($"  [HostelSeed] {plan.HostelCode}: already has {existingRoomCount} rooms, skipping");
+                continue;
+            }
+
+            // Delete old placeholder rooms (if they're test data)
+            if (existingRoomCount > 0 && existingRoomCount < plan.TotalExpectedRooms / 2)
+            {
+                await db.Database.ExecuteSqlRawAsync($@"
+                    DELETE FROM rooms
+                    WHERE hostelid = '{hostel.Id}'
+                      AND roomid NOT IN (SELECT roomid FROM bookingrooms);
+                ");
+            }
+
+            // Generate rooms per floor
+            foreach (var floor in plan.Floors)
+            {
+                var roomTypeId = await GetRoomTypeId(db, tenantId, floor.RoomTypeCode);
+                if (roomTypeId == Guid.Empty)
+                {
+                    Console.WriteLine($"  [HostelSeed] WARNING: Room type {floor.RoomTypeCode} not found");
+                    continue;
+                }
+
+                var prefix = string.IsNullOrEmpty(floor.Block)
+                    ? $"{plan.HostelCode}-"
+                    : $"{floor.Block}-";
+
+                await db.Database.ExecuteSqlRawAsync($@"
+                    INSERT INTO rooms (roomid, tenantid, hostelid, roomtypeid, roomnumber, floornumber, blockname, bedcount, currentoccupancy, status, amenities, isactive, createdat, updatedat)
+                    SELECT
+                        gen_random_uuid(),
+                        '{tenantId}',
+                        '{hostel.Id}',
+                        '{roomTypeId}',
+                        '{prefix}' || {floor.FloorNumber} || LPAD(s::text, 2, '0'),
+                        {floor.FloorNumber},
+                        {(floor.Block != null ? $"'{floor.Block}'" : "NULL")},
+                        {floor.BedCount},
+                        0,
+                        'Available',
+                        '{floor.Amenities ?? "[]"}',
+                        true,
+                        NOW(),
+                        NOW()
+                    FROM generate_series(1, {floor.Count}) AS s
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM rooms r2
+                        WHERE r2.hostelid = '{hostel.Id}'
+                          AND r2.roomnumber = '{prefix}' || {floor.FloorNumber} || LPAD(s::text, 2, '0')
+                    );
+                ");
+            }
+
+            // Special rooms
+            foreach (var special in plan.SpecialRooms)
+            {
+                var roomTypeId = await GetRoomTypeId(db, tenantId, special.RoomTypeCode);
+                if (roomTypeId == Guid.Empty) continue;
+
+                await db.Database.ExecuteSqlRawAsync($@"
+                    INSERT INTO rooms (roomid, tenantid, hostelid, roomtypeid, roomnumber, floornumber, blockname, bedcount, currentoccupancy, status, notes, isreservedforwarden, isactive, createdat, updatedat)
+                    SELECT
+                        gen_random_uuid(), '{tenantId}', '{hostel.Id}', '{roomTypeId}',
+                        '{special.RoomNumber}', {special.Floor},
+                        {(special.Block != null ? $"'{special.Block}'" : "NULL")},
+                        {special.BedCount}, 0, 'Available', '{special.Notes}', {(special.IsWardenRoom ? "true" : "false")}, true, NOW(), NOW()
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM rooms r2
+                        WHERE r2.hostelid = '{hostel.Id}'
+                          AND r2.roomnumber = '{special.RoomNumber}'
+                    );
+                ");
+            }
+
+            var newCount = await db.Rooms.CountAsync(r => r.HostelId == hostel.Id);
+            Console.WriteLine($"  [HostelSeed] {plan.HostelCode}: {newCount} rooms created");
+        }
+    }
+
+    private static async Task<Guid> GetRoomTypeId(HostelDbContext db, Guid tenantId, string code)
+    {
+        var rt = await db.RoomTypes.FirstOrDefaultAsync(r => r.Code == code && r.TenantId == tenantId);
+        return rt?.Id ?? Guid.Empty;
+    }
+
+    // ===================================================================
+    // HOSTEL FLOORS
+    // ===================================================================
+    private static async Task SeedHostelFloors(HostelDbContext db, Guid tenantId)
+    {
+        var floorData = new (string Code, int Floors)[]
+        {
+            ("GH", 4), ("A-HOSTEL", 2), ("B-HOSTEL", 3), ("C-HOSTEL", 3),
+            ("D-HOSTEL", 3), ("E-HOSTEL", 3), ("F-HOSTEL", 3), ("PG-I", 3), ("PG-II", 3),
+            ("MBH-1", 7), ("MBH-2", 9), ("LH", 4), ("MHL", 9), ("MBA-HOSTEL", 4)
+        };
+
+        foreach (var (code, floors) in floorData)
+        {
+            var hostel = await db.Hostels.FirstOrDefaultAsync(h => h.Code == code && h.TenantId == tenantId);
+            if (hostel == null) continue;
+
+            // hostelfloors uses 'id' not a custom pk name
+            for (int f = 0; f <= floors; f++)
+            {
+                var floorName = f == 0 ? "Ground Floor" : $"Floor {f}";
+                await db.Database.ExecuteSqlRawAsync($@"
+                    INSERT INTO hostelfloors (id, tenantid, hostelid, floornumber, floorname, displayorder, isactive, createdat, updatedat)
+                    SELECT gen_random_uuid(), '{tenantId}', '{hostel.Id}', {f}, '{floorName}', {f}, true, NOW(), NOW()
+                    WHERE NOT EXISTS (
+                        SELECT 1 FROM hostelfloors WHERE hostelid = '{hostel.Id}' AND floornumber = {f}
+                    );
+                ");
+            }
+        }
+        Console.WriteLine("  [HostelSeed] Hostel floors seeded");
+    }
+
+    // ====================================================================
+    // ROOM PLAN DATA
+    // ====================================================================
+
+    private record FloorPlan(int FloorNumber, int Count, string RoomTypeCode, int BedCount, string? Block = null, string? Amenities = null);
+    private record SpecialRoom(string RoomNumber, string RoomTypeCode, int Floor, int BedCount, string Notes, bool IsWardenRoom = false, string? Block = null);
+    private record HostelRoomPlan(string HostelCode, int TotalExpectedRooms, FloorPlan[] Floors, SpecialRoom[] SpecialRooms);
+
+    private static HostelRoomPlan[] GetHostelRoomPlans()
+    {
+        var std = @"[""Bed"",""Cupboard"",""Study Table"",""Chair"",""Fan"",""Light"",""Plug Point""]";
+        var lan = @"[""Bed"",""Cupboard"",""Study Table"",""Chair"",""Fan"",""Light"",""Plug Point"",""LAN""]";
+        var mhb = @"[""Cot"",""Cupboard"",""Study Table"",""Chair"",""Ceiling Fan"",""Lights"",""Plug Points"",""WiFi Router""]";
+
+        return new[]
+        {
+            // G Hostel: 4 floors, 228 rooms
+            new HostelRoomPlan("GH", 228, new[]
+            {
+                new FloorPlan(0, 39, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0,  2, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(0,  2, "GUEST",  2, Amenities: std),
+                new FloorPlan(1, 65, "SINGLE", 1, Amenities: std),
+                new FloorPlan(1,  1, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(1,  3, "GUEST",  2, Amenities: std),
+                new FloorPlan(2, 68, "SINGLE", 1, Amenities: std),
+                new FloorPlan(2,  2, "GUEST",  2, Amenities: std),
+                new FloorPlan(3, 39, "SINGLE", 1, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("GH-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("GH-CMN", "SPECIAL", 0, 0, "Common Room"),
+                new SpecialRoom("GH-OFC", "SPECIAL", 0, 0, "Office Room"),
+                new SpecialRoom("GH-SICK", "SPECIAL", 0, 0, "Sick Room"),
+                new SpecialRoom("GH-STF", "SPECIAL", 0, 0, "Staff Room"),
+            }),
+
+            // A Hostel: 2 floors, 141 rooms
+            new HostelRoomPlan("A-HOSTEL", 141, new[]
+            {
+                new FloorPlan(0, 35, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(0,  3, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(0,  2, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(0,  2, "ATTACHED", 1, Block: "New Block", Amenities: std),
+                new FloorPlan(1, 72, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(1,  2, "DOUBLE", 2, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("A-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("A-CMN", "SPECIAL", 0, 0, "Common Room"),
+                new SpecialRoom("A-VIS", "GUEST", 0, 1, "Visitors Room"),
+                new SpecialRoom("A-CMP", "SPECIAL", 0, 0, "Computer Room"),
+                new SpecialRoom("A-STD", "SPECIAL", 0, 0, "Study Room"),
+            }),
+
+            // B Hostel: 3 floors, 141 rooms
+            new HostelRoomPlan("B-HOSTEL", 141, new[]
+            {
+                new FloorPlan(0, 38, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(0,  3, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(0,  2, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(1, 42, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(1,  1, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(1,  1, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(2, 39, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(2,  1, "DOUBLE", 2, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("B-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("B-CMN", "SPECIAL", 0, 0, "Common Room"),
+                new SpecialRoom("B-VIS", "GUEST", 0, 1, "Visitors Room"),
+                new SpecialRoom("B-CMP", "SPECIAL", 0, 0, "Computer Room"),
+                new SpecialRoom("B-OFC", "SPECIAL", 0, 0, "Office Room"),
+            }),
+
+            // C Hostel: 3 floors, 141 rooms
+            new HostelRoomPlan("C-HOSTEL", 141, new[]
+            {
+                new FloorPlan(0, 38, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(0,  3, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(0,  2, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(1, 43, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(1,  1, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(1,  2, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(2, 42, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(2,  1, "DOUBLE", 2, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("C-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("C-CMN", "SPECIAL", 0, 0, "Common Room"),
+                new SpecialRoom("C-VIS", "GUEST", 0, 1, "Visitors Room"),
+                new SpecialRoom("C-OFC", "SPECIAL", 0, 0, "Office Room"),
+            }),
+
+            // D Hostel: 3 floors, 190 rooms
+            new HostelRoomPlan("D-HOSTEL", 190, new[]
+            {
+                new FloorPlan(0, 55, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0,  1, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(1, 63, "SINGLE", 1, Amenities: std),
+                new FloorPlan(1,  1, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(2, 60, "SINGLE", 1, Amenities: std),
+                new FloorPlan(2,  1, "ATTACHED", 1, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("D-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("D-CMN", "SPECIAL", 0, 0, "Common Room"),
+                new SpecialRoom("D-OFC", "SPECIAL", 0, 0, "Office Room"),
+            }),
+
+            // E Hostel: 3 floors, 189 rooms
+            new HostelRoomPlan("E-HOSTEL", 189, new[]
+            {
+                new FloorPlan(0, 54, "SINGLE", 1, Amenities: std),
+                new FloorPlan(1, 65, "SINGLE", 1, Amenities: std),
+                new FloorPlan(2, 65, "SINGLE", 1, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("E-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("E-OFC", "SPECIAL", 0, 0, "Office Room"),
+                new SpecialRoom("E-CMN", "SPECIAL", 0, 0, "Common Room"),
+            }),
+
+            // F Hostel: 2 buildings, 211 rooms
+            new HostelRoomPlan("F-HOSTEL", 211, new[]
+            {
+                new FloorPlan(0, 33, "SINGLE", 1, Block: "F1", Amenities: lan),
+                new FloorPlan(1, 37, "SINGLE", 1, Block: "F1", Amenities: lan),
+                new FloorPlan(2, 35, "SINGLE", 1, Block: "F1", Amenities: lan),
+                new FloorPlan(0, 34, "SINGLE", 1, Block: "F2", Amenities: lan),
+                new FloorPlan(1, 36, "SINGLE", 1, Block: "F2", Amenities: lan),
+                new FloorPlan(2, 36, "SINGLE", 1, Block: "F2", Amenities: lan),
+            }, new[]
+            {
+                new SpecialRoom("F-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("F-SICK", "SPECIAL", 0, 0, "Sick Room"),
+                new SpecialRoom("F-GST1", "GUEST", 0, 2, "Guest Room 1"),
+                new SpecialRoom("F-GST2", "GUEST", 0, 2, "Guest Room 2"),
+                new SpecialRoom("F-OFC", "SPECIAL", 0, 0, "Office Room"),
+            }),
+
+            // PG-I: 3 floors, 170 rooms
+            new HostelRoomPlan("PG-I", 170, new[]
+            {
+                new FloorPlan(0, 56, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0,  1, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(1, 55, "SINGLE", 1, Amenities: std),
+                new FloorPlan(2, 53, "SINGLE", 1, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("PG1-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("PG1-CMN", "SPECIAL", 0, 0, "Common Room"),
+                new SpecialRoom("PG1-OFC", "SPECIAL", 0, 0, "Office Room"),
+                new SpecialRoom("PG1-VIS", "GUEST", 0, 1, "Visitors Room"),
+            }),
+
+            // PG-II: 3 floors, 129 rooms
+            new HostelRoomPlan("PG-II", 129, new[]
+            {
+                new FloorPlan(0, 39, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0,  1, "ATTACHED-AC", 1, Amenities: std),
+                new FloorPlan(1, 40, "SINGLE", 1, Amenities: std),
+                new FloorPlan(1,  1, "ATTACHED-AC", 1, Amenities: std),
+                new FloorPlan(1,  1, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(2, 38, "SINGLE", 1, Amenities: std),
+                new FloorPlan(2,  2, "ATTACHED", 1, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("PG2-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("PG2-CMN", "SPECIAL", 0, 0, "Common Room"),
+                new SpecialRoom("PG2-OFC", "SPECIAL", 0, 0, "Office Room"),
+                new SpecialRoom("PG2-GST", "GUEST", 0, 2, "Guest Room"),
+            }),
+
+            // MBH-1: 7 floors, 499 rooms
+            new HostelRoomPlan("MBH-1", 499, new[]
+            {
+                new FloorPlan(0, 56, "SINGLE", 1, Amenities: std),
+                new FloorPlan(1, 56, "SINGLE", 1, Amenities: std),
+                new FloorPlan(2, 84, "SINGLE", 1, Amenities: std),
+                new FloorPlan(3, 84, "SINGLE", 1, Amenities: std),
+                new FloorPlan(4, 84, "SINGLE", 1, Amenities: std),
+                new FloorPlan(5, 84, "SINGLE", 1, Amenities: std),
+                new FloorPlan(6, 28, "SINGLE", 1, Amenities: std),
+                new FloorPlan(7, 14, "SINGLE", 1, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("MBH1-WDN", "WARDEN", 0, 1, "Warden Room", true),
+            }),
+
+            // MBH-2: 7 blocks, 1602 rooms (all double)
+            new HostelRoomPlan("MBH-2", 1602, new[]
+            {
+                // Block A: 9 floors ≈ 590
+                new FloorPlan(0, 64, "DOUBLE", 2, Block: "A", Amenities: mhb),
+                new FloorPlan(1, 64, "DOUBLE", 2, Block: "A", Amenities: mhb),
+                new FloorPlan(2, 66, "DOUBLE", 2, Block: "A", Amenities: mhb),
+                new FloorPlan(3, 66, "DOUBLE", 2, Block: "A", Amenities: mhb),
+                new FloorPlan(4, 66, "DOUBLE", 2, Block: "A", Amenities: mhb),
+                new FloorPlan(5, 66, "DOUBLE", 2, Block: "A", Amenities: mhb),
+                new FloorPlan(6, 66, "DOUBLE", 2, Block: "A", Amenities: mhb),
+                new FloorPlan(7, 66, "DOUBLE", 2, Block: "A", Amenities: mhb),
+                new FloorPlan(8, 66, "DOUBLE", 2, Block: "A", Amenities: mhb),
+                // Block B: 7 floors ≈ 112
+                new FloorPlan(0, 16, "DOUBLE", 2, Block: "B", Amenities: mhb),
+                new FloorPlan(1, 16, "DOUBLE", 2, Block: "B", Amenities: mhb),
+                new FloorPlan(2, 16, "DOUBLE", 2, Block: "B", Amenities: mhb),
+                new FloorPlan(3, 16, "DOUBLE", 2, Block: "B", Amenities: mhb),
+                new FloorPlan(4, 16, "DOUBLE", 2, Block: "B", Amenities: mhb),
+                new FloorPlan(5, 16, "DOUBLE", 2, Block: "B", Amenities: mhb),
+                new FloorPlan(6, 16, "DOUBLE", 2, Block: "B", Amenities: mhb),
+                // Block C: 6 floors ≈ 96
+                new FloorPlan(0, 16, "DOUBLE", 2, Block: "C", Amenities: mhb),
+                new FloorPlan(1, 16, "DOUBLE", 2, Block: "C", Amenities: mhb),
+                new FloorPlan(2, 16, "DOUBLE", 2, Block: "C", Amenities: mhb),
+                new FloorPlan(3, 16, "DOUBLE", 2, Block: "C", Amenities: mhb),
+                new FloorPlan(4, 16, "DOUBLE", 2, Block: "C", Amenities: mhb),
+                new FloorPlan(5, 16, "DOUBLE", 2, Block: "C", Amenities: mhb),
+                // Block D: 7 floors ≈ 190
+                new FloorPlan(0, 22, "DOUBLE", 2, Block: "D", Amenities: mhb),
+                new FloorPlan(1, 24, "DOUBLE", 2, Block: "D", Amenities: mhb),
+                new FloorPlan(2, 24, "DOUBLE", 2, Block: "D", Amenities: mhb),
+                new FloorPlan(3, 24, "DOUBLE", 2, Block: "D", Amenities: mhb),
+                new FloorPlan(4, 24, "DOUBLE", 2, Block: "D", Amenities: mhb),
+                new FloorPlan(5, 24, "DOUBLE", 2, Block: "D", Amenities: mhb),
+                new FloorPlan(6, 24, "DOUBLE", 2, Block: "D", Amenities: mhb),
+                new FloorPlan(7, 24, "DOUBLE", 2, Block: "D", Amenities: mhb),
+                // Block E: 6 floors ≈ 96
+                new FloorPlan(0, 16, "DOUBLE", 2, Block: "E", Amenities: mhb),
+                new FloorPlan(1, 16, "DOUBLE", 2, Block: "E", Amenities: mhb),
+                new FloorPlan(2, 16, "DOUBLE", 2, Block: "E", Amenities: mhb),
+                new FloorPlan(3, 16, "DOUBLE", 2, Block: "E", Amenities: mhb),
+                new FloorPlan(4, 16, "DOUBLE", 2, Block: "E", Amenities: mhb),
+                new FloorPlan(5, 16, "DOUBLE", 2, Block: "E", Amenities: mhb),
+                // Block F: 6 floors ≈ 96
+                new FloorPlan(0, 16, "DOUBLE", 2, Block: "F", Amenities: mhb),
+                new FloorPlan(1, 16, "DOUBLE", 2, Block: "F", Amenities: mhb),
+                new FloorPlan(2, 16, "DOUBLE", 2, Block: "F", Amenities: mhb),
+                new FloorPlan(3, 16, "DOUBLE", 2, Block: "F", Amenities: mhb),
+                new FloorPlan(4, 16, "DOUBLE", 2, Block: "F", Amenities: mhb),
+                new FloorPlan(5, 16, "DOUBLE", 2, Block: "F", Amenities: mhb),
+                // Block G: 7 floors ≈ 422
+                new FloorPlan(0, 59, "DOUBLE", 2, Block: "G", Amenities: mhb),
+                new FloorPlan(1, 67, "DOUBLE", 2, Block: "G", Amenities: mhb),
+                new FloorPlan(2, 70, "DOUBLE", 2, Block: "G", Amenities: mhb),
+                new FloorPlan(3, 70, "DOUBLE", 2, Block: "G", Amenities: mhb),
+                new FloorPlan(4, 70, "DOUBLE", 2, Block: "G", Amenities: mhb),
+                new FloorPlan(5, 70, "DOUBLE", 2, Block: "G", Amenities: mhb),
+                new FloorPlan(6, 16, "DOUBLE", 2, Block: "G", Amenities: mhb),
+            }, new[]
+            {
+                new SpecialRoom("MBH2-D-WDN", "WARDEN", 0, 1, "D Block Warden Room", true, "D"),
+                new SpecialRoom("MBH2-G-WDN", "WARDEN", 0, 1, "G Block Warden Room", true, "G"),
+                new SpecialRoom("MBH2-D-GST", "GUEST", 0, 2, "D Block Guest Room", Block: "D"),
+            }),
+
+            // LH: 4 blocks, 334 rooms
+            new HostelRoomPlan("LH", 334, new[]
+            {
+                // Block I
+                new FloorPlan(0, 11, "SINGLE", 1, Block: "Block-I", Amenities: std),
+                new FloorPlan(1, 14, "SINGLE", 1, Block: "Block-I", Amenities: std),
+                new FloorPlan(2, 14, "SINGLE", 1, Block: "Block-I", Amenities: std),
+                // Block II
+                new FloorPlan(0, 23, "SINGLE", 1, Block: "Block-II", Amenities: std),
+                new FloorPlan(1, 24, "SINGLE", 1, Block: "Block-II", Amenities: std),
+                new FloorPlan(2, 24, "SINGLE", 1, Block: "Block-II", Amenities: std),
+                // Block III
+                new FloorPlan(0, 15, "FOUR-SEATED", 4, Block: "Block-III", Amenities: std),
+                new FloorPlan(1, 20, "FOUR-SEATED", 4, Block: "Block-III", Amenities: std),
+                new FloorPlan(1, 27, "SINGLE", 1, Block: "Block-III", Amenities: std),
+                new FloorPlan(2, 20, "FOUR-SEATED", 4, Block: "Block-III", Amenities: std),
+                new FloorPlan(2, 28, "SINGLE", 1, Block: "Block-III", Amenities: std),
+                new FloorPlan(3, 15, "DOUBLE", 2, Block: "Block-III", Amenities: std),
+                new FloorPlan(3, 36, "SINGLE", 1, Block: "Block-III", Amenities: std),
+                new FloorPlan(3,  1, "TRIPLE", 3, Block: "Block-III", Amenities: std),
+                // Block IV
+                new FloorPlan(1, 8, "SINGLE", 1, Block: "Block-IV", Amenities: std),
+                new FloorPlan(2, 12, "SINGLE", 1, Block: "Block-IV", Amenities: std),
+                new FloorPlan(3, 12, "SINGLE", 1, Block: "Block-IV", Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("LH-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("LH-GST1", "GUEST", 0, 2, "Guest Room 1"),
+                new SpecialRoom("LH-GST2", "GUEST", 0, 2, "Guest Room 2"),
+                new SpecialRoom("LH-GST3", "GUEST", 0, 2, "Guest Room 3"),
+                new SpecialRoom("LH-LIB", "SPECIAL", 0, 0, "Library"),
+                new SpecialRoom("LH-CMN", "SPECIAL", 0, 0, "Common Room"),
+                new SpecialRoom("LH-CMP", "SPECIAL", 0, 0, "Computer Room"),
+            }),
+
+            // MHL: 9 floors, 516 rooms (double)
+            new HostelRoomPlan("MHL", 516, new[]
+            {
+                new FloorPlan(0, 37, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(1, 58, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(2, 60, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(3, 65, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(4, 66, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(5, 66, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(6, 66, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(7, 66, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(8, 16, "DOUBLE", 2, Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("MHL-SICK1", "SPECIAL", 0, 0, "Sick Room 1"),
+                new SpecialRoom("MHL-SICK2", "SPECIAL", 0, 0, "Sick Room 2"),
+                new SpecialRoom("MHL-SICK3", "SPECIAL", 0, 0, "Sick Room 3"),
+                new SpecialRoom("MHL-GST1", "GUEST", 0, 2, "Guest Room 1"),
+                new SpecialRoom("MHL-GST2", "GUEST", 0, 2, "Guest Room 2"),
+                new SpecialRoom("MHL-GST3", "GUEST", 0, 2, "Guest Room 3"),
+                new SpecialRoom("MHL-GST-AC", "GUEST-AC", 0, 2, "Guest Room AC"),
+                new SpecialRoom("MHL-CMP", "SPECIAL", 0, 0, "Computer Room"),
+                new SpecialRoom("MHL-CMN", "SPECIAL", 0, 0, "Common Room"),
+            }),
+
+            // MBA Hostel: 3 blocks + entrance, 225 rooms
+            new HostelRoomPlan("MBA-HOSTEL", 225, new[]
+            {
+                // Block A
+                new FloorPlan(0, 16, "DOUBLE", 2, Block: "A", Amenities: std),
+                new FloorPlan(1, 16, "DOUBLE", 2, Block: "A", Amenities: std),
+                new FloorPlan(2, 16, "DOUBLE", 2, Block: "A", Amenities: std),
+                new FloorPlan(3, 16, "DOUBLE", 2, Block: "A", Amenities: std),
+                // Block B
+                new FloorPlan(0, 16, "DOUBLE", 2, Block: "B", Amenities: std),
+                new FloorPlan(1, 16, "DOUBLE", 2, Block: "B", Amenities: std),
+                new FloorPlan(2, 16, "DOUBLE", 2, Block: "B", Amenities: std),
+                new FloorPlan(3, 16, "DOUBLE", 2, Block: "B", Amenities: std),
+                // Block C
+                new FloorPlan(0, 14, "DOUBLE", 2, Block: "C", Amenities: std),
+                new FloorPlan(0,  4, "ATTACHED", 2, Block: "C", Amenities: std),
+                new FloorPlan(1, 14, "DOUBLE", 2, Block: "C", Amenities: std),
+                new FloorPlan(1,  4, "ATTACHED", 2, Block: "C", Amenities: std),
+                new FloorPlan(2, 18, "DOUBLE", 2, Block: "C", Amenities: std),
+                new FloorPlan(3, 18, "DOUBLE", 2, Block: "C", Amenities: std),
+                // Entrance / International
+                new FloorPlan(0, 15, "ATTACHED-AC", 1, Block: "Intl", Amenities: std),
+                new FloorPlan(0,  1, "GUEST-AC", 2, Block: "Entrance", Amenities: std),
+            }, new[]
+            {
+                new SpecialRoom("MBA-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("MBA-CMN", "SPECIAL", 0, 0, "Common Room"),
+                new SpecialRoom("MBA-STD", "SPECIAL", 0, 0, "Study Room"),
+                new SpecialRoom("MBA-REC", "SPECIAL", 0, 0, "Recreation Room"),
+                new SpecialRoom("MBA-MESS", "SPECIAL", 0, 0, "Mess"),
+            }),
+        };
+    }
+}

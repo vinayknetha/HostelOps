@@ -27,6 +27,7 @@ public static class DatabaseMigrationService
         await EnsureHostelsImageUrlColumn(db);
         await SeedAmenitiesData(db);
         await RemoveSuperAdminFromTenantAdmin(db);
+        await HostelDataSeedService.SeedAsync(db);
 
         Console.WriteLine("Database schema updated, roles seeded, duplicates removed");
     }
