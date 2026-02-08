@@ -402,7 +402,7 @@ describe('API Types', () => {
 
   it('should export HostelDto type', () => {
     const hostel: import('./api').HostelDto = {
-      id: 1,
+      id: '1',
       name: 'Test Hostel',
       code: 'TH',
       type: 'Faculty',

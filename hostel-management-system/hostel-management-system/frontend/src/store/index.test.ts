@@ -364,7 +364,7 @@ describe('HostelStore', () => {
 
   describe('setHostels', () => {
     it('should set hostels array', () => {
-      const mockHostels = [createMockHostel(), createMockHostel({ id: 2, name: 'Hostel 2' })];
+      const mockHostels = [createMockHostel(), createMockHostel({ id: '2', name: 'Hostel 2' })];
       useHostelStore.getState().setHostels(mockHostels);
 
       expect(useHostelStore.getState().hostels).toEqual(mockHostels);

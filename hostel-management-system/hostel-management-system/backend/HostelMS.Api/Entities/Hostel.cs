@@ -15,6 +15,8 @@ public class Hostel : TenantEntity
     public int TotalBeds { get; set; }
     public Guid? WardenId { get; set; }
     public Guid? CaretakerId { get; set; }
+    public Guid? ConvenerId { get; set; }
+    public Campus? Campus { get; set; }
     public string? ContactPhone { get; set; }
     public string? ContactEmail { get; set; }
     public decimal? Latitude { get; set; }
@@ -24,10 +26,12 @@ public class Hostel : TenantEntity
     public virtual Tenant? Tenant { get; set; }
     public virtual User? Warden { get; set; }
     public virtual User? Caretaker { get; set; }
+    public virtual User? Convener { get; set; }
     public virtual ICollection<Room> Rooms { get; set; } = new List<Room>();
     public virtual ICollection<Booking> Bookings { get; set; } = new List<Booking>();
     public virtual ICollection<HostelAmenity> HostelAmenities { get; set; } = new List<HostelAmenity>();
     public virtual ICollection<HostelFloor> Floors { get; set; } = new List<HostelFloor>();
+    public virtual ICollection<HostelWarden> HostelWardens { get; set; } = new List<HostelWarden>();
 }
 
 public class RoomType : TenantEntity

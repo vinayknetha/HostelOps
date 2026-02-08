@@ -23,11 +23,26 @@ public static class HostelDataSeedService
         // Always clean up test hostels regardless of seed state
         await DeleteTestHostels(db);
 
-        // Always remove non-essential users (keep only 27 wardens + 3 admins = 30)
+        // Always remove non-essential users (keep wardens + conveners + admins)
         await PruneNonEssentialUsers(db);
 
         // Always ensure warden profile images are set
         await SeedWardenProfileImages(db);
+
+        // Always ensure hostel-warden junction table is populated
+        var tenantIdForWardens = await GetNitcTenantId(db);
+        if (tenantIdForWardens != Guid.Empty)
+        {
+            await SeedHostelWardens(db, tenantIdForWardens);
+        }
+
+        // Always ensure convener role + users exist (even after initial seed)
+        var tenantIdForConveners = await GetNitcTenantId(db);
+        if (tenantIdForConveners != Guid.Empty)
+        {
+            await SeedConveners(db, tenantIdForConveners);
+            await SetHostelCampusAndConveners(db, tenantIdForConveners);
+        }
 
         // Check if rooms have actually been seeded (not just the hostel record)
         // F-HOSTEL having rooms means the full seed completed successfully
@@ -55,6 +70,7 @@ public static class HostelDataSeedService
         await UpdateExistingHostels(db, tenantId);
         await AddMissingHostels(db, tenantId);
         await SeedWardens(db, tenantId);
+        await SeedConveners(db, tenantId);
         await SeedCaretakers(db, tenantId);
         await AssignStaffToHostels(db, tenantId);
         await SeedRooms(db, tenantId);
@@ -266,15 +282,16 @@ public static class HostelDataSeedService
     /// </summary>
     private static async Task PruneNonEssentialUsers(HostelDbContext db)
     {
-        // Check if pruning is needed (skip if already at 30 or fewer)
+        // Check if pruning is needed (skip if already at target count or fewer)
+        // 27 wardens + 3 conveners + 4 admins = 34
         var totalUsers = await db.Users.CountAsync();
-        if (totalUsers <= 30)
+        if (totalUsers <= 34)
         {
             Console.WriteLine($"  [HostelSeed] User count already {totalUsers}, skipping prune.");
             return;
         }
 
-        Console.WriteLine($"  [HostelSeed] Pruning non-essential users ({totalUsers} → 30)...");
+        Console.WriteLine($"  [HostelSeed] Pruning non-essential users ({totalUsers} → 34)...");
 
         // The emails to KEEP
         var keepEmails = new List<string>
@@ -283,6 +300,9 @@ public static class HostelDataSeedService
             "chairperson.cow@nitc.ac.in",
             "superintendent.hostels@nitc.ac.in",
             "chiefwarden@nitc.ac.in",
+            "convener.central@nitc.ac.in",
+            "convener.west@nitc.ac.in",
+            "convener.ladies@nitc.ac.in",
         };
 
         // Also keep all warden_*@nitc.ac.in emails
@@ -429,6 +449,75 @@ public static class HostelDataSeedService
     }
 
     // ===================================================================
+    // SEED CONVENERS  (campus-level coordinators above wardens)
+    // ===================================================================
+    private static async Task SeedConveners(HostelDbContext db, Guid tenantId)
+    {
+        var tid = tenantId.ToString();
+        await db.Database.ExecuteSqlRawAsync($@"
+            DO $$
+            DECLARE tid UUID := '{tid}';
+            DECLARE convener_role UUID;
+            BEGIN
+                SELECT roleid INTO convener_role FROM roles WHERE rolecode = 'CONVENER' AND tenantid = tid LIMIT 1;
+                IF convener_role IS NULL THEN
+                    RAISE NOTICE 'CONVENER role not found, skipping';
+                    RETURN;
+                END IF;
+
+                INSERT INTO users (userid, tenantid, email, firstname, lastname, passwordhash, department, designation, phone, isactive, createdat, updatedat)
+                VALUES
+                    (gen_random_uuid(), tid, 'convener.central@nitc.ac.in', 'Basil',        'Kuriachen',       '$2a$11$placeholder', 'MED',  'Convener', '9446053544', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'convener.west@nitc.ac.in',    'Suresh Kumar', 'Nadupuri',        '$2a$11$placeholder', 'MAT',  'Convener', '9447135780', true, NOW(), NOW()),
+                    (gen_random_uuid(), tid, 'convener.ladies@nitc.ac.in',  'Lintu',        'Rajan',           '$2a$11$placeholder', 'ECED', 'Convener', '9446475120', true, NOW(), NOW())
+                ON CONFLICT (tenantid, email) DO NOTHING;
+
+                -- Assign CONVENER role to convener users
+                INSERT INTO userroles (userroleid, userid, roleid)
+                SELECT gen_random_uuid(), u.userid, convener_role
+                FROM users u
+                WHERE u.tenantid = tid
+                  AND u.email IN ('convener.central@nitc.ac.in', 'convener.west@nitc.ac.in', 'convener.ladies@nitc.ac.in')
+                  AND NOT EXISTS (SELECT 1 FROM userroles ur WHERE ur.userid = u.userid AND ur.roleid = convener_role);
+            END $$;
+        ");
+        Console.WriteLine("  [HostelSeed] 3 conveners seeded (Central, West, Ladies)");
+    }
+
+    // ===================================================================
+    // SET CAMPUS + CONVENER ON EVERY HOSTEL
+    // ===================================================================
+    private static async Task SetHostelCampusAndConveners(HostelDbContext db, Guid tenantId)
+    {
+        var tid = tenantId.ToString();
+        await db.Database.ExecuteSqlRawAsync($@"
+            DO $$
+            DECLARE tid UUID := '{tid}';
+            DECLARE conv_central UUID;
+            DECLARE conv_west    UUID;
+            DECLARE conv_ladies  UUID;
+            BEGIN
+                SELECT userid INTO conv_central FROM users WHERE tenantid = tid AND email = 'convener.central@nitc.ac.in' LIMIT 1;
+                SELECT userid INTO conv_west    FROM users WHERE tenantid = tid AND email = 'convener.west@nitc.ac.in'    LIMIT 1;
+                SELECT userid INTO conv_ladies  FROM users WHERE tenantid = tid AND email = 'convener.ladies@nitc.ac.in'  LIMIT 1;
+
+                -- Central Campus hostels (A-G, PG-I, PG-II, GHL)
+                UPDATE hostels SET campus = 'Central', convenerid = conv_central
+                WHERE tenantid = tid AND hostelcode IN ('A-HOSTEL','B-HOSTEL','C-HOSTEL','D-HOSTEL','E-HOSTEL','F-HOSTEL','GH','PG-I','PG-II','GHL');
+
+                -- West Campus hostels (MBH-1, MBH-2)
+                UPDATE hostels SET campus = 'West', convenerid = conv_west
+                WHERE tenantid = tid AND hostelcode IN ('MBH-1','MBH-2');
+
+                -- West Campus Ladies hostels (LH, MHL, MBA)
+                UPDATE hostels SET campus = 'WestLadies', convenerid = conv_ladies
+                WHERE tenantid = tid AND hostelcode IN ('LH','MHL','MBA-HOSTEL');
+            END $$;
+        ");
+        Console.WriteLine("  [HostelSeed] Campus + convener assigned to all 15 hostels");
+    }
+
+    // ===================================================================
     // SEED CARETAKERS
     // ===================================================================
     private static async Task SeedCaretakers(HostelDbContext db, Guid tenantId)
@@ -513,6 +602,263 @@ public static class HostelDataSeedService
             END $$;
         ");
         Console.WriteLine("  [HostelSeed] Wardens and caretakers assigned to hostels");
+    }
+
+    // ===================================================================
+    // HOSTEL WARDENS JUNCTION TABLE (many-to-many)
+    // ===================================================================
+    private static async Task SeedHostelWardens(HostelDbContext db, Guid tenantId)
+    {
+        var tid = tenantId.ToString();
+
+        // Create table if not exists
+        await db.Database.ExecuteSqlRawAsync(@"
+            CREATE TABLE IF NOT EXISTS hostelwardens (
+                hostelwardenid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+                userid UUID NOT NULL REFERENCES users(userid) ON DELETE CASCADE,
+                role VARCHAR(100) NOT NULL DEFAULT 'Warden',
+                isprimary BOOLEAN NOT NULL DEFAULT false,
+                createdat TIMESTAMP NOT NULL DEFAULT NOW(),
+                updatedat TIMESTAMP NOT NULL DEFAULT NOW(),
+                UNIQUE(hostelid, userid)
+            );
+        ");
+
+        // Check if already populated
+        var count = await db.Database.ExecuteSqlRawAsync("SELECT 1 FROM hostelwardens LIMIT 1");
+        var hasData = await db.HostelWardens.AnyAsync();
+        if (hasData)
+        {
+            Console.WriteLine("  [HostelSeed] HostelWardens junction table already populated, skipping.");
+            return;
+        }
+
+        // Insert all warden-hostel associations
+        await db.Database.ExecuteSqlRawAsync($@"
+            DO $$
+            DECLARE tid UUID := '{tid}';
+            BEGIN
+                -- A-HOSTEL: Subhasis Mandal (primary) + Shareef M (Co-Convenor)
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'A-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_ahostel_sm@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'A-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_ahostel_sf@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- B-HOSTEL: Pranesh Das (primary) + Ashiq Muhammed
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'B-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_bhostel_pd@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'B-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_bhostel_am@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- C-HOSTEL: Muniyandi S. (primary) + Devesh Shukla
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'C-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_chostel_ms@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'C-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_chostel_ds@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- D-HOSTEL: Sudev Das (primary, single warden)
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'D-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_dhostel_sd@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- E-HOSTEL: Lalit Kumar (primary, single warden)
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'E-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_ehostel_lk@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- F-HOSTEL: Kiruthiga K (primary, single warden)
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'F-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_fhostel_kk@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- GH (G Hostel) + GHL (Guest House Ladies): Samiksha S.
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'GH' AND h.tenantid = tid
+                  AND u.email = 'warden_ghl_ss@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'GHL' AND h.tenantid = tid
+                  AND u.email = 'warden_ghl_ss@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- PG-I: Nehem Tudu (primary, single warden)
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'PG-I' AND h.tenantid = tid
+                  AND u.email = 'warden_pg1_nt@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- PG-II: Basil Kuriachen (primary, single warden)
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'PG-II' AND h.tenantid = tid
+                  AND u.email = 'warden_pg2_bk@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- MBH-1: R. Vijayakumar (primary, single warden)
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBH-1' AND h.tenantid = tid
+                  AND u.email = 'warden_mhb1_rv@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- MBH-2: 8 block wardens
+                -- Block A: Sudarshan C. (primary), Noel Jacob K., Srinivasa T M
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Block A', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBH-2' AND h.tenantid = tid
+                  AND u.email = 'warden_mhb2a_sc@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Block A', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBH-2' AND h.tenantid = tid
+                  AND u.email = 'warden_mhb2a_nk@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Block A', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBH-2' AND h.tenantid = tid
+                  AND u.email = 'warden_mhb2a_st@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- Block B: Suresh Kumar N.
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Block B', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBH-2' AND h.tenantid = tid
+                  AND u.email = 'warden_mhb2b_sn@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- Block C&F: Ravindra Kumar
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Block C&F', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBH-2' AND h.tenantid = tid
+                  AND u.email = 'warden_mhb2cf_rk@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- Block D&E: Madhavan K
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Block D&E', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBH-2' AND h.tenantid = tid
+                  AND u.email = 'warden_mhb2de_mk@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- Block G: Sharu B K + Allen Anilkumar
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Block G', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBH-2' AND h.tenantid = tid
+                  AND u.email = 'warden_mhb2g_sb@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Block G', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBH-2' AND h.tenantid = tid
+                  AND u.email = 'warden_mhb2g_aa@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- LH (Ladies Hostel): Lintu Rajan (primary) + T. Veni
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'LH' AND h.tenantid = tid
+                  AND u.email = 'warden_lh_lr@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'LH' AND h.tenantid = tid
+                  AND u.email = 'warden_lh_tv@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- MHL (Mega Ladies Hostel): Seethalakshmi P (primary) + Shreelakshmi M P
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MHL' AND h.tenantid = tid
+                  AND u.email = 'warden_mhl_sp@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MHL' AND h.tenantid = tid
+                  AND u.email = 'warden_mhl_sm@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                -- MBA-HOSTEL: Manju Mahipalan (primary) + Shreelakshmi M P (shared with MHL)
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', true, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBA-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_mba_mm@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+                INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat, updatedat)
+                SELECT gen_random_uuid(), h.hostelid, u.userid, 'Warden', false, NOW(), NOW()
+                FROM hostels h, users u
+                WHERE h.hostelcode = 'MBA-HOSTEL' AND h.tenantid = tid
+                  AND u.email = 'warden_mhl_sm@nitc.ac.in' AND u.tenantid = tid
+                ON CONFLICT (hostelid, userid) DO NOTHING;
+
+            END $$;
+        ");
+
+        var totalWardens = await db.HostelWardens.CountAsync();
+        Console.WriteLine($"  [HostelSeed] HostelWardens junction table populated: {totalWardens} assignments");
     }
 
     // ===================================================================

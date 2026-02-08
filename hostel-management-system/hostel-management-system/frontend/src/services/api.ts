@@ -195,13 +195,30 @@ export interface CreateGuestRequest {
 }
 
 // Hostel Types
+export interface SimpleUserDto {
+  id: string;
+  email: string;
+  fullName: string;
+}
+
+export interface WardenAssignmentDto {
+  id: string;
+  email: string;
+  fullName: string;
+  role: string;      // "Warden", "Block A", "Block B", etc.
+  isPrimary: boolean;
+}
+
 export interface HostelDto {
-  id: number;
+  id: string;
+  tenantId?: string;
   name: string;
   code: string;
   type: string;
+  campus?: string;
   description?: string;
   address?: string;
+  imageUrl?: string;
   contactPhone?: string;
   contactEmail?: string;
   totalRooms: number;
@@ -212,6 +229,13 @@ export interface HostelDto {
   checkOutTime?: string;
   images?: string[];
   isActive: boolean;
+  wardenId?: string;
+  caretakerId?: string;
+  convenerId?: string;
+  warden?: SimpleUserDto;
+  caretaker?: SimpleUserDto;
+  convener?: SimpleUserDto;
+  wardens?: WardenAssignmentDto[];
 }
 
 // Dashboard Types

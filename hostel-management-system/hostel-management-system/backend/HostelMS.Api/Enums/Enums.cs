@@ -9,6 +9,13 @@ public enum HostelType
     Faculty = 5
 }
 
+public enum Campus
+{
+    Central = 1,
+    West = 2,
+    WestLadies = 3
+}
+
 public enum RoomStatus
 {
     Available = 1,
@@ -173,6 +180,7 @@ public static class RoleCodes
     public const string TenantAdmin = "TENANT_ADMIN";
     public const string HostelAdmin = "HOSTEL_ADMIN";
     public const string Warden = "WARDEN";
+    public const string Convener = "CONVENER";
     public const string Caretaker = "CARETAKER";
     public const string Faculty = "FACULTY";
     public const string Student = "STUDENT";

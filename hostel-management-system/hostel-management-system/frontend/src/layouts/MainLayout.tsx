@@ -57,6 +57,12 @@ const navigationItems = [
     roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN'],
   },
   {
+    label: 'Hierarchy',
+    icon: Icons.Network,
+    path: '/hierarchy',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'CONVENER'],
+  },
+  {
     label: 'Employees',
     icon: Icons.UsersRound,
     path: '/admin/employees',
@@ -79,9 +85,9 @@ const adminNavItems = [
     roles: ['TENANT_ADMIN'],
   },
   {
-    label: 'Hierarchy',
+    label: 'Approval Flow',
     icon: Icons.GitBranch,
-    path: '/admin/hierarchy',
+    path: '/admin/approvalflow',
     roles: ['TENANT_ADMIN'],
   },
 ];

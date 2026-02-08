@@ -17,6 +17,16 @@ namespace HostelMS.Domain.Enums
     }
 
     /// <summary>
+    /// Campus grouping for hostels
+    /// </summary>
+    public enum Campus
+    {
+        Central = 1,
+        West = 2,
+        WestLadies = 3
+    }
+
+    /// <summary>
     /// Room availability status
     /// </summary>
     public enum RoomStatus
@@ -239,6 +249,7 @@ namespace HostelMS.Domain.Enums
         // NITC-specific roles (as per role matrix)
         public const string HostelAdmin = "HOSTEL_ADMIN";    // Full admin access
         public const string Warden = "WARDEN";               // Hostel-specific management
+        public const string Convener = "CONVENER";           // Campus-level convener (above wardens)
         public const string Caretaker = "CARETAKER";         // Operational staff
         public const string Faculty = "FACULTY";             // Centres/Faculties - bulk bookings
         public const string Student = "STUDENT";             // NITC Students

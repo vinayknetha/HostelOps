@@ -81,6 +81,7 @@ public static class MappingExtensions
         hostel.Code,
         hostel.Name,
         Type = hostel.Type.ToString(),
+        Campus = hostel.Campus?.ToString(),
         hostel.Description,
         hostel.Address,
         hostel.ImageUrl,
@@ -88,13 +89,23 @@ public static class MappingExtensions
         hostel.TotalBeds,
         hostel.WardenId,
         hostel.CaretakerId,
+        hostel.ConvenerId,
         hostel.ContactPhone,
         hostel.ContactEmail,
         hostel.Latitude,
         hostel.Longitude,
         hostel.IsActive,
         Warden = hostel.Warden?.ToSimpleDto(),
-        Caretaker = hostel.Caretaker?.ToSimpleDto()
+        Caretaker = hostel.Caretaker?.ToSimpleDto(),
+        Convener = hostel.Convener?.ToSimpleDto(),
+        Wardens = hostel.HostelWardens?.Where(hw => hw.User != null).Select(hw => new
+        {
+            hw.User!.Id,
+            hw.User.Email,
+            hw.User.FullName,
+            hw.Role,
+            hw.IsPrimary
+        }).OrderByDescending(w => w.IsPrimary).ThenBy(w => w.Role).ToList()
     };
 
     public static object ToSimpleDto(this Hostel hostel) => new
@@ -102,7 +113,8 @@ public static class MappingExtensions
         hostel.Id,
         hostel.Code,
         hostel.Name,
-        Type = hostel.Type.ToString()
+        Type = hostel.Type.ToString(),
+        Campus = hostel.Campus?.ToString()
     };
 
     // Room mappings
@@ -394,6 +406,7 @@ public static class MappingExtensions
         Code = req.Code,
         Name = req.Name,
         Type = req.Type,
+        Campus = req.Campus,
         Description = req.Description,
         Address = req.Address,
         ImageUrl = req.ImageUrl,
@@ -401,6 +414,7 @@ public static class MappingExtensions
         TotalBeds = req.TotalBeds,
         WardenId = req.WardenId,
         CaretakerId = req.CaretakerId,
+        ConvenerId = req.ConvenerId,
         ContactPhone = req.ContactPhone,
         ContactEmail = req.ContactEmail,
         Latitude = req.Latitude,

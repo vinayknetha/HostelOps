@@ -18,6 +18,8 @@ public static class HostelEndpoints
             var query = db.Hostels
                 .Include(h => h.Warden)
                 .Include(h => h.Caretaker)
+                .Include(h => h.Convener)
+                .Include(h => h.HostelWardens).ThenInclude(hw => hw.User)
                 .AsQueryable();
 
             if (!string.IsNullOrEmpty(type) && Enum.TryParse<HostelType>(type, true, out var typeEnum))
@@ -38,6 +40,8 @@ public static class HostelEndpoints
             var hostel = await db.Hostels
                 .Include(h => h.Warden)
                 .Include(h => h.Caretaker)
+                .Include(h => h.Convener)
+                .Include(h => h.HostelWardens).ThenInclude(hw => hw.User)
                 .Include(h => h.Rooms)
                 .FirstOrDefaultAsync(h => h.Id == id);
 
@@ -79,6 +83,8 @@ public static class HostelEndpoints
             if (req.TotalBeds.HasValue) hostel.TotalBeds = req.TotalBeds.Value;
             if (req.WardenId.HasValue) hostel.WardenId = req.WardenId;
             if (req.CaretakerId.HasValue) hostel.CaretakerId = req.CaretakerId;
+            if (req.ConvenerId.HasValue) hostel.ConvenerId = req.ConvenerId;
+            if (req.Campus.HasValue) hostel.Campus = req.Campus;
             if (req.ContactPhone != null) hostel.ContactPhone = req.ContactPhone;
             if (req.ContactEmail != null) hostel.ContactEmail = req.ContactEmail;
             if (req.Latitude.HasValue) hostel.Latitude = req.Latitude;

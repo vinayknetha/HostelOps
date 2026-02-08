@@ -79,7 +79,7 @@ export const createMockBooking = (overrides = {}) => ({
 });
 
 export const createMockHostel = (overrides = {}) => ({
-  id: 1,
+  id: '1',
   name: 'Test Hostel',
   code: 'TH',
   type: 'Faculty',

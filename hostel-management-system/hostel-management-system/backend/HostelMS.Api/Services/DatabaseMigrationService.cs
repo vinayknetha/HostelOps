@@ -25,6 +25,7 @@ public static class DatabaseMigrationService
         await CreateHostelFloorsTable(db);
         await AddRoomsDailyRateColumn(db);
         await EnsureHostelsImageUrlColumn(db);
+        await AddHostelsCampusColumns(db);
         await SeedAmenitiesData(db);
         await RemoveSuperAdminFromTenantAdmin(db);
         await HostelDataSeedService.SeedAsync(db);
@@ -83,6 +84,7 @@ public static class DatabaseMigrationService
             CROSS JOIN (VALUES
                 ('HOSTEL_ADMIN', 'Hostel Administrator', 'Full hostel management and final approvals'),
                 ('WARDEN', 'Warden', 'Approve bookings and manage rooms'),
+                ('CONVENER', 'Convener', 'Campus-level convener overseeing wardens'),
                 ('CARETAKER', 'Caretaker', 'Day-to-day hostel operations'),
                 ('STAFF', 'Staff', 'General hostel staff'),
                 ('DEPT_HEAD', 'Department Head', 'Department level authority')
@@ -333,6 +335,22 @@ public static class DatabaseMigrationService
             END $$;
         ");
         Console.WriteLine("Hostels imageurl column verified");
+    }
+
+    private static async Task AddHostelsCampusColumns(HostelDbContext db)
+    {
+        await db.Database.ExecuteSqlRawAsync(@"
+            DO $$
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='campus') THEN
+                    ALTER TABLE hostels ADD COLUMN campus VARCHAR(50);
+                END IF;
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='convenerid') THEN
+                    ALTER TABLE hostels ADD COLUMN convenerid UUID REFERENCES users(userid) ON DELETE SET NULL;
+                END IF;
+            END $$;
+        ");
+        Console.WriteLine("Hostels campus + convenerid columns verified");
     }
 
     private static async Task SeedAmenitiesData(HostelDbContext db)

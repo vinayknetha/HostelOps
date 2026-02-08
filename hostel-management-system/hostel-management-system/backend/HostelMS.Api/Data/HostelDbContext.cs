@@ -43,6 +43,7 @@ public class HostelDbContext : DbContext
     public DbSet<HostelGallery> HostelGalleries => Set<HostelGallery>();
     public DbSet<HostelNotice> HostelNotices => Set<HostelNotice>();
     public DbSet<HostelFloor> HostelFloors => Set<HostelFloor>();
+    public DbSet<HostelWarden> HostelWardens => Set<HostelWarden>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -98,6 +99,7 @@ public class HostelDbContext : DbContext
         modelBuilder.Entity<HostelGallery>().ToTable("hostelgallery");
         modelBuilder.Entity<HostelNotice>().ToTable("hostelnotices");
         modelBuilder.Entity<HostelFloor>().ToTable("hostelfloors");
+        modelBuilder.Entity<HostelWarden>().ToTable("hostelwardens");
 
         // === HostelGallery - store image as TEXT (Base64) ===
         modelBuilder.Entity<HostelGallery>()
@@ -110,6 +112,9 @@ public class HostelDbContext : DbContext
         // === Enum Conversions (stored as strings in database) ===
         modelBuilder.Entity<Hostel>()
             .Property(h => h.Type).HasConversion<string>().HasMaxLength(50);
+
+        modelBuilder.Entity<Hostel>()
+            .Property(h => h.Campus).HasConversion<string>().HasMaxLength(50);
 
         modelBuilder.Entity<Room>()
             .Property(r => r.Status).HasConversion<string>().HasMaxLength(50);
@@ -179,6 +184,12 @@ public class HostelDbContext : DbContext
             .HasOne(h => h.Caretaker)
             .WithMany()
             .HasForeignKey(h => h.CaretakerId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        modelBuilder.Entity<Hostel>()
+            .HasOne(h => h.Convener)
+            .WithMany()
+            .HasForeignKey(h => h.ConvenerId)
             .OnDelete(DeleteBehavior.SetNull);
 
         // User -> Hostel (AssignedHostel) is IGNORED because column doesn't exist in DB
@@ -262,6 +273,19 @@ public class HostelDbContext : DbContext
             .HasOne(hf => hf.Hostel)
             .WithMany(h => h.Floors)
             .HasForeignKey(hf => hf.HostelId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // HostelWarden -> Hostel and User (Many-to-Many junction)
+        modelBuilder.Entity<HostelWarden>()
+            .HasOne(hw => hw.Hostel)
+            .WithMany(h => h.HostelWardens)
+            .HasForeignKey(hw => hw.HostelId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<HostelWarden>()
+            .HasOne(hw => hw.User)
+            .WithMany()
+            .HasForeignKey(hw => hw.UserId)
             .OnDelete(DeleteBehavior.Cascade);
     }
 
@@ -422,6 +446,10 @@ public class HostelDbContext : DbContext
         // === HostelFloor ===
         modelBuilder.Entity<HostelFloor>()
             .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+
+        // === HostelWarden ===
+        modelBuilder.Entity<HostelWarden>()
+            .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
     }
 
     private void ApplyNamingConvention(ModelBuilder modelBuilder)
@@ -457,7 +485,8 @@ public class HostelDbContext : DbContext
             { "AuditLog", "auditlogid" },
             { "RefreshToken", "refreshtokenid" },
             { "SystemConfiguration", "systemconfigurationid" },
-            { "ImpersonationSession", "impersonationsessionid" }
+            { "ImpersonationSession", "impersonationsessionid" },
+            { "HostelWarden", "hostelwardenid" }
         };
 
         // Map property names to legacy column names

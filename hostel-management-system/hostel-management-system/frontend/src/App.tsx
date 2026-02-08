@@ -29,6 +29,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const UserSettingsPage = lazy(() => import('./pages/UserSettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const AmenitiesPage = lazy(() => import('./pages/AmenitiesPage'));
+const HierarchyPage = lazy(() => import('./pages/HierarchyPage'));
 
 // SuperAdmin pages
 const SuperAdminDashboardPage = lazy(() => import('./pages/SuperAdminDashboardPage'));
@@ -247,7 +248,15 @@ const App: React.FC = () => {
                   }
                 />
                 <Route
-                  path="/admin/hierarchy"
+                  path="/hierarchy"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'CONVENER']}>
+                      <HierarchyPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/approvalflow"
                   element={
                     <ProtectedRoute allowedRoles={['TENANT_ADMIN']}>
                       <ApprovalConfigPage />
