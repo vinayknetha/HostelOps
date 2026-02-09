@@ -334,10 +334,76 @@ app.post('/api/parse-excel', upload.single('file'), (req, res) => {
   }
 });
 
+// Campus enum: DB stores integer, frontend expects string
+const CAMPUS_MAP: Record<number, string> = { 1: 'Central', 2: 'West', 3: 'WestLadies' };
+
 app.get('/api/hostels', async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM hostels WHERE isactive = true ORDER BY hostelname');
-    res.json(result.rows);
+    // Fetch hostels with warden, caretaker, convener user details
+    const result = await pool.query(`
+      SELECT
+        h.*,
+        w.userid AS w_id, w.email AS w_email, w.firstname AS w_first, w.lastname AS w_last,
+        c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last,
+        cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last
+      FROM hostels h
+      LEFT JOIN users w ON h.wardenid = w.userid
+      LEFT JOIN users c ON h.caretakerid = c.userid
+      LEFT JOIN users cv ON h.convener_id = cv.userid
+      WHERE h.isactive = true
+      ORDER BY h.hostelname
+    `);
+
+    // Fetch all warden assignments from junction table
+    const wardensResult = await pool.query(`
+      SELECT hw.hostelid, hw.isprimary, hw.role,
+             u.userid AS id, u.email, u.firstname, u.lastname
+      FROM hostelwardens hw
+      JOIN users u ON hw.userid = u.userid
+      WHERE hw.isprimary IS NOT NULL OR hw.role IS NOT NULL
+      ORDER BY hw.hostelid, hw.isprimary DESC
+    `);
+
+    // Group wardens by hostelid
+    const wardensByHostel: Record<string, any[]> = {};
+    for (const w of wardensResult.rows) {
+      const hid = w.hostelid;
+      if (!wardensByHostel[hid]) wardensByHostel[hid] = [];
+      wardensByHostel[hid].push({
+        id: w.id,
+        email: w.email,
+        fullName: `${w.firstname || ''} ${w.lastname || ''}`.trim(),
+        role: w.role || 'Warden',
+        isPrimary: w.isprimary || false,
+      });
+    }
+
+    // Map to DTO format expected by frontend
+    const hostels = result.rows.map((h: any) => ({
+      id: h.hostelid,
+      tenantId: h.tenantid,
+      name: h.hostelname,
+      code: h.hostelcode,
+      type: h.hosteltype,
+      campus: h.campus != null ? (CAMPUS_MAP[h.campus] || String(h.campus)) : undefined,
+      description: h.description,
+      address: h.address,
+      imageUrl: h.imageurl,
+      contactPhone: h.contactphone,
+      contactEmail: h.contactemail,
+      totalRooms: h.totalrooms || 0,
+      totalBeds: h.totalbeds || 0,
+      isActive: h.isactive,
+      wardenId: h.wardenid,
+      caretakerId: h.caretakerid,
+      convenerId: h.convener_id,
+      warden: h.w_id ? { id: h.w_id, email: h.w_email, fullName: `${h.w_first || ''} ${h.w_last || ''}`.trim() } : undefined,
+      caretaker: h.c_id ? { id: h.c_id, email: h.c_email, fullName: `${h.c_first || ''} ${h.c_last || ''}`.trim() } : undefined,
+      convener: h.cv_id ? { id: h.cv_id, email: h.cv_email, fullName: `${h.cv_first || ''} ${h.cv_last || ''}`.trim() } : undefined,
+      wardens: wardensByHostel[h.hostelid] || [],
+    }));
+
+    res.json(hostels);
   } catch (error) {
     console.error('Error fetching hostels:', error);
     res.status(500).json({ error: 'Failed to fetch hostels' });
@@ -346,11 +412,45 @@ app.get('/api/hostels', async (req, res) => {
 
 app.get('/api/hostels/:id', async (req, res) => {
   try {
-    const result = await pool.query('SELECT * FROM hostels WHERE hostelid = $1', [req.params.id]);
+    const result = await pool.query(`
+      SELECT h.*,
+        w.userid AS w_id, w.email AS w_email, w.firstname AS w_first, w.lastname AS w_last,
+        c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last,
+        cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last
+      FROM hostels h
+      LEFT JOIN users w ON h.wardenid = w.userid
+      LEFT JOIN users c ON h.caretakerid = c.userid
+      LEFT JOIN users cv ON h.convener_id = cv.userid
+      WHERE h.hostelid = $1
+    `, [req.params.id]);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Hostel not found' });
     }
-    res.json(result.rows[0]);
+    const h = result.rows[0];
+
+    // Fetch wardens from junction table
+    const wardensResult = await pool.query(`
+      SELECT hw.isprimary, hw.role, u.userid AS id, u.email, u.firstname, u.lastname
+      FROM hostelwardens hw JOIN users u ON hw.userid = u.userid
+      WHERE hw.hostelid = $1
+      ORDER BY hw.isprimary DESC
+    `, [req.params.id]);
+
+    res.json({
+      id: h.hostelid, tenantId: h.tenantid, name: h.hostelname, code: h.hostelcode,
+      type: h.hosteltype, campus: h.campus != null ? (CAMPUS_MAP[h.campus] || String(h.campus)) : undefined,
+      description: h.description, address: h.address, imageUrl: h.imageurl,
+      contactPhone: h.contactphone, contactEmail: h.contactemail,
+      totalRooms: h.totalrooms || 0, totalBeds: h.totalbeds || 0, isActive: h.isactive,
+      wardenId: h.wardenid, caretakerId: h.caretakerid, convenerId: h.convener_id,
+      warden: h.w_id ? { id: h.w_id, email: h.w_email, fullName: `${h.w_first || ''} ${h.w_last || ''}`.trim() } : undefined,
+      caretaker: h.c_id ? { id: h.c_id, email: h.c_email, fullName: `${h.c_first || ''} ${h.c_last || ''}`.trim() } : undefined,
+      convener: h.cv_id ? { id: h.cv_id, email: h.cv_email, fullName: `${h.cv_first || ''} ${h.cv_last || ''}`.trim() } : undefined,
+      wardens: wardensResult.rows.map((w: any) => ({
+        id: w.id, email: w.email, fullName: `${w.firstname || ''} ${w.lastname || ''}`.trim(),
+        role: w.role || 'Warden', isPrimary: w.isprimary || false,
+      })),
+    });
   } catch (error) {
     console.error('Error fetching hostel:', error);
     res.status(500).json({ error: 'Failed to fetch hostel' });
@@ -729,6 +829,48 @@ app.get('/api/guests', async (req, res) => {
   } catch (error) {
     console.error('Error fetching guests:', error);
     res.status(500).json({ error: 'Failed to fetch guests' });
+  }
+});
+
+app.get('/api/users/:id', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT u.userid, u.email, u.firstname, u.lastname, u.phone,
+             u.department, u.designation, u.profileimageurl, u.isactive,
+             u.hostelid, h.hostelname,
+             array_agg(r.rolename) FILTER (WHERE r.rolename IS NOT NULL) as roles
+      FROM users u
+      LEFT JOIN hostels h ON u.hostelid = h.hostelid
+      LEFT JOIN userroles ur ON u.userid = ur.userid
+      LEFT JOIN roles r ON ur.roleid = r.roleid
+      WHERE u.userid = $1
+      GROUP BY u.userid, h.hostelname
+    `, [req.params.id]);
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'User not found' });
+    }
+    const u = result.rows[0];
+    res.json({
+      success: true,
+      data: {
+        id: u.userid,
+        email: u.email,
+        firstName: u.firstname,
+        lastName: u.lastname,
+        displayName: `${u.firstname || ''} ${u.lastname || ''}`.trim(),
+        phone: u.phone,
+        department: u.department,
+        designation: u.designation,
+        profileImageUrl: u.profileimageurl,
+        hostelId: u.hostelid,
+        hostelName: u.hostelname,
+        isActive: u.isactive,
+        roles: u.roles || [],
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching user:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch user' });
   }
 });
 
