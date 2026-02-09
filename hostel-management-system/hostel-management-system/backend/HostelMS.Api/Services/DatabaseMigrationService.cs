@@ -345,12 +345,12 @@ public static class DatabaseMigrationService
                 IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='campus') THEN
                     ALTER TABLE hostels ADD COLUMN campus VARCHAR(50);
                 END IF;
-                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='convenerid') THEN
-                    ALTER TABLE hostels ADD COLUMN convenerid UUID REFERENCES users(userid) ON DELETE SET NULL;
+                IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='convener_id') THEN
+                    ALTER TABLE hostels ADD COLUMN convener_id UUID REFERENCES users(userid) ON DELETE SET NULL;
                 END IF;
             END $$;
         ");
-        Console.WriteLine("Hostels campus + convenerid columns verified");
+        Console.WriteLine("Hostels campus + convener_id columns verified");
     }
 
     private static async Task SeedAmenitiesData(HostelDbContext db)

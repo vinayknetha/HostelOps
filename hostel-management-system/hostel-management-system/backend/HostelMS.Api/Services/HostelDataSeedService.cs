@@ -507,15 +507,15 @@ public static class HostelDataSeedService
                 SELECT userid INTO conv_ladies  FROM users WHERE tenantid = tid AND email = 'convener.ladies@nitc.ac.in'  LIMIT 1;
 
                 -- Central Campus hostels (A-G, PG-I, PG-II, GHL, ATITHI, RSH)
-                UPDATE hostels SET campus = 'Central', convenerid = conv_central
+                UPDATE hostels SET campus = 'Central', convener_id = conv_central
                 WHERE tenantid = tid AND hostelcode IN ('A-HOSTEL','B-HOSTEL','C-HOSTEL','D-HOSTEL','E-HOSTEL','F-HOSTEL','GH','PG-I','PG-II','GHL','ATITHI','RSH');
 
                 -- West Campus hostels (MBH-1, MBH-2)
-                UPDATE hostels SET campus = 'West', convenerid = conv_west
+                UPDATE hostels SET campus = 'West', convener_id = conv_west
                 WHERE tenantid = tid AND hostelcode IN ('MBH-1','MBH-2');
 
                 -- West Campus Ladies hostels (LH, MHL, MBA)
-                UPDATE hostels SET campus = 'WestLadies', convenerid = conv_ladies
+                UPDATE hostels SET campus = 'WestLadies', convener_id = conv_ladies
                 WHERE tenantid = tid AND hostelcode IN ('LH','MHL','MBA-HOSTEL');
             END $$;
         ");

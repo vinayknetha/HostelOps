@@ -491,7 +491,7 @@ namespace HostelMS.Api.Migrations
                     totalbeds = table.Column<int>(type: "integer", nullable: false),
                     wardenid = table.Column<Guid>(type: "uuid", nullable: true),
                     caretakerid = table.Column<Guid>(type: "uuid", nullable: true),
-                    convenerid = table.Column<Guid>(type: "uuid", nullable: true),
+                    convener_id = table.Column<Guid>(type: "uuid", nullable: true),
                     campus = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: true),
                     contactphone = table.Column<string>(type: "text", nullable: true),
                     contactemail = table.Column<string>(type: "text", nullable: true),
@@ -518,8 +518,8 @@ namespace HostelMS.Api.Migrations
                         principalColumn: "userid",
                         onDelete: ReferentialAction.SetNull);
                     table.ForeignKey(
-                        name: "FK_hostels_users_convenerid",
-                        column: x => x.convenerid,
+                        name: "FK_hostels_users_convener_id",
+                        column: x => x.convener_id,
                         principalTable: "users",
                         principalColumn: "userid",
                         onDelete: ReferentialAction.SetNull);
@@ -1234,9 +1234,9 @@ namespace HostelMS.Api.Migrations
                 column: "caretakerid");
 
             migrationBuilder.CreateIndex(
-                name: "IX_hostels_convenerid",
+                name: "IX_hostels_convener_id",
                 table: "hostels",
-                column: "convenerid");
+                column: "convener_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_hostels_tenantid",

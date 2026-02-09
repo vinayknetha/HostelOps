@@ -933,7 +933,7 @@ namespace HostelMS.Api.Migrations
 
                     b.Property<Guid?>("ConvenerId")
                         .HasColumnType("uuid")
-                        .HasColumnName("convenerid");
+                        .HasColumnName("convener_id");
 
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
