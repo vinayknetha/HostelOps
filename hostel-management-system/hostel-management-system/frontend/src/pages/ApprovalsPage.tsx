@@ -22,9 +22,9 @@ const itemVariants = {
 };
 
 const APPROVAL_LEVELS = [
-  { level: 1, name: 'Inviting Staff', shortName: 'Staff' },
-  { level: 2, name: 'Reporting Authority', shortName: 'Authority' },
-  { level: 3, name: 'Hostel Administration', shortName: 'Admin' }
+  { level: 1, name: 'Inviting Staff', shortName: 'Staff', canApprove: false, requiredRole: 'Staff', description: 'Staff initiating the booking' },
+  { level: 2, name: 'Reporting Authority', shortName: 'Authority', canApprove: false, requiredRole: 'Department Authority', description: 'Department approval' },
+  { level: 3, name: 'Hostel Administration', shortName: 'Admin', canApprove: true, requiredRole: 'Hostel Admin / Warden', description: 'Hostel Admin or Warden approval' }
 ];
 
 interface PendingApproval {
@@ -332,6 +332,9 @@ const ApprovalCard: React.FC<{
                     <p className="text-sm text-amber-600 dark:text-amber-400 font-medium">
                       Awaiting {currentLevelInfo.name} approval
                     </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-2">
+                      Required Role: <span className="font-medium text-slate-700 dark:text-slate-300">{currentLevelInfo.requiredRole}</span>
+                    </p>
                   </div>
 
                   <div className="grid grid-cols-2 gap-4 mb-4 text-sm">
@@ -390,23 +393,32 @@ const ApprovalCard: React.FC<{
               History
             </Button>
             <div className="flex-1" />
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-red-400 dark:border-red-500/50 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
-              onClick={(e) => { e.stopPropagation(); onReject(); }}
-            >
-              <Icons.XCircle className="w-4 h-4 mr-1" />
-              Reject
-            </Button>
-            <Button
-              size="sm"
-              className="bg-emerald-600 hover:bg-emerald-700 text-white"
-              onClick={(e) => { e.stopPropagation(); onApprove(); }}
-            >
-              <Icons.CheckCircle className="w-4 h-4 mr-1" />
-              Approve
-            </Button>
+            {currentLevel === 3 ? (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="border-red-400 dark:border-red-500/50 text-red-500 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10"
+                  onClick={(e) => { e.stopPropagation(); onReject(); }}
+                >
+                  <Icons.XCircle className="w-4 h-4 mr-1" />
+                  Reject
+                </Button>
+                <Button
+                  size="sm"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                  onClick={(e) => { e.stopPropagation(); onApprove(); }}
+                >
+                  <Icons.CheckCircle className="w-4 h-4 mr-1" />
+                  Approve
+                </Button>
+              </>
+            ) : (
+              <div className="p-2 bg-slate-100 dark:bg-slate-800/50 rounded-lg text-xs text-slate-500 dark:text-slate-400">
+                <Icons.Lock className="w-3 h-3 inline mr-1" />
+                Approval unavailable at this level
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
@@ -423,6 +435,8 @@ const ApprovalsPage: React.FC = () => {
   const [selectedBooking, setSelectedBooking] = useState<PendingApproval | null>(null);
   const [approvalHistory, setApprovalHistory] = useState<ApprovalHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [isApprovedBooking, setIsApprovedBooking] = useState<string | null>(null);
+  const [isRejectedBooking, setIsRejectedBooking] = useState<string | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
   
   const bookingFilter = searchParams.get('booking');
@@ -463,7 +477,7 @@ const ApprovalsPage: React.FC = () => {
     if (!bookingId) return;
     setHistoryLoading(true);
     try {
-      const response = await authFetch(`/api/v1/bookings/${bookingId}/approval-history`);
+      const response = await authFetch(`/api/v1/approvals/history/${bookingId}`);
       const jsonData = await response.json();
       // Handle wrapped responses { success: true, data: [...] }
       const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
@@ -482,25 +496,25 @@ const ApprovalsPage: React.FC = () => {
   };
 
   const handleApprove = async (bookingId: string) => {
-    const approverName = user?.displayName || user?.email || 'Admin';
-    const comments = prompt('Add approval comments (optional):') || 'Approved';
+    const comments = prompt('Add approval comments (optional):') || '';
     
     try {
-      const response = await authFetch(`/api/v1/bookings/${bookingId}/approve`, {
+      const response = await authFetch(`/api/v1/approvals/${bookingId}/approve`, {
         method: 'POST',
         body: JSON.stringify({
-          approverId: user?.id,
-          approverName,
           comments
         }),
       });
       
       if (response.ok) {
         const result = await response.json();
-        toast.success(result.message);
+        toast.success('Booking approved successfully');
         loadApprovals();
+      } else if (response.status === 403) {
+        toast.error('You are not authorized to approve this booking. Only Hostel Admin and Warden can approve.');
       } else {
-        toast.error('Failed to approve booking');
+        const errorData = await response.json();
+        toast.error(errorData.message || 'Failed to approve booking');
       }
     } catch (error) {
       toast.error('Failed to approve booking');
@@ -508,25 +522,25 @@ const ApprovalsPage: React.FC = () => {
   };
 
   const handleReject = async (bookingId: string) => {
-    const approverName = user?.displayName || user?.email || 'Admin';
     const reason = prompt('Please provide a reason for rejection:');
     if (reason === null) return;
     
     try {
-      const response = await authFetch(`/api/v1/bookings/${bookingId}/reject`, {
+      const response = await authFetch(`/api/v1/approvals/${bookingId}/reject`, {
         method: 'POST',
         body: JSON.stringify({
-          approverId: user?.id,
-          approverName,
-          comments: reason || 'Rejected'
+          reason: reason || 'Rejected'
         }),
       });
       
       if (response.ok) {
-        toast.success('Booking rejected');
+        toast.success('Booking rejected successfully');
         loadApprovals();
+      } else if (response.status === 403) {
+        toast.error('You are not authorized to reject this booking. Only Hostel Admin and Warden can reject.');
       } else {
-        toast.error('Failed to reject booking');
+        const errorData = await response.json();
+        toast.error(errorData.message || 'Failed to reject booking');
       }
     } catch (error) {
       toast.error('Failed to reject booking');
@@ -551,7 +565,7 @@ const ApprovalsPage: React.FC = () => {
     >
       <PageHeader
         title="Approval Workflow"
-        description="Multi-level approval system for booking requests"
+        description="Multi-level approval system with role-based authorization (Admin & Warden can approve at Level 3)"
         actions={
           <div className="flex items-center gap-3">
             <Badge variant="warning" size="lg">
@@ -577,6 +591,7 @@ const ApprovalsPage: React.FC = () => {
                         ? 'bg-amber-500/20 ring-2 ring-amber-500' 
                         : 'hover:bg-slate-100 dark:hover:bg-slate-700/50'
                     }`}
+                    title={`${level.name} - Required: ${level.requiredRole}`}
                   >
                     <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors ${
                       isSelected 
@@ -589,7 +604,9 @@ const ApprovalsPage: React.FC = () => {
                     </div>
                     <div className="text-left">
                       <p className="text-sm font-medium text-slate-900 dark:text-white">{level.name}</p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400">Level {level.level}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {level.canApprove ? 'Can Approve' : 'View Only'} • {level.requiredRole}
+                      </p>
                     </div>
                   </button>
                 );
@@ -606,6 +623,19 @@ const ApprovalsPage: React.FC = () => {
                 Clear Filter
               </Button>
             )}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="border-l-4 border-l-blue-500 bg-blue-50 dark:bg-blue-900/20">
+        <CardContent className="p-4">
+          <div className="flex items-start gap-3">
+            <Icons.Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
+            <div className="flex-1 text-sm text-slate-700 dark:text-slate-300">
+              <p className="font-medium text-blue-600 dark:text-blue-400 mb-1">Authorization Notice</p>
+              <p>Only users with <span className="font-semibold">Hostel Admin or Warden</span> roles can approve or reject bookings at Level 3. 
+              Access to approve/reject actions is controlled by the <span className="font-mono text-xs bg-blue-100 dark:bg-blue-900/50 px-1 py-0.5 rounded">CanApproveBookings</span> policy.</p>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -645,7 +675,17 @@ const ApprovalsPage: React.FC = () => {
                 <span className="w-8 h-8 rounded-full bg-amber-500 flex items-center justify-center text-sm text-white">
                   {group.level}
                 </span>
-                {group.name} 
+                {group.name}
+                {group.canApprove && (
+                  <Badge variant="success" size="sm" className="ml-auto">
+                    Can Approve • {group.requiredRole}
+                  </Badge>
+                )}
+                {!group.canApprove && (
+                  <Badge variant="neutral" size="sm" className="ml-auto">
+                    View Only
+                  </Badge>
+                )}
                 <Badge variant="neutral" size="sm">{group.approvals.length}</Badge>
               </h3>
               <motion.div
