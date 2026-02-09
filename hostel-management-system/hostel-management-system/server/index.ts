@@ -172,6 +172,37 @@ async function ensureSchema() {
       );
     `);
 
+    // Fix hostelwardens table if it was created with wrong schema
+    // (CREATE TABLE IF NOT EXISTS won't alter an existing table)
+    await pool.query(`
+      DO $$ BEGIN
+        -- Add isprimary if missing
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelwardens' AND column_name='isprimary') THEN
+          ALTER TABLE hostelwardens ADD COLUMN isprimary BOOLEAN NOT NULL DEFAULT FALSE;
+        END IF;
+        -- Drop isactive if it exists (was added by mistake, production uses isprimary)
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelwardens' AND column_name='isactive') THEN
+          ALTER TABLE hostelwardens DROP COLUMN isactive;
+        END IF;
+        -- Fix role to NOT NULL
+        ALTER TABLE hostelwardens ALTER COLUMN role SET NOT NULL;
+        ALTER TABLE hostelwardens ALTER COLUMN role SET DEFAULT 'Warden';
+        -- Fix createdat to NOT NULL
+        ALTER TABLE hostelwardens ALTER COLUMN createdat SET NOT NULL;
+        ALTER TABLE hostelwardens ALTER COLUMN createdat SET DEFAULT CURRENT_TIMESTAMP;
+        -- Fix updatedat to nullable with no default
+        ALTER TABLE hostelwardens ALTER COLUMN updatedat DROP NOT NULL;
+        ALTER TABLE hostelwardens ALTER COLUMN updatedat DROP DEFAULT;
+        -- Add unique constraint if missing
+        IF NOT EXISTS (
+          SELECT 1 FROM information_schema.table_constraints
+          WHERE table_name='hostelwardens' AND constraint_type='UNIQUE'
+        ) THEN
+          ALTER TABLE hostelwardens ADD CONSTRAINT hostelwardens_hostelid_userid_key UNIQUE(hostelid, userid);
+        END IF;
+      END $$;
+    `);
+
     // Add columns that may be missing from base EF Core schema
     await pool.query(`
       DO $$ BEGIN
