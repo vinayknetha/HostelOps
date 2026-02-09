@@ -84,7 +84,7 @@ const BookingsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, hasAnyRole } = useAuthStore();
-  
+
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState(1);
@@ -124,7 +124,6 @@ const BookingsPage: React.FC = () => {
       const queryParam = hostelId ? `?hostelId=${hostelId}` : '';
       const response = await authFetch(`/api/v1/bookings${queryParam}`);
       const jsonData = await response.json();
-      // Handle wrapped responses { success: true, data: [...] }
       const data: Booking[] = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
 
       const counts = {
@@ -135,9 +134,9 @@ const BookingsPage: React.FC = () => {
         cancelled: data.filter(b => b.status === 'Cancelled' || b.status === 'Rejected').length,
       };
       setFilterCounts(counts);
-      
+
       let filteredBookings = [...data];
-      
+
       if (activeFilter === 'active') {
         filteredBookings = filteredBookings.filter(b => b.status === 'Confirmed' || b.status === 'Checked In');
       } else if (activeFilter === 'pending') {
@@ -147,16 +146,16 @@ const BookingsPage: React.FC = () => {
       } else if (activeFilter === 'cancelled') {
         filteredBookings = filteredBookings.filter(b => b.status === 'Cancelled' || b.status === 'Rejected');
       }
-      
+
       if (searchQuery) {
         const query = searchQuery.toLowerCase();
-        filteredBookings = filteredBookings.filter(b => 
+        filteredBookings = filteredBookings.filter(b =>
           b.bookingnumber?.toLowerCase().includes(query) ||
           `${b.guest_firstname} ${b.guest_lastname}`.toLowerCase().includes(query) ||
           b.hostelname?.toLowerCase().includes(query)
         );
       }
-      
+
       setBookings(filteredBookings);
     } catch (error) {
       console.error('Failed to load bookings:', error);
@@ -188,16 +187,16 @@ const BookingsPage: React.FC = () => {
 
   const getSortIcon = (column: string) => {
     if (sortColumn !== column) {
-      return <Icons.ChevronsUpDown className="w-4 h-4 text-slate-500" />;
+      return <Icons.ChevronsUpDown className="w-4 h-4 text-neutral-400 dark:text-neutral-500" />;
     }
-    return sortDirection === 'asc' 
-      ? <Icons.ChevronUp className="w-4 h-4 text-amber-500" />
-      : <Icons.ChevronDown className="w-4 h-4 text-amber-500" />;
+    return sortDirection === 'asc'
+      ? <Icons.ChevronUp className="w-4 h-4 text-primary-600 dark:text-primary-400" />
+      : <Icons.ChevronDown className="w-4 h-4 text-primary-600 dark:text-primary-400" />;
   };
 
   const sortedBookings = [...bookings].sort((a, b) => {
     let aVal: any, bVal: any;
-    
+
     switch (sortColumn) {
       case 'bookingnumber':
         aVal = a.bookingnumber || '';
@@ -225,7 +224,7 @@ const BookingsPage: React.FC = () => {
         bVal = new Date(b.createdat || 0).getTime();
         break;
     }
-    
+
     if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
     if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
     return 0;
@@ -268,7 +267,7 @@ const BookingsPage: React.FC = () => {
 
       <Card>
         <CardContent className="p-0">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 border-b border-slate-700/50">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 border-b border-neutral-200 dark:border-neutral-700">
             <div className="flex items-center gap-2 overflow-x-auto pb-2 sm:pb-0">
               {filterTabs.map((tab) => (
                 <button
@@ -277,14 +276,16 @@ const BookingsPage: React.FC = () => {
                   className={cn(
                     'px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors',
                     activeFilter === tab.key
-                      ? 'bg-amber-500/20 text-amber-500'
-                      : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
+                      ? 'bg-primary-100 text-primary-700 dark:bg-primary-900/30 dark:text-primary-300'
+                      : 'text-neutral-500 hover:text-neutral-900 hover:bg-neutral-100 dark:text-neutral-400 dark:hover:text-white dark:hover:bg-neutral-700/50'
                   )}
                 >
                   {tab.label}
                   <span className={cn(
                     'ml-2 px-1.5 py-0.5 rounded text-xs',
-                    activeFilter === tab.key ? 'bg-amber-500/30' : 'bg-slate-700'
+                    activeFilter === tab.key
+                      ? 'bg-primary-200/60 dark:bg-primary-800/40'
+                      : 'bg-neutral-200 dark:bg-neutral-700'
                   )}>
                     {tab.count}
                   </span>
@@ -322,9 +323,9 @@ const BookingsPage: React.FC = () => {
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
-                    <tr className="border-b border-slate-700/50">
-                      <th 
-                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                    <tr className="border-b border-neutral-200 dark:border-neutral-700">
+                      <th
+                        className="text-left p-4 text-sm font-medium text-neutral-500 dark:text-neutral-400 cursor-pointer hover:text-neutral-900 dark:hover:text-white transition-colors select-none"
                         onClick={() => handleSort('bookingnumber')}
                       >
                         <div className="flex items-center gap-1">
@@ -332,8 +333,8 @@ const BookingsPage: React.FC = () => {
                           {getSortIcon('bookingnumber')}
                         </div>
                       </th>
-                      <th 
-                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                      <th
+                        className="text-left p-4 text-sm font-medium text-neutral-500 dark:text-neutral-400 cursor-pointer hover:text-neutral-900 dark:hover:text-white transition-colors select-none"
                         onClick={() => handleSort('guest')}
                       >
                         <div className="flex items-center gap-1">
@@ -341,8 +342,8 @@ const BookingsPage: React.FC = () => {
                           {getSortIcon('guest')}
                         </div>
                       </th>
-                      <th 
-                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                      <th
+                        className="text-left p-4 text-sm font-medium text-neutral-500 dark:text-neutral-400 cursor-pointer hover:text-neutral-900 dark:hover:text-white transition-colors select-none"
                         onClick={() => handleSort('checkindate')}
                       >
                         <div className="flex items-center gap-1">
@@ -350,8 +351,8 @@ const BookingsPage: React.FC = () => {
                           {getSortIcon('checkindate')}
                         </div>
                       </th>
-                      <th 
-                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                      <th
+                        className="text-left p-4 text-sm font-medium text-neutral-500 dark:text-neutral-400 cursor-pointer hover:text-neutral-900 dark:hover:text-white transition-colors select-none"
                         onClick={() => handleSort('status')}
                       >
                         <div className="flex items-center gap-1">
@@ -359,8 +360,8 @@ const BookingsPage: React.FC = () => {
                           {getSortIcon('status')}
                         </div>
                       </th>
-                      <th 
-                        className="text-left p-4 text-sm font-medium text-slate-400 cursor-pointer hover:text-white transition-colors select-none"
+                      <th
+                        className="text-left p-4 text-sm font-medium text-neutral-500 dark:text-neutral-400 cursor-pointer hover:text-neutral-900 dark:hover:text-white transition-colors select-none"
                         onClick={() => handleSort('totalamount')}
                       >
                         <div className="flex items-center gap-1">
@@ -368,7 +369,7 @@ const BookingsPage: React.FC = () => {
                           {getSortIcon('totalamount')}
                         </div>
                       </th>
-                      <th className="text-left p-4 text-sm font-medium text-slate-400">ACTIONS</th>
+                      <th className="text-left p-4 text-sm font-medium text-neutral-500 dark:text-neutral-400">ACTIONS</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -382,35 +383,35 @@ const BookingsPage: React.FC = () => {
                         <motion.tr
                           key={booking.bookingid || `booking-${index}`}
                           variants={itemVariants}
-                          className="border-b border-slate-700/30 hover:bg-slate-800/30 transition-colors"
+                          className="border-b border-neutral-100 dark:border-neutral-700/30 hover:bg-neutral-50 dark:hover:bg-neutral-800/30 transition-colors"
                         >
-                          <td 
-                            className="p-4 cursor-pointer hover:bg-slate-700/30 transition-colors"
+                          <td
+                            className="p-4 cursor-pointer"
                             onClick={() => navigate(`/bookings/${booking.bookingid}`)}
                           >
                             <div>
-                              <p className="font-medium text-white hover:text-amber-400 transition-colors">{booking.bookingnumber}</p>
-                              <p className="text-sm text-slate-400">{booking.hostelname || 'Guest House'}</p>
-                              <p className="text-xs text-slate-500">{booking.purpose}</p>
+                              <p className="font-medium text-neutral-900 dark:text-white hover:text-primary-600 dark:hover:text-primary-400 transition-colors">{booking.bookingnumber}</p>
+                              <p className="text-sm text-neutral-500 dark:text-neutral-400">{booking.hostelname || 'Guest House'}</p>
+                              <p className="text-xs text-neutral-400 dark:text-neutral-500">{booking.purpose}</p>
                             </div>
                           </td>
-                          <td 
-                            className="p-4 cursor-pointer hover:bg-slate-700/30 transition-colors"
+                          <td
+                            className="p-4 cursor-pointer"
                             onClick={() => navigate(`/bookings/${booking.bookingid}`)}
                           >
                             <div className="flex items-center gap-3">
                               <Avatar name={guestName} size="sm" />
                               <div>
-                                <p className="font-medium text-white hover:text-amber-400 transition-colors">{guestName}</p>
-                                <p className="text-sm text-slate-400">{booking.numberofguests || 1} guest{(booking.numberofguests || 1) > 1 ? 's' : ''}</p>
+                                <p className="font-medium text-neutral-900 dark:text-white">{guestName}</p>
+                                <p className="text-sm text-neutral-500 dark:text-neutral-400">{booking.numberofguests || 1} guest{(booking.numberofguests || 1) > 1 ? 's' : ''}</p>
                               </div>
                             </div>
                           </td>
                           <td className="p-4">
                             <div>
-                              <p className="text-white">{formatDate(booking.checkindate)}</p>
-                              <p className="text-sm text-slate-400">to {formatDate(booking.checkoutdate)}</p>
-                              <p className="text-xs text-slate-500">{nights} night{nights !== 1 ? 's' : ''}</p>
+                              <p className="text-neutral-900 dark:text-white">{formatDate(booking.checkindate)}</p>
+                              <p className="text-sm text-neutral-500 dark:text-neutral-400">to {formatDate(booking.checkoutdate)}</p>
+                              <p className="text-xs text-neutral-400 dark:text-neutral-500">{nights} night{nights !== 1 ? 's' : ''}</p>
                             </div>
                           </td>
                           <td className="p-4">
@@ -426,8 +427,8 @@ const BookingsPage: React.FC = () => {
                           </td>
                           <td className="p-4">
                             <div>
-                              <p className="font-medium text-white">{formatCurrency(booking.totalamount)}</p>
-                              <p className="text-xs text-slate-500">incl. tax</p>
+                              <p className="font-medium text-neutral-900 dark:text-white">{formatCurrency(booking.totalamount)}</p>
+                              <p className="text-xs text-neutral-400 dark:text-neutral-500">incl. tax</p>
                             </div>
                           </td>
                           <td className="p-4">
@@ -450,7 +451,7 @@ const BookingsPage: React.FC = () => {
               </div>
 
               {totalPages > 1 && (
-                <div className="p-4 border-t border-slate-700/50">
+                <div className="p-4 border-t border-neutral-200 dark:border-neutral-700">
                   <Pagination
                     currentPage={currentPage}
                     totalPages={totalPages}
