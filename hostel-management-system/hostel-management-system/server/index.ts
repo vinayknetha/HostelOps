@@ -239,6 +239,13 @@ async function ensureSchema() {
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bookings' AND column_name='paymentlinkexpiry') THEN
           ALTER TABLE bookings ADD COLUMN paymentlinkexpiry TIMESTAMP;
         END IF;
+        -- Tenant table columns that may be missing from initial migration
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='tenants' AND column_name='domain') THEN
+          ALTER TABLE tenants ADD COLUMN domain TEXT;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='tenants' AND column_name='secondarycolor') THEN
+          ALTER TABLE tenants ADD COLUMN secondarycolor TEXT;
+        END IF;
       END $$;
     `);
 
@@ -2183,6 +2190,110 @@ app.get('/api/public/booking-status', async (req, res) => {
   } catch (error) {
     console.error('Error fetching public booking status:', error);
     res.status(500).json({ error: 'Failed to retrieve booking status' });
+  }
+});
+
+// =============================================================================
+// CONFIG / TENANT ENDPOINTS
+// =============================================================================
+
+// GET /api/v1/config/tenant - Get current tenant info
+app.get(['/api/v1/config/tenant', '/api/config/tenant'], async (req, res) => {
+  try {
+    const tenantId = await getTenantId(pool);
+    const result = await pool.query(
+      `SELECT tenantid, tenantcode, tenantname, subdomain, domain, logourl,
+              primarycolor, secondarycolor, contactemail, contactphone,
+              address, isactive
+       FROM tenants WHERE tenantid = $1`,
+      [tenantId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Tenant not found' });
+    }
+    const t = result.rows[0];
+    res.json({
+      success: true,
+      data: {
+        id: t.tenantid,
+        code: t.tenantcode,
+        name: t.tenantname,
+        subdomain: t.subdomain,
+        domain: t.domain || null,
+        logoUrl: t.logourl || null,
+        primaryColor: t.primarycolor || null,
+        secondaryColor: t.secondarycolor || null,
+        contactEmail: t.contactemail || null,
+        contactPhone: t.contactphone || null,
+        address: t.address || null,
+        isActive: t.isactive,
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching tenant info:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch tenant info' });
+  }
+});
+
+// PUT /api/v1/config/tenant - Update tenant info
+app.put(['/api/v1/config/tenant', '/api/config/tenant'], async (req, res) => {
+  try {
+    const tenantId = await getTenantId(pool);
+    const { name, contactEmail, contactPhone, address, logoUrl, primaryColor, secondaryColor } = req.body;
+
+    // Build dynamic SET clause
+    const sets: string[] = [];
+    const params: any[] = [];
+    let idx = 1;
+
+    if (name !== undefined) { sets.push(`tenantname = $${idx++}`); params.push(name); }
+    if (contactEmail !== undefined) { sets.push(`contactemail = $${idx++}`); params.push(contactEmail); }
+    if (contactPhone !== undefined) { sets.push(`contactphone = $${idx++}`); params.push(contactPhone); }
+    if (address !== undefined) { sets.push(`address = $${idx++}`); params.push(address); }
+    if (logoUrl !== undefined) { sets.push(`logourl = $${idx++}`); params.push(logoUrl || null); }
+    if (primaryColor !== undefined) { sets.push(`primarycolor = $${idx++}`); params.push(primaryColor); }
+    if (secondaryColor !== undefined) { sets.push(`secondarycolor = $${idx++}`); params.push(secondaryColor); }
+
+    if (sets.length === 0) {
+      return res.status(400).json({ success: false, message: 'No fields to update' });
+    }
+
+    sets.push(`updatedat = NOW()`);
+    params.push(tenantId);
+
+    const result = await pool.query(
+      `UPDATE tenants SET ${sets.join(', ')} WHERE tenantid = $${idx}
+       RETURNING tenantid, tenantcode, tenantname, subdomain, domain, logourl,
+                 primarycolor, secondarycolor, contactemail, contactphone,
+                 address, isactive`,
+      params
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Tenant not found' });
+    }
+
+    const t = result.rows[0];
+    res.json({
+      success: true,
+      data: {
+        id: t.tenantid,
+        code: t.tenantcode,
+        name: t.tenantname,
+        subdomain: t.subdomain,
+        domain: t.domain || null,
+        logoUrl: t.logourl || null,
+        primaryColor: t.primarycolor || null,
+        secondaryColor: t.secondarycolor || null,
+        contactEmail: t.contactemail || null,
+        contactPhone: t.contactphone || null,
+        address: t.address || null,
+        isActive: t.isactive,
+      },
+    });
+  } catch (error) {
+    console.error('Error updating tenant info:', error);
+    res.status(500).json({ success: false, message: 'Failed to update tenant info' });
   }
 });
 
