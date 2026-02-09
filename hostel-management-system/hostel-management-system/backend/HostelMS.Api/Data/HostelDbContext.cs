@@ -113,8 +113,9 @@ public class HostelDbContext : DbContext
         modelBuilder.Entity<Hostel>()
             .Property(h => h.Type).HasConversion<string>().HasMaxLength(50);
 
+        // Campus is stored as integer in the production DB (enum numeric values)
         modelBuilder.Entity<Hostel>()
-            .Property(h => h.Campus).HasConversion<string>().HasMaxLength(50);
+            .Property(h => h.Campus);
 
         modelBuilder.Entity<Room>()
             .Property(r => r.Status).HasConversion<string>().HasMaxLength(50);
@@ -514,6 +515,7 @@ public class HostelDbContext : DbContext
             { "Hostel.Code", "hostelcode" },
             { "Hostel.Name", "hostelname" },
             { "Hostel.Type", "hosteltype" },
+            { "Hostel.ConvenerId", "convener_id" },
             // RoomType
             { "RoomType.Code", "typecode" },
             { "RoomType.Name", "typename" },
