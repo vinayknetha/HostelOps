@@ -155,6 +155,8 @@ export const useAuthStore = create<AuthState>()(
       logout: () => {
         localStorage.removeItem('accessToken');
         localStorage.removeItem('refreshToken');
+        localStorage.removeItem('auth-storage');
+        localStorage.removeItem('impersonation_session_id');
         set({
           user: null,
           accessToken: null,

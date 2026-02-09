@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosRequestConfig, AxiosResponse, AxiosError, InternalAxiosRequestConfig } from 'axios';
+import { useAuthStore } from '../store';
 
 // ============================================
 // Types
@@ -584,8 +585,7 @@ class ApiClient {
 
         if (response.data.success && response.data.data) {
           const { accessToken, refreshToken: newRefreshToken } = response.data.data;
-          localStorage.setItem('accessToken', accessToken);
-          localStorage.setItem('refreshToken', newRefreshToken);
+          useAuthStore.getState().setTokens(accessToken, newRefreshToken);
           resolve(accessToken);
         } else {
           throw new Error('Refresh failed');
@@ -603,7 +603,8 @@ class ApiClient {
   private logout() {
     localStorage.removeItem('accessToken');
     localStorage.removeItem('refreshToken');
-    localStorage.removeItem('user');
+    localStorage.removeItem('auth-storage');
+    localStorage.removeItem('impersonation_session_id');
   }
 
   // Generic request methods
