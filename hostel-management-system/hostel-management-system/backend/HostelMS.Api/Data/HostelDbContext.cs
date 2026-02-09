@@ -192,6 +192,11 @@ public class HostelDbContext : DbContext
             .HasForeignKey(h => h.ConvenerId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        // Map ConvenerId to convener_id column (with underscore)
+        modelBuilder.Entity<Hostel>()
+            .Property(h => h.ConvenerId)
+            .HasColumnName("convener_id");
+
         // User -> Hostel (AssignedHostel) is IGNORED because column doesn't exist in DB
 
         // ImpersonationSession -> User (AdminUser and TargetUser)
