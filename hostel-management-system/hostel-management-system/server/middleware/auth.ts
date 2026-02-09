@@ -32,7 +32,25 @@ const PUBLIC_PATTERNS = [
   /^\/api\/payment\/[^/]+\/process$/,  // POST /api/payment/:token/process
 ];
 
-function isPublicRoute(path: string): boolean {
+// GET-only public routes (read endpoints that don't require auth)
+const PUBLIC_GET_PATTERNS = [
+  /^\/api\/(v1\/)?hostels\/?$/,                              // GET /api/hostels
+  /^\/api\/(v1\/)?hostels\/[^/]+$/,                          // GET /api/hostels/:id
+  /^\/api\/(v1\/)?hostels\/[^/]+\/statistics$/,              // GET /api/hostels/:id/statistics
+  /^\/api\/(v1\/)?hostels\/[^/]+\/floors$/,                  // GET /api/hostels/:id/floors
+  /^\/api\/(v1\/)?hostels\/[^/]+\/gallery$/,                 // GET /api/hostels/:id/gallery
+  /^\/api\/(v1\/)?hostels\/[^/]+\/notices$/,                 // GET /api/hostels/:id/notices
+  /^\/api\/(v1\/)?hostels\/[^/]+\/approvers$/,               // GET /api/hostels/:id/approvers
+  /^\/api\/(v1\/)?rooms\/?(\?.*)?$/,                         // GET /api/rooms
+  /^\/api\/(v1\/)?rooms\/available/,                         // GET /api/rooms/available
+  /^\/api\/(v1\/)?rooms\/types$/,                            // GET /api/rooms/types
+  /^\/api\/(v1\/)?rooms\/[0-9a-f-]+$/,                       // GET /api/rooms/:id
+  /^\/api\/(v1\/)?room-types$/,                              // GET /api/room-types
+  /^\/api\/(v1\/)?amenities/,                                // GET /api/amenities/*
+  /^\/api\/(v1\/)?config\/roles$/,                           // GET /api/config/roles
+];
+
+function isPublicRoute(path: string, method?: string): boolean {
   for (const route of PUBLIC_ROUTES) {
     if (typeof route === 'string' && path === route) return true;
     if (route instanceof RegExp && route.test(path)) return true;
@@ -46,6 +64,12 @@ function isPublicRoute(path: string): boolean {
     if (pattern.test(path)) return true;
   }
 
+  if (method === 'GET') {
+    for (const pattern of PUBLIC_GET_PATTERNS) {
+      if (pattern.test(path)) return true;
+    }
+  }
+
   return false;
 }
 
@@ -56,7 +80,7 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction):
     return;
   }
 
-  if (isPublicRoute(req.path)) {
+  if (isPublicRoute(req.path, req.method)) {
     next();
     return;
   }
