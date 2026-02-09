@@ -363,7 +363,7 @@ public static class WorkflowConfigEndpoints
                 r.Name,
                 r.Description
             })));
-        });
+        }).AllowAnonymous();
 
         // GET /api/v1/config/users - Get users that can be specific approvers
         group.MapGet("/users", async (HostelDbContext db, DevAuthContext auth, string? roleCode) =>

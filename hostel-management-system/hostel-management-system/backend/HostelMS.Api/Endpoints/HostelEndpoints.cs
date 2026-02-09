@@ -32,7 +32,7 @@ public static class HostelEndpoints
 
             var result = await query.ToPagedResponseAsync(p);
             return Results.Ok(new { success = true, data = result.Data.Select(h => h.ToDto()), pagination = result.Pagination });
-        });
+        }).AllowAnonymous();
 
         // GET /api/v1/hostels/{id}
         group.MapGet("/{id:guid}", async (Guid id, HostelDbContext db) =>
@@ -48,7 +48,7 @@ public static class HostelEndpoints
             return hostel is null
                 ? Results.NotFound(ApiResponse<object>.Error("Hostel not found"))
                 : Results.Ok(ApiResponse<object>.Ok(hostel.ToDto()));
-        });
+        }).AllowAnonymous();
 
         // POST /api/v1/hostels
         group.MapPost("/", async (CreateHostelRequest req, HostelDbContext db, DevAuthContext auth) =>
@@ -136,7 +136,7 @@ public static class HostelEndpoints
             };
 
             return Results.Ok(ApiResponse<object>.Ok(stats));
-        });
+        }).AllowAnonymous();
 
         // GET /api/v1/hostels/{id}/floors
         group.MapGet("/{id:guid}/floors", async (Guid id, HostelDbContext db) =>
@@ -160,7 +160,7 @@ public static class HostelEndpoints
                 .ToListAsync();
 
             return Results.Ok(ApiResponse<object>.Ok(floors));
-        });
+        }).AllowAnonymous();
 
         // POST /api/v1/hostels/{id}/floors - Bulk save floors
         group.MapPost("/{id:guid}/floors", async (Guid id, SaveFloorsRequest req, HostelDbContext db, DevAuthContext auth) =>
@@ -306,7 +306,7 @@ public static class HostelEndpoints
             }
 
             return Results.Ok(ApiResponse<object>.Ok(galleryImages));
-        });
+        }).AllowAnonymous();
 
         // POST /api/v1/hostels/{id}/gallery - Upload gallery image
         group.MapPost("/{id:guid}/gallery", async (Guid id, UploadGalleryImageRequest req, HostelDbContext db, DevAuthContext auth) =>
@@ -408,7 +408,7 @@ public static class HostelEndpoints
                 .ToListAsync();
 
             return Results.Ok(ApiResponse<object>.Ok(notices));
-        });
+        }).AllowAnonymous();
 
         // POST /api/v1/hostels/{id}/notices
         group.MapPost("/{id:guid}/notices", async (Guid id, CreateNoticeRequest req, HostelDbContext db, DevAuthContext auth) =>
@@ -545,7 +545,7 @@ public static class HostelEndpoints
                 .ToListAsync();
 
             return Results.Ok(ApiResponse<object>.Ok(approvers));
-        });
+        }).AllowAnonymous();
 
         return group;
     }

@@ -38,7 +38,7 @@ public static class RoomEndpoints
 
             var result = await query.ToPagedResponseAsync(p);
             return Results.Ok(new { success = true, data = result.Data.Select(r => r.ToDto()), pagination = result.Pagination });
-        });
+        }).AllowAnonymous();
 
         // GET /api/v1/rooms/{id}
         group.MapGet("/{id:guid}", async (Guid id, HostelDbContext db, HostelAuthorizationService hostelAuth) =>
@@ -54,7 +54,7 @@ public static class RoomEndpoints
             return room is null
                 ? Results.NotFound(ApiResponse<object>.Error("Room not found"))
                 : Results.Ok(ApiResponse<object>.Ok(room.ToDto()));
-        });
+        }).AllowAnonymous();
 
         // POST /api/v1/rooms
         group.MapPost("/", async (CreateRoomRequest req, HostelDbContext db, DevAuthContext auth) =>
@@ -133,7 +133,7 @@ public static class RoomEndpoints
                 .Select(r => r.ToDto());
 
             return Results.Ok(ApiResponse<object>.Ok(result));
-        });
+        }).AllowAnonymous();
 
         // POST /api/v1/rooms/{id}/block
         group.MapPost("/{id:guid}/block", async (Guid id, BlockRoomRequest req, HostelDbContext db, DevAuthContext auth, HostelAuthorizationService hostelAuth) =>
@@ -221,7 +221,7 @@ public static class RoomEndpoints
         {
             var types = await db.RoomTypes.Where(rt => rt.IsActive).ToListAsync();
             return Results.Ok(ApiResponse<object>.Ok(types.Select(rt => rt.ToDto())));
-        });
+        }).AllowAnonymous();
 
         // POST /api/v1/rooms/types
         group.MapPost("/types", async (CreateRoomTypeRequest req, HostelDbContext db, DevAuthContext auth) =>

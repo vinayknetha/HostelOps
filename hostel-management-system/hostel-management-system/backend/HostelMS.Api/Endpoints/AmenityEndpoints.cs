@@ -39,7 +39,7 @@ public static class AmenityEndpoints
                 .ToList();
 
             return Results.Ok(new { success = true, data = grouped });
-        });
+        }).AllowAnonymous();
 
         // GET flat list of all amenities
         group.MapGet("/all", async (HostelDbContext db) =>
@@ -62,7 +62,7 @@ public static class AmenityEndpoints
                 .ToListAsync();
 
             return Results.Ok(new { success = true, data = amenities });
-        });
+        }).AllowAnonymous();
 
         // GET amenities by category
         group.MapGet("/category/{category}", async (string category, HostelDbContext db) =>
@@ -82,7 +82,7 @@ public static class AmenityEndpoints
                 .ToListAsync();
 
             return Results.Ok(new { success = true, data = amenities });
-        });
+        }).AllowAnonymous();
 
         // GET amenities for a specific hostel
         group.MapGet("/hostel/{hostelId:guid}", async (Guid hostelId, HostelDbContext db) =>
@@ -121,7 +121,7 @@ public static class AmenityEndpoints
                 .ToList();
 
             return Results.Ok(new { success = true, data = grouped });
-        });
+        }).AllowAnonymous();
 
         // GET all categories
         group.MapGet("/categories", async (HostelDbContext db) =>
@@ -134,7 +134,7 @@ public static class AmenityEndpoints
                 .ToListAsync();
 
             return Results.Ok(new { success = true, data = categories });
-        });
+        }).AllowAnonymous();
 
         // GET single amenity by ID
         group.MapGet("/{id:guid}", async (Guid id, HostelDbContext db) =>
@@ -144,7 +144,7 @@ public static class AmenityEndpoints
                 return Results.NotFound(new { success = false, message = "Amenity not found" });
 
             return Results.Ok(new { success = true, data = amenity });
-        });
+        }).AllowAnonymous();
 
         // POST - create new amenity
         group.MapPost("/", async (CreateAmenityRequest request, HostelDbContext db) =>
