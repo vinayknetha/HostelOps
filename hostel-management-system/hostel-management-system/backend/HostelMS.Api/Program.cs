@@ -11,6 +11,7 @@ builder.Services
     .AddApplicationCors(builder.Configuration)
     .AddApplicationSwagger()
     .AddApplicationJsonOptions()
+    .AddApplicationAuthentication(builder.Configuration)
     .AddApplicationAuthorization();
 
 var app = builder.Build();

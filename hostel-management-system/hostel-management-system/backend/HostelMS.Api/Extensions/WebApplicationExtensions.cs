@@ -41,7 +41,8 @@ public static class WebApplicationExtensions
         app.UseSwagger();
         app.UseSwaggerUI(c => c.SwaggerEndpoint("/swagger/v1/swagger.json", "HostelMS API v1"));
 
-        // Authorization middleware (using custom DevAuthContext for authentication)
+        // Authentication and Authorization middleware
+        app.UseAuthentication();
         app.UseAuthorization();
 
         // Global error handler

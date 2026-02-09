@@ -1,9 +1,13 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 using HostelMS.Api.Data;
 using HostelMS.Api.Enums;
+using HostelMS.Api.Configuration;
 
 namespace HostelMS.Api.Extensions;
 
@@ -68,6 +72,62 @@ public static class ServiceCollectionExtensions
             opt.SerializerOptions.PropertyNamingPolicy = JsonNamingPolicy.CamelCase;
             opt.SerializerOptions.ReferenceHandler = ReferenceHandler.IgnoreCycles;
             opt.SerializerOptions.Converters.Add(new JsonStringEnumConverter());
+        });
+
+        return services;
+    }
+
+    /// <summary>
+    /// Configure JWT Bearer authentication for production.
+    /// Uses JwtSettings from configuration.
+    /// </summary>
+    public static IServiceCollection AddApplicationAuthentication(
+        this IServiceCollection services, IConfiguration configuration)
+    {
+        var jwtSettings = configuration.GetSection("JwtSettings").Get<JwtSettings>()
+            ?? throw new InvalidOperationException("JwtSettings configuration is missing");
+
+        services.AddSingleton(jwtSettings);
+
+        services.AddAuthentication(options =>
+        {
+            options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
+            options.DefaultChallengeScheme = JwtBearerDefaults.AuthenticationScheme;
+            options.DefaultScheme = JwtBearerDefaults.AuthenticationScheme;
+        })
+        .AddJwtBearer(options =>
+        {
+            options.SaveToken = true;
+            options.RequireHttpsMetadata = false; // Set to true in production with HTTPS
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = jwtSettings.ValidateIssuer,
+                ValidateAudience = jwtSettings.ValidateAudience,
+                ValidateLifetime = jwtSettings.ValidateLifetime,
+                ValidateIssuerSigningKey = jwtSettings.ValidateIssuerSigningKey,
+                ClockSkew = TimeSpan.Zero,
+                ValidIssuer = jwtSettings.Issuer,
+                ValidAudience = jwtSettings.Audience,
+                IssuerSigningKey = new SymmetricSecurityKey(
+                    Encoding.UTF8.GetBytes(jwtSettings.SecretKey))
+            };
+
+            options.Events = new JwtBearerEvents
+            {
+                OnAuthenticationFailed = context =>
+                {
+                    if (context.Exception.GetType() == typeof(SecurityTokenExpiredException))
+                    {
+                        context.Response.Headers.Append("Token-Expired", "true");
+                    }
+                    return Task.CompletedTask;
+                },
+                OnTokenValidated = context =>
+                {
+                    Console.WriteLine($"Token validated for user: {context.Principal?.Identity?.Name}");
+                    return Task.CompletedTask;
+                }
+            };
         });
 
         return services;
