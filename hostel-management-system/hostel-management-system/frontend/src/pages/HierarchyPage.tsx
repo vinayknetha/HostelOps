@@ -550,7 +550,7 @@ export default function HierarchyPage() {
         campus: key,
         ...config,
         convener,
-        hostels: list.sort((a, b) => a.name.localeCompare(b.name)),
+        hostels: list.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')),
       });
     }
 
@@ -566,7 +566,7 @@ export default function HierarchyPage() {
         borderColor: 'border-neutral-200 dark:border-neutral-700',
         icon: Icons.Building2,
         convener: list.find((h) => h.convener)?.convener,
-        hostels: list.sort((a, b) => a.name.localeCompare(b.name)),
+        hostels: list.sort((a, b) => (a.name ?? '').localeCompare(b.name ?? '')),
       });
     }
 
