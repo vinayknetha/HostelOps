@@ -67,6 +67,158 @@ const pool = new Pool({
 
 registerObjectStorageRoutes(app);
 
+// =====================================================
+// Ensure all tables and columns exist in the database
+// This keeps the Replit development Neon branch in sync
+// with the production schema, preventing destructive
+// migration warnings during deployment.
+// =====================================================
+async function ensureSchema() {
+  try {
+    await pool.query(`
+      -- Extended hostel tables (created by .NET DatabaseMigrationService)
+      CREATE TABLE IF NOT EXISTS amenities (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenantid UUID REFERENCES tenants(tenantid),
+          category VARCHAR(50) NOT NULL,
+          name VARCHAR(100) NOT NULL,
+          code VARCHAR(50) NOT NULL,
+          description TEXT,
+          icon VARCHAR(50),
+          displayorder INTEGER DEFAULT 0,
+          isactive BOOLEAN DEFAULT TRUE,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(code)
+      );
+
+      CREATE TABLE IF NOT EXISTS hostelamenities (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+          amenityid UUID NOT NULL REFERENCES amenities(id) ON DELETE CASCADE,
+          isavailable BOOLEAN DEFAULT TRUE,
+          notes TEXT,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(hostelid, amenityid)
+      );
+
+      CREATE TABLE IF NOT EXISTS hostelgallery (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+          hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+          title VARCHAR(200) NOT NULL,
+          description TEXT,
+          imagedata TEXT NOT NULL,
+          mimetype VARCHAR(50) DEFAULT 'image/jpeg',
+          filename VARCHAR(255),
+          filesize BIGINT DEFAULT 0,
+          displayorder INTEGER DEFAULT 0,
+          isprimary BOOLEAN DEFAULT FALSE,
+          isactive BOOLEAN DEFAULT TRUE,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          createdby UUID,
+          updatedby UUID
+      );
+
+      CREATE TABLE IF NOT EXISTS hostelnotices (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+          hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+          title VARCHAR(500) NOT NULL,
+          content TEXT NOT NULL DEFAULT '',
+          type VARCHAR(50) NOT NULL DEFAULT 'General',
+          ispinned BOOLEAN DEFAULT FALSE,
+          publishdate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          expirydate TIMESTAMP,
+          imageurl TEXT,
+          isactive BOOLEAN DEFAULT TRUE,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS hostelfloors (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+          hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+          floornumber INTEGER NOT NULL DEFAULT 0,
+          floorname VARCHAR(100) NOT NULL DEFAULT '',
+          displayorder INTEGER NOT NULL DEFAULT 0,
+          isactive BOOLEAN DEFAULT TRUE,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS hostelwardens (
+          hostelwardenid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+          userid UUID NOT NULL REFERENCES users(userid) ON DELETE CASCADE,
+          role VARCHAR(50) DEFAULT 'Warden',
+          isactive BOOLEAN DEFAULT TRUE,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
+      CREATE TABLE IF NOT EXISTS hostelapprovers (
+          approverid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+          userid UUID NOT NULL REFERENCES users(userid) ON DELETE CASCADE,
+          approvallevel INTEGER NOT NULL DEFAULT 1,
+          isactive BOOLEAN DEFAULT TRUE,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+    `);
+
+    // Add columns that may be missing from base EF Core schema
+    await pool.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='approvallevels' AND column_name='approverrolecode') THEN
+          ALTER TABLE approvallevels ADD COLUMN approverrolecode VARCHAR(50);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='rooms' AND column_name='dailyrate') THEN
+          ALTER TABLE rooms ADD COLUMN dailyrate DECIMAL(10,2);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='imageurl') THEN
+          ALTER TABLE hostels ADD COLUMN imageurl TEXT;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='campus') THEN
+          ALTER TABLE hostels ADD COLUMN campus INTEGER;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='convener_id') THEN
+          ALTER TABLE hostels ADD COLUMN convener_id UUID REFERENCES users(userid) ON DELETE SET NULL;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bookings' AND column_name='department') THEN
+          ALTER TABLE bookings ADD COLUMN department VARCHAR(200);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bookings' AND column_name='invitedby') THEN
+          ALTER TABLE bookings ADD COLUMN invitedby VARCHAR(500);
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bookings' AND column_name='internalnotes') THEN
+          ALTER TABLE bookings ADD COLUMN internalnotes TEXT;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bookings' AND column_name='paymentlink') THEN
+          ALTER TABLE bookings ADD COLUMN paymentlink TEXT;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bookings' AND column_name='paymenttoken') THEN
+          ALTER TABLE bookings ADD COLUMN paymenttoken TEXT;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bookings' AND column_name='paymentlinkexpiry') THEN
+          ALTER TABLE bookings ADD COLUMN paymentlinkexpiry TIMESTAMP;
+        END IF;
+      END $$;
+    `);
+
+    console.log('[Schema] All tables and columns verified');
+  } catch (error) {
+    console.error('[Schema] Error ensuring schema:', error);
+  }
+}
+
+// Run schema sync on startup
+ensureSchema();
+
 // Debug endpoint to check table schema - development only
 if (process.env.NODE_ENV === 'development') {
   app.get('/debug/schema/:table', async (req, res) => {
