@@ -909,9 +909,8 @@ namespace HostelMS.Api.Migrations
                         .HasColumnType("text")
                         .HasColumnName("address");
 
-                    b.Property<string>("Campus")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
+                    b.Property<int?>("Campus")
+                        .HasColumnType("integer")
                         .HasColumnName("campus");
 
                     b.Property<Guid?>("CaretakerId")
