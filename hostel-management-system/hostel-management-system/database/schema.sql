@@ -614,10 +614,11 @@ CREATE TABLE IF NOT EXISTS hostelwardens (
     hostelwardenid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
     userid UUID NOT NULL REFERENCES users(userid) ON DELETE CASCADE,
-    role VARCHAR(50) DEFAULT 'Warden',
-    isactive BOOLEAN DEFAULT TRUE,
-    createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    role VARCHAR(50) NOT NULL DEFAULT 'Warden',
+    isprimary BOOLEAN NOT NULL DEFAULT FALSE,
+    createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedat TIMESTAMP,
+    UNIQUE(hostelid, userid)
 );
 
 CREATE TABLE IF NOT EXISTS hostelapprovers (

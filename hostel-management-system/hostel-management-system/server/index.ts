@@ -154,10 +154,11 @@ async function ensureSchema() {
           hostelwardenid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
           userid UUID NOT NULL REFERENCES users(userid) ON DELETE CASCADE,
-          role VARCHAR(50) DEFAULT 'Warden',
-          isactive BOOLEAN DEFAULT TRUE,
-          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+          role VARCHAR(50) NOT NULL DEFAULT 'Warden',
+          isprimary BOOLEAN NOT NULL DEFAULT FALSE,
+          createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP,
+          UNIQUE(hostelid, userid)
       );
 
       CREATE TABLE IF NOT EXISTS hostelapprovers (
@@ -210,7 +211,19 @@ async function ensureSchema() {
       END $$;
     `);
 
-    console.log('[Schema] All tables and columns verified');
+    // Create indexes that match production
+    await pool.query(`
+      CREATE INDEX IF NOT EXISTS idx_amenities_category ON amenities(category);
+      CREATE INDEX IF NOT EXISTS idx_amenities_code ON amenities(code);
+      CREATE INDEX IF NOT EXISTS idx_hostelamenities_hostelid ON hostelamenities(hostelid);
+      CREATE INDEX IF NOT EXISTS idx_hostelgallery_hostelid ON hostelgallery(hostelid);
+      CREATE INDEX IF NOT EXISTS idx_hostelgallery_isprimary ON hostelgallery(isprimary);
+      CREATE INDEX IF NOT EXISTS idx_hostelnotices_hostelid ON hostelnotices(hostelid);
+      CREATE INDEX IF NOT EXISTS idx_hostelnotices_publishdate ON hostelnotices(publishdate DESC);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_hostelfloors_hostel_floor ON hostelfloors(hostelid, floornumber);
+    `);
+
+    console.log('[Schema] All tables, columns and indexes verified');
   } catch (error) {
     console.error('[Schema] Error ensuring schema:', error);
   }
