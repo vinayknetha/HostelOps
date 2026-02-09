@@ -2106,6 +2106,53 @@ app.post('/api/hostels', async (req, res) => {
   } catch (error) { console.error('Error creating hostel:', error); res.status(500).json({ success: false, message: 'Failed to create hostel' }); }
 });
 
+app.put('/api/hostels/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, code, type, campus, description, address, imageUrl, totalRooms, totalBeds, wardenId, caretakerId, convenerId, contactPhone, contactEmail, isActive, latitude, longitude } = req.body;
+
+    const hostel = await pool.query('SELECT * FROM hostels WHERE hostelid = $1', [id]);
+    if (hostel.rows.length === 0) return res.status(404).json({ success: false, message: 'Hostel not found' });
+
+    const sets: string[] = [];
+    const params: any[] = [];
+    let idx = 1;
+
+    const addField = (col: string, val: any) => {
+      if (val !== undefined) { sets.push(`${col} = $${idx++}`); params.push(val); }
+    };
+
+    addField('hostelname', name);
+    addField('hostelcode', code);
+    addField('hosteltype', type);
+    addField('campus', campus);
+    addField('description', description);
+    addField('address', address);
+    if (imageUrl !== undefined) { sets.push(`imageurl = $${idx++}`); params.push(imageUrl); }
+    addField('totalrooms', totalRooms);
+    addField('totalbeds', totalBeds);
+    addField('wardenid', wardenId);
+    addField('caretakerid', caretakerId);
+    addField('convener_id', convenerId);
+    addField('contactphone', contactPhone);
+    addField('contactemail', contactEmail);
+    addField('isactive', isActive);
+    addField('latitude', latitude);
+    addField('longitude', longitude);
+
+    if (sets.length === 0) return res.json({ success: true, data: hostel.rows[0] });
+
+    sets.push(`updatedat = NOW()`);
+    params.push(id);
+
+    const result = await pool.query(
+      `UPDATE hostels SET ${sets.join(', ')} WHERE hostelid = $${idx} RETURNING *`, params
+    );
+    const h = result.rows[0];
+    res.json({ success: true, data: { id: h.hostelid, code: h.hostelcode, name: h.hostelname, type: h.hosteltype, description: h.description, address: h.address, imageUrl: h.imageurl, totalRooms: h.totalrooms, totalBeds: h.totalbeds, contactPhone: h.contactphone, contactEmail: h.contactemail, isActive: h.isactive } });
+  } catch (error) { console.error('Error updating hostel:', error); res.status(500).json({ success: false, message: 'Failed to update hostel' }); }
+});
+
 app.get('/api/hostels/:id/floors', async (req, res) => {
   try {
     const result = await pool.query(
