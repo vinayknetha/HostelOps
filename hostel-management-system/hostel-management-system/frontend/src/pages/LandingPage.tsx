@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { HostelBasic } from '../types/hostel';
+import { authFetch } from '../utils/authFetch';
 
 // =====================================================
 // NITC Hostel Management System - Landing Page
@@ -303,9 +304,8 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
     setIsSubmitting(true);
 
     try {
-      const response = await fetch('/api/v1/bookings/bulk', {
+      const response = await authFetch('/api/v1/bookings/bulk', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           hostelId,
           checkIn,

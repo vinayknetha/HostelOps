@@ -150,7 +150,7 @@ const TenantInfoPage: React.FC = () => {
       const formData = new FormData();
       formData.append('logo', file);
 
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('accessToken');
       const response = await fetch('/api/v1/config/upload-logo', {
         method: 'POST',
         headers: token ? { 'Authorization': `Bearer ${token}` } : {},

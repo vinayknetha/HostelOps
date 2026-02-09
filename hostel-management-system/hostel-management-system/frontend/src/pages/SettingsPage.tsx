@@ -4,6 +4,7 @@ import {
   Card, CardContent, Button, PageHeader, cn, Icons
 } from '../components/ui';
 import toast from 'react-hot-toast';
+import { authFetch } from '../utils/authFetch';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -74,7 +75,7 @@ const SettingsPage: React.FC = () => {
   const fetchTemplates = async () => {
     setLoadingTemplates(true);
     try {
-      const response = await fetch('/api/v1/notification-templates');
+      const response = await authFetch('/api/v1/notification-templates');
       if (response.ok) {
         const data = await response.json();
         setTemplates(data);
@@ -116,9 +117,8 @@ const SettingsPage: React.FC = () => {
     
     setIsSaving(true);
     try {
-      const response = await fetch(`/api/v1/notification-templates/${editingTemplate.id}`, {
+      const response = await authFetch(`/api/v1/notification-templates/${editingTemplate.id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: editingTemplate.name,
           subject: editingTemplate.subject,

@@ -19,6 +19,9 @@ const PUBLIC_ROUTES: Array<string | RegExp> = [
   '/health',
   '/api/auth/login',
   '/api/v1/auth/login',
+  '/api/auth/forgot-password',
+  '/api/auth/reset-password',
+  '/api/bookings/public',
   '/api/excel-template',
   '/api/parse-excel',
 ];
@@ -33,21 +36,22 @@ const PUBLIC_PATTERNS = [
 ];
 
 // GET-only public routes (read endpoints that don't require auth)
+// Note: v1 prefix is stripped by URL rewrite middleware before auth runs
 const PUBLIC_GET_PATTERNS = [
-  /^\/api\/(v1\/)?hostels\/?$/,                              // GET /api/hostels
-  /^\/api\/(v1\/)?hostels\/[^/]+$/,                          // GET /api/hostels/:id
-  /^\/api\/(v1\/)?hostels\/[^/]+\/statistics$/,              // GET /api/hostels/:id/statistics
-  /^\/api\/(v1\/)?hostels\/[^/]+\/floors$/,                  // GET /api/hostels/:id/floors
-  /^\/api\/(v1\/)?hostels\/[^/]+\/gallery$/,                 // GET /api/hostels/:id/gallery
-  /^\/api\/(v1\/)?hostels\/[^/]+\/notices$/,                 // GET /api/hostels/:id/notices
-  /^\/api\/(v1\/)?hostels\/[^/]+\/approvers$/,               // GET /api/hostels/:id/approvers
-  /^\/api\/(v1\/)?rooms\/?(\?.*)?$/,                         // GET /api/rooms
-  /^\/api\/(v1\/)?rooms\/available/,                         // GET /api/rooms/available
-  /^\/api\/(v1\/)?rooms\/types$/,                            // GET /api/rooms/types
-  /^\/api\/(v1\/)?rooms\/[0-9a-f-]+$/,                       // GET /api/rooms/:id
-  /^\/api\/(v1\/)?room-types$/,                              // GET /api/room-types
-  /^\/api\/(v1\/)?amenities/,                                // GET /api/amenities/*
-  /^\/api\/(v1\/)?config\/roles$/,                           // GET /api/config/roles
+  /^\/api\/hostels\/?$/,                              // GET /api/hostels
+  /^\/api\/hostels\/[^/]+$/,                          // GET /api/hostels/:id
+  /^\/api\/hostels\/[^/]+\/statistics$/,              // GET /api/hostels/:id/statistics
+  /^\/api\/hostels\/[^/]+\/floors$/,                  // GET /api/hostels/:id/floors
+  /^\/api\/hostels\/[^/]+\/gallery$/,                 // GET /api/hostels/:id/gallery
+  /^\/api\/hostels\/[^/]+\/notices$/,                 // GET /api/hostels/:id/notices
+  /^\/api\/hostels\/[^/]+\/approvers$/,               // GET /api/hostels/:id/approvers
+  /^\/api\/rooms\/?(\?.*)?$/,                         // GET /api/rooms
+  /^\/api\/rooms\/available/,                         // GET /api/rooms/available
+  /^\/api\/rooms\/types$/,                            // GET /api/rooms/types
+  /^\/api\/rooms\/[0-9a-f-]+$/,                       // GET /api/rooms/:id
+  /^\/api\/room-types$/,                              // GET /api/room-types
+  /^\/api\/amenities/,                                // GET /api/amenities/*
+  /^\/api\/config\/roles$/,                           // GET /api/config/roles
 ];
 
 function isPublicRoute(path: string, method?: string): boolean {
