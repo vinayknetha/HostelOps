@@ -709,6 +709,8 @@ const RoomsPage: React.FC = () => {
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [floorFilter, setFloorFilter] = useState<string>('all');
+  const [capacityFilter, setCapacityFilter] = useState<string>('all');
   const [hostelTypeFilter, setHostelTypeFilter] = useState<string>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 12;
@@ -856,19 +858,31 @@ const RoomsPage: React.FC = () => {
     };
   };
 
+  const availableFloors = useMemo(() => {
+    const floors = [...new Set(rooms.map(r => r.floorNumber))].sort((a, b) => a - b);
+    return floors;
+  }, [rooms]);
+
+  const availableCapacities = useMemo(() => {
+    const caps = [...new Set(rooms.map(r => r.capacity))].sort((a, b) => a - b);
+    return caps;
+  }, [rooms]);
+
   const filteredRooms = useMemo(() => {
     if (!selectedHostel) return [];
     return rooms.filter((room) => {
       const matchesSearch = (room.roomNumber || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (room.roomTypeName || '').toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = statusFilter === 'all' || room.status === statusFilter;
-      return matchesSearch && matchesStatus;
+      const matchesFloor = floorFilter === 'all' || room.floorNumber === parseInt(floorFilter);
+      const matchesCapacity = capacityFilter === 'all' || room.capacity === parseInt(capacityFilter);
+      return matchesSearch && matchesStatus && matchesFloor && matchesCapacity;
     });
-  }, [rooms, selectedHostel, searchQuery, statusFilter]);
+  }, [rooms, selectedHostel, searchQuery, statusFilter, floorFilter, capacityFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, selectedHostel]);
+  }, [searchQuery, statusFilter, floorFilter, capacityFilter, selectedHostel]);
 
   const paginatedRooms = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -909,6 +923,8 @@ const RoomsPage: React.FC = () => {
                   setSelectedHostel(null);
                   setSearchQuery('');
                   setStatusFilter('all');
+                  setFloorFilter('all');
+                  setCapacityFilter('all');
                   setCurrentPage(1);
                 }}
                 className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors"
@@ -943,20 +959,19 @@ const RoomsPage: React.FC = () => {
         <motion.div variants={itemVariants}>
           <Card>
             <CardContent className="py-4">
-              <div className="flex flex-col md:flex-row gap-4">
-                <div className="flex-1">
-                  <SearchInput
-                    placeholder="Search rooms..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
-                </div>
-                
-                <div className="flex gap-3">
+              <div className="flex items-center gap-3">
+                  <div className="flex-[3]">
+                    <SearchInput
+                      placeholder="Search rooms..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
-                    className="input min-w-[150px]"
+                    className="input h-10 flex-[2]"
                   >
                     <option value="all">All Status</option>
                     <option value="Available">Available</option>
@@ -964,8 +979,30 @@ const RoomsPage: React.FC = () => {
                     <option value="Maintenance">Maintenance</option>
                     <option value="Blocked">Blocked</option>
                   </select>
-                  
-                  <div className="flex border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden">
+
+                  <select
+                    value={floorFilter}
+                    onChange={(e) => setFloorFilter(e.target.value)}
+                    className="input h-10 flex-[2]"
+                  >
+                    <option value="all">All Floors</option>
+                    {availableFloors.map((floor) => (
+                      <option key={floor} value={floor}>Floor {floor}</option>
+                    ))}
+                  </select>
+
+                  <select
+                    value={capacityFilter}
+                    onChange={(e) => setCapacityFilter(e.target.value)}
+                    className="input h-10 flex-[2]"
+                  >
+                    <option value="all">All Capacities</option>
+                    {availableCapacities.map((cap) => (
+                      <option key={cap} value={cap}>{cap} {cap === 1 ? 'Guest' : 'Guests'}</option>
+                    ))}
+                  </select>
+
+                  <div className="flex-shrink-0 flex border border-neutral-200 dark:border-neutral-700 rounded-lg overflow-hidden h-10">
                     <button
                       onClick={() => setViewMode('grid')}
                       className={cn(
@@ -985,7 +1022,6 @@ const RoomsPage: React.FC = () => {
                       <Icons.List className="w-4 h-4" />
                     </button>
                   </div>
-                </div>
               </div>
             </CardContent>
           </Card>
