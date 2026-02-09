@@ -854,3 +854,6 @@ export const Pagination: React.FC<PaginationProps> = ({
 
 // Export all Icons for convenience
 export { Icons };
+
+// Export UserProfileTooltip
+export { UserProfileTooltip } from './UserProfileTooltip';

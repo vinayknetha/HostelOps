@@ -52,16 +52,46 @@ INSERT INTO Users (Id, TenantId, Email, NormalizedEmail, PasswordHash, FirstName
 -- Tenant users
 (1, 1, 'admin@nitc.ac.in', 'ADMIN@NITC.AC.IN', @PasswordHash, 'System', 'Admin', 'System Admin', '+91-9876543210', 'IT', 'System Administrator', 'NITC001', 1, 1, GETUTCDATE(), 1),
 (2, 1, 'hostel.admin@nitc.ac.in', 'HOSTEL.ADMIN@NITC.AC.IN', @PasswordHash, 'Rajesh', 'Kumar', 'Rajesh Kumar', '+91-9876543211', 'Hostel Office', 'Chief Warden', 'NITC002', 1, 1, GETUTCDATE(), 1),
-(3, 1, 'warden.mega@nitc.ac.in', 'WARDEN.MEGA@NITC.AC.IN', @PasswordHash, 'Suresh', 'Menon', 'Suresh Menon', '+91-9876543212', 'Hostel Office', 'Warden', 'NITC003', 1, 1, GETUTCDATE(), 1),
-(4, 1, 'warden.ladies@nitc.ac.in', 'WARDEN.LADIES@NITC.AC.IN', @PasswordHash, 'Lakshmi', 'Nair', 'Lakshmi Nair', '+91-9876543213', 'Hostel Office', 'Warden', 'NITC004', 1, 1, GETUTCDATE(), 1),
-(5, 1, 'warden.guesthouse@nitc.ac.in', 'WARDEN.GUESTHOUSE@NITC.AC.IN', @PasswordHash, 'Priya', 'Sharma', 'Priya Sharma', '+91-9876543214', 'Hostel Office', 'Warden', 'NITC005', 1, 1, GETUTCDATE(), 1),
-(6, 1, 'caretaker@nitc.ac.in', 'CARETAKER@NITC.AC.IN', @PasswordHash, 'Ravi', 'Krishnan', 'Ravi Krishnan', '+91-9876543215', 'Hostel Office', 'Caretaker', 'NITC006', 1, 1, GETUTCDATE(), 1),
-(7, 1, 'hod.cse@nitc.ac.in', 'HOD.CSE@NITC.AC.IN', @PasswordHash, 'Dr. Vijay', 'Raman', 'Dr. Vijay Raman', '+91-9876543216', 'Computer Science', 'HOD', 'NITC007', 1, 1, GETUTCDATE(), 1),
-(8, 1, 'hod.ece@nitc.ac.in', 'HOD.ECE@NITC.AC.IN', @PasswordHash, 'Dr. Meera', 'Iyer', 'Dr. Meera Iyer', '+91-9876543217', 'ECE', 'HOD', 'NITC008', 1, 1, GETUTCDATE(), 1),
-(9, 1, 'prof.sanjay@nitc.ac.in', 'PROF.SANJAY@NITC.AC.IN', @PasswordHash, 'Prof. Sanjay', 'Gupta', 'Prof. Sanjay Gupta', '+91-9876543218', 'CSE', 'Professor', 'NITC009', 1, 1, GETUTCDATE(), 1),
-(10, 1, 'placement@nitc.ac.in', 'PLACEMENT@NITC.AC.IN', @PasswordHash, 'Manoj', 'K', 'Manoj K', '+91-9876543219', 'T&P', 'Placement Officer', 'NITC010', 1, 1, GETUTCDATE(), 1);
+-- Wardens (27 employees from Excel data)
+(4, 1, 'chiefwarden@nitc.ac.in', 'CHIEFWARDEN@NITC.AC.IN', @PasswordHash, 'K.', 'Haribabu', 'Dr. K. Haribabu', '+91-9495224777', 'CHED', 'Chairperson, COW', 'NITCW003', 1, 1, GETUTCDATE(), 1),
+(5, 1, 'warden_ahostel@nitc.ac.in', 'WARDEN_AHOSTEL@NITC.AC.IN', @PasswordHash, 'Subhasis', 'Mandal', 'Dr. Subhasis Mandal', '+91-9564000810', 'CHED', 'Warden', 'NITCW004', 1, 1, GETUTCDATE(), 1),
+(6, 1, 'shareef@nitc.ac.in', 'SHAREEF@NITC.AC.IN', @PasswordHash, 'Shareef', 'M', 'Dr. Shareef M', '+91-9633919891', 'PHY', 'Co-Convenor', 'NITCW005', 1, 1, GETUTCDATE(), 1),
+(7, 1, 'pranesh@nitc.ac.in', 'PRANESH@NITC.AC.IN', @PasswordHash, 'Pranesh', 'Das', 'Dr. Pranesh Das', '+91-8787897693', 'CSED', 'Warden', 'NITCW006', 1, 1, GETUTCDATE(), 1),
+(8, 1, 'ashiq@nitc.ac.in', 'ASHIQ@NITC.AC.IN', @PasswordHash, 'Ashiq', 'Muhammed P E', 'Dr. Ashiq Muhammed P E', '+91-9483910501', 'EED', 'Warden', 'NITCW007', 1, 1, GETUTCDATE(), 1),
+(9, 1, 'sankaralingam@nitc.ac.in', 'SANKARALINGAM@NITC.AC.IN', @PasswordHash, 'Muniyandi', 'Sankaralingam', 'Dr. Muniyandi Sankaralingam', '+91-9003586778', 'CHY', 'Warden', 'NITCW008', 1, 1, GETUTCDATE(), 1),
+(10, 1, 'devesh@nitc.ac.in', 'DEVESH@NITC.AC.IN', @PasswordHash, 'Devesh', 'Shukla', 'Dr. Devesh Shukla', '+91-8009819147', 'EED', 'Warden', 'NITCW009', 1, 1, GETUTCDATE(), 1),
+(11, 1, 'sudev@nitc.ac.in', 'SUDEV@NITC.AC.IN', @PasswordHash, 'Sudev', 'Das', 'Dr. Sudev Das', '+91-9402331995', 'CHED', 'Warden', 'NITCW010', 1, 1, GETUTCDATE(), 1),
+(12, 1, 'lalit@nitc.ac.in', 'LALIT@NITC.AC.IN', @PasswordHash, 'Lalit', 'Kumar', 'Dr. Lalit Kumar', '+91-8590244396', 'ECED', 'Warden', 'NITCW011', 1, 1, GETUTCDATE(), 1),
+(13, 1, 'kiruthiga@nitc.ac.in', 'KIRUTHIGA@NITC.AC.IN', @PasswordHash, 'Kiruthiga', 'K', 'Dr. Kiruthiga K', '+91-7708037240', 'DAP', 'Warden', 'NITCW012', 1, 1, GETUTCDATE(), 1),
+(14, 1, 'samiksha@nitc.ac.in', 'SAMIKSHA@NITC.AC.IN', @PasswordHash, 'Samiksha', 'Srichandan', 'Dr. Samiksha Srichandan', '+91-8114685970', 'DAP', 'Warden', 'NITCW013', 1, 1, GETUTCDATE(), 1),
+(15, 1, 'nehem@nitc.ac.in', 'NEHEM@NITC.AC.IN', @PasswordHash, 'Nehem', 'Tudu', 'Dr. Nehem Tudu', '+91-8137061940', 'MAT', 'Warden', 'NITCW014', 1, 1, GETUTCDATE(), 1),
+(16, 1, 'basil@nitc.ac.in', 'BASIL@NITC.AC.IN', @PasswordHash, 'Basil', 'Kuriachen', 'Dr. Basil Kuriachen', '+91-9947187133', 'MED', 'Convenor', 'NITCW015', 1, 1, GETUTCDATE(), 1),
+(17, 1, 'vijayakumar@nitc.ac.in', 'VIJAYAKUMAR@NITC.AC.IN', @PasswordHash, 'R.', 'Vijayakumar', 'Dr. R. Vijayakumar', '+91-9597321989', 'MAT', 'Warden', 'NITCW016', 1, 1, GETUTCDATE(), 1),
+(18, 1, 'sudarshan@nitc.ac.in', 'SUDARSHAN@NITC.AC.IN', @PasswordHash, 'Sudarshan', 'Chakravarthy', 'Dr. Sudarshan Chakravarthy', '+91-9866103571', 'CSED', 'Warden', 'NITCW017', 1, 1, GETUTCDATE(), 1),
+(19, 1, 'noel@nitc.ac.in', 'NOEL@NITC.AC.IN', @PasswordHash, 'Noel', 'Jacob Kaleekkal', 'Dr. Noel Jacob Kaleekkal', '+91-8754557380', 'CHED', 'Warden', 'NITCW018', 1, 1, GETUTCDATE(), 1),
+(20, 1, 'srinivasa@nitc.ac.in', 'SRINIVASA@NITC.AC.IN', @PasswordHash, 'Srinivasa', 'T M', 'Mr. Srinivasa T M', '+91-9446810142', 'CSED', 'Warden', 'NITCW019', 1, 1, GETUTCDATE(), 1),
+(21, 1, 'sureshkumar@nitc.ac.in', 'SURESHKUMAR@NITC.AC.IN', @PasswordHash, 'Suresh', 'Kumar Nadupuri', 'Dr. Suresh Kumar Nadupuri', '+91-9447053309', 'MAT', 'Convenor', 'NITCW020', 1, 1, GETUTCDATE(), 1),
+(22, 1, 'ravindra@nitc.ac.in', 'RAVINDRA@NITC.AC.IN', @PasswordHash, 'Ravindra', 'Kumar', 'Dr. Ravindra Kumar', '+91-9556213211', 'SOBT', 'Co-Convenor', 'NITCW021', 1, 1, GETUTCDATE(), 1),
+(23, 1, 'madhavan@nitc.ac.in', 'MADHAVAN@NITC.AC.IN', @PasswordHash, 'Madhavan', 'K', 'Dr. Madhavan K', '+91-9987105797', 'CED', 'Warden', 'NITCW022', 1, 1, GETUTCDATE(), 1),
+(24, 1, 'sharu@nitc.ac.in', 'SHARU@NITC.AC.IN', @PasswordHash, 'Sharu', 'B K', 'Dr. Sharu B K', '+91-8286350004', 'MED', 'Warden', 'NITCW023', 1, 1, GETUTCDATE(), 1),
+(25, 1, 'allen@nitc.ac.in', 'ALLEN@NITC.AC.IN', @PasswordHash, 'Allen', 'Anilkumar', 'Dr. Allen Anilkumar', '+91-7709790452', 'MED', 'Warden', 'NITCW024', 1, 1, GETUTCDATE(), 1),
+(26, 1, 'lintu@nitc.ac.in', 'LINTU@NITC.AC.IN', @PasswordHash, 'Lintu', 'Rajan', 'Dr. Lintu Rajan', '+91-9495807919', 'ECED', 'Convenor', 'NITCW025', 1, 1, GETUTCDATE(), 1),
+(27, 1, 'veni@nitc.ac.in', 'VENI@NITC.AC.IN', @PasswordHash, 'T.', 'Veni', 'Dr. T. Veni', '+91-9894613178', 'CSED', 'Warden', 'NITCW026', 1, 1, GETUTCDATE(), 1),
+(28, 1, 'seethalakshmi@nitc.ac.in', 'SEETHALAKSHMI@NITC.AC.IN', @PasswordHash, 'Seethalakshmi', 'P', 'Dr. Seethalakshmi P', '+91-9442259922', 'CED', 'Warden', 'NITCW027', 1, 1, GETUTCDATE(), 1),
+(29, 1, 'shreelakshmi@nitc.ac.in', 'SHREELAKSHMI@NITC.AC.IN', @PasswordHash, 'Shreelakshmi', 'M. P.', 'Dr. Shreelakshmi M. P.', '+91-9656586586', 'EED', 'Warden', 'NITCW028', 1, 1, GETUTCDATE(), 1),
+(30, 1, 'manju@nitc.ac.in', 'MANJU@NITC.AC.IN', @PasswordHash, 'Manju', 'Mahipalan', 'Dr. Manju Mahipalan', '+91-9446142355', 'CED', 'Warden', 'NITCW029', 1, 1, GETUTCDATE(), 1),
+-- Caretakers (9 employees from Excel data)
+(31, 1, 'savitha@nitc.ac.in', 'SAVITHA@NITC.AC.IN', @PasswordHash, 'Savitha', 'P K', 'SAVITHA P K', '+91-9496891675', 'Hostel Office', 'Caretaker', 'NITCC003', 1, 1, GETUTCDATE(), 1),
+(32, 1, 'sreelatha@nitc.ac.in', 'SREELATHA@NITC.AC.IN', @PasswordHash, 'Sreelatha', 'K', 'SREELATHA K', '+91-9539479000', 'Hostel Office', 'Caretaker', 'NITCC004', 1, 1, GETUTCDATE(), 1),
+(33, 1, 'mujesh@nitc.ac.in', 'MUJESH@NITC.AC.IN', @PasswordHash, 'Mujesh', 'K M', 'MUJESH K M', '+91-8848036672', 'Hostel Office', 'Caretaker', 'NITCC005', 1, 1, GETUTCDATE(), 1),
+(34, 1, 'vijin@nitc.ac.in', 'VIJIN@NITC.AC.IN', @PasswordHash, 'Vijin', 'P', 'VIJIN P', '+91-9645654992', 'Hostel Office', 'Caretaker', 'NITCC006', 1, 1, GETUTCDATE(), 1),
+(35, 1, 'rajasree@nitc.ac.in', 'RAJASREE@NITC.AC.IN', @PasswordHash, 'Rajasree', 'Kalathil Thodikayil', 'RAJASREE KALATHIL THODIKAYIL', '+91-8589810218', 'Hostel Office', 'Caretaker', 'NITCC007', 1, 1, GETUTCDATE(), 1),
+(36, 1, 'jubin@nitc.ac.in', 'JUBIN@NITC.AC.IN', @PasswordHash, 'Jubin', 'M', 'JUBIN M', '+91-8136910173', 'Hostel Office', 'Caretaker', 'NITCC008', 1, 1, GETUTCDATE(), 1),
+(37, 1, 'prahul@nitc.ac.in', 'PRAHUL@NITC.AC.IN', @PasswordHash, 'Prahul', 'E', 'PRAHUL E', '+91-9400391189', 'Hostel Office', 'Caretaker', 'NITCC009', 1, 1, GETUTCDATE(), 1),
+(38, 1, 'sreejisha@nitc.ac.in', 'SREEJISHA@NITC.AC.IN', @PasswordHash, 'Sreejisha', 'P T', 'SREEJISHA P T', '+91-8075102961', 'Hostel Office', 'Caretaker', 'NITCC010', 1, 1, GETUTCDATE(), 1),
+(39, 1, 'sajin@nitc.ac.in', 'SAJIN@NITC.AC.IN', @PasswordHash, 'Sajin', 'Padikkottil', 'SAJIN PADIKKOTTIL', '+91-8848465005', 'Hostel Office', 'Caretaker', 'NITCC011', 1, 1, GETUTCDATE(), 1);
 SET IDENTITY_INSERT Users OFF;
-PRINT 'Users created: 11 (including SuperAdmin)';
+PRINT 'Users created: 39 (3 admins + 27 wardens + 9 caretakers)';
 GO
 
 -- ============================================================================
@@ -72,21 +102,51 @@ SET IDENTITY_INSERT UserRoles ON;
 INSERT INTO UserRoles (Id, UserId, RoleId, AssignedAt, AssignedBy, IsActive) VALUES
 -- SuperAdmin (User 100) - SUPER_ADMIN role only
 (100, 100, 1, GETUTCDATE(), 100, 1),
--- User 1 (admin@nitc.ac.in) - TENANT_ADMIN only (no SUPER_ADMIN)
+-- User 1 (admin@nitc.ac.in) - TENANT_ADMIN only
 (1, 1, 2, GETUTCDATE(), 100, 1),
 -- User 2 (hostel.admin) - TENANT_ADMIN + HOSTEL_ADMIN
-(2, 2, 2, GETUTCDATE(), 1, 1), (3, 2, 3, GETUTCDATE(), 1, 1),
--- Wardens (Users 3,4,5) - WARDEN role
-(4, 3, 4, GETUTCDATE(), 1, 1), (5, 4, 4, GETUTCDATE(), 1, 1), (6, 5, 4, GETUTCDATE(), 1, 1),
--- Caretaker (User 6) - CARETAKER role
-(7, 6, 5, GETUTCDATE(), 1, 1),
--- HODs (Users 7,8) - DEPT_HEAD + STAFF roles
-(8, 7, 7, GETUTCDATE(), 1, 1), (9, 7, 6, GETUTCDATE(), 1, 1),
-(10, 8, 7, GETUTCDATE(), 1, 1), (11, 8, 6, GETUTCDATE(), 1, 1),
--- Staff (Users 9,10) - STAFF role
-(12, 9, 6, GETUTCDATE(), 1, 1), (13, 10, 6, GETUTCDATE(), 1, 1);
+(2, 2, 2, GETUTCDATE(), 1, 1), 
+(3, 2, 3, GETUTCDATE(), 1, 1),
+-- Wardens (Users 4-30) - WARDEN role
+(4, 4, 4, GETUTCDATE(), 1, 1),
+(5, 5, 4, GETUTCDATE(), 1, 1),
+(6, 6, 4, GETUTCDATE(), 1, 1),
+(7, 7, 4, GETUTCDATE(), 1, 1),
+(8, 8, 4, GETUTCDATE(), 1, 1),
+(9, 9, 4, GETUTCDATE(), 1, 1),
+(10, 10, 4, GETUTCDATE(), 1, 1),
+(11, 11, 4, GETUTCDATE(), 1, 1),
+(12, 12, 4, GETUTCDATE(), 1, 1),
+(13, 13, 4, GETUTCDATE(), 1, 1),
+(14, 14, 4, GETUTCDATE(), 1, 1),
+(15, 15, 4, GETUTCDATE(), 1, 1),
+(16, 16, 4, GETUTCDATE(), 1, 1),
+(17, 17, 4, GETUTCDATE(), 1, 1),
+(18, 18, 4, GETUTCDATE(), 1, 1),
+(19, 19, 4, GETUTCDATE(), 1, 1),
+(20, 20, 4, GETUTCDATE(), 1, 1),
+(21, 21, 4, GETUTCDATE(), 1, 1),
+(22, 22, 4, GETUTCDATE(), 1, 1),
+(23, 23, 4, GETUTCDATE(), 1, 1),
+(24, 24, 4, GETUTCDATE(), 1, 1),
+(25, 25, 4, GETUTCDATE(), 1, 1),
+(26, 26, 4, GETUTCDATE(), 1, 1),
+(27, 27, 4, GETUTCDATE(), 1, 1),
+(28, 28, 4, GETUTCDATE(), 1, 1),
+(29, 29, 4, GETUTCDATE(), 1, 1),
+(30, 30, 4, GETUTCDATE(), 1, 1),
+-- Caretakers (Users 31-39) - CARETAKER role
+(31, 31, 5, GETUTCDATE(), 1, 1),
+(32, 32, 5, GETUTCDATE(), 1, 1),
+(33, 33, 5, GETUTCDATE(), 1, 1),
+(34, 34, 5, GETUTCDATE(), 1, 1),
+(35, 35, 5, GETUTCDATE(), 1, 1),
+(36, 36, 5, GETUTCDATE(), 1, 1),
+(37, 37, 5, GETUTCDATE(), 1, 1),
+(38, 38, 5, GETUTCDATE(), 1, 1),
+(39, 39, 5, GETUTCDATE(), 1, 1);
 SET IDENTITY_INSERT UserRoles OFF;
-PRINT 'User-Role mappings created: 13';
+PRINT 'User-Role mappings created: 39';
 GO
 
 -- ============================================================================
@@ -94,10 +154,10 @@ GO
 -- ============================================================================
 SET IDENTITY_INSERT Hostels ON;
 INSERT INTO Hostels (Id, TenantId, Name, Code, Type, Description, Address, ContactPhone, ContactEmail, TotalRooms, TotalBeds, WardenId, CaretakerId, Amenities, CheckInTime, CheckOutTime, IsActive, DisplayOrder, CreatedAt, CreatedBy) VALUES
-(1, 1, 'Mega Hostel', 'MEGA', 'Student', 'Main student hostel', 'Block A, NIT Campus', '+91-495-2286110', 'mega.hostel@nitc.ac.in', 400, 1200, 3, 6, '["WiFi","Hot Water","Mess","Laundry"]', '14:00', '11:00', 1, 1, GETUTCDATE(), 1),
-(2, 1, 'Ladies Hostel A', 'LHOSTELA', 'Student', 'Primary ladies hostel', 'Block B, NIT Campus', '+91-495-2286111', 'ladies.hostel@nitc.ac.in', 150, 300, 4, 6, '["WiFi","Hot Water","Mess","Security"]', '14:00', '11:00', 1, 2, GETUTCDATE(), 1),
-(3, 1, 'NITC Guest House', 'GUESTHOUSE', 'Guest', 'Premium guest accommodation', 'Main Gate, NIT Campus', '+91-495-2286115', 'guesthouse@nitc.ac.in', 30, 50, 5, 6, '["WiFi","AC","Room Service","Parking"]', '12:00', '10:00', 1, 3, GETUTCDATE(), 1),
-(4, 1, 'VIP Suite', 'VIPSUITE', 'Guest', 'Exclusive VIP accommodation', 'Director Bungalow', '+91-495-2286116', 'vip@nitc.ac.in', 5, 10, 5, 6, '["WiFi","AC","Mini Bar","Butler"]', '12:00', '10:00', 1, 4, GETUTCDATE(), 1);
+(1, 1, 'Mega Hostel', 'MEGA', 'Student', 'Main student hostel', 'Block A, NIT Campus', '+91-495-2286110', 'mega.hostel@nitc.ac.in', 400, 1200, 5, 31, '["WiFi","Hot Water","Mess","Laundry"]', '14:00', '11:00', 1, 1, GETUTCDATE(), 1),
+(2, 1, 'Ladies Hostel A', 'LHOSTELA', 'Student', 'Primary ladies hostel', 'Block B, NIT Campus', '+91-495-2286111', 'ladies.hostel@nitc.ac.in', 150, 300, 26, 35, '["WiFi","Hot Water","Mess","Security"]', '14:00', '11:00', 1, 2, GETUTCDATE(), 1),
+(3, 1, 'NITC Guest House', 'GUESTHOUSE', 'Guest', 'Premium guest accommodation', 'Main Gate, NIT Campus', '+91-495-2286115', 'guesthouse@nitc.ac.in', 30, 50, 14, 32, '["WiFi","AC","Room Service","Parking"]', '12:00', '10:00', 1, 3, GETUTCDATE(), 1),
+(4, 1, 'VIP Suite', 'VIPSUITE', 'Guest', 'Exclusive VIP accommodation', 'Director Bungalow', '+91-495-2286116', 'vip@nitc.ac.in', 5, 10, 4, 32, '["WiFi","AC","Mini Bar","Butler"]', '12:00', '10:00', 1, 4, GETUTCDATE(), 1);
 SET IDENTITY_INSERT Hostels OFF;
 PRINT 'Hostels created: 4';
 GO
@@ -215,11 +275,11 @@ GO
 -- ============================================================================
 SET IDENTITY_INSERT Bookings ON;
 INSERT INTO Bookings (Id, TenantId, BookingNumber, BookingType, Status, GuestId, InvitedByUserId, HostelId, CheckInDate, CheckOutDate, NumberOfGuests, Purpose, TotalAmount, TaxAmount, FinalAmount, PaymentStatus, ApprovalWorkflowId, CurrentApprovalLevel, CreatedAt, CreatedBy) VALUES
-(1, 1, 'BK-20241201-0001', 'Individual', 'CheckedIn', 1, 9, 3, DATEADD(DAY, -2, GETDATE()), DATEADD(DAY, 3, GETDATE()), 1, 'Tech Symposium', 6000.00, 1080.00, 7080.00, 'Paid', 1, 3, DATEADD(DAY, -10, GETUTCDATE()), 9),
-(2, 1, 'BK-20241201-0002', 'Individual', 'CheckedIn', 2, 7, 3, DATEADD(DAY, -1, GETDATE()), DATEADD(DAY, 5, GETDATE()), 1, 'Research', 9000.00, 1620.00, 10620.00, 'Paid', 1, 3, DATEADD(DAY, -15, GETUTCDATE()), 7),
-(3, 1, 'BK-20241201-0003', 'Individual', 'Confirmed', 3, 10, 3, DATEADD(DAY, 5, GETDATE()), DATEADD(DAY, 7, GETDATE()), 1, 'Recruitment', 2400.00, 432.00, 2832.00, 'Paid', 1, 3, DATEADD(DAY, -7, GETUTCDATE()), 10),
-(4, 1, 'BK-20241201-0004', 'Individual', 'Confirmed', 5, 8, 4, DATEADD(DAY, 10, GETDATE()), DATEADD(DAY, 14, GETDATE()), 1, 'Lecture', 20000.00, 3600.00, 23600.00, 'Paid', 3, 1, DATEADD(DAY, -20, GETUTCDATE()), 8),
-(5, 1, 'BK-20241205-0001', 'Individual', 'PendingApproval', 4, 9, 3, DATEADD(DAY, 15, GETDATE()), DATEADD(DAY, 17, GETDATE()), 1, 'Family Visit', 2400.00, 432.00, 2832.00, 'Pending', 1, 2, DATEADD(DAY, -2, GETUTCDATE()), 9);
+(1, 1, 'BK-20241201-0001', 'Individual', 'CheckedIn', 1, 1, 3, DATEADD(DAY, -2, GETDATE()), DATEADD(DAY, 3, GETDATE()), 1, 'Tech Symposium', 6000.00, 1080.00, 7080.00, 'Paid', 1, 3, DATEADD(DAY, -10, GETUTCDATE()), 1),
+(2, 1, 'BK-20241201-0002', 'Individual', 'CheckedIn', 2, 1, 3, DATEADD(DAY, -1, GETDATE()), DATEADD(DAY, 5, GETDATE()), 1, 'Research', 9000.00, 1620.00, 10620.00, 'Paid', 1, 3, DATEADD(DAY, -15, GETUTCDATE()), 1),
+(3, 1, 'BK-20241201-0003', 'Individual', 'Confirmed', 3, 2, 3, DATEADD(DAY, 5, GETDATE()), DATEADD(DAY, 7, GETDATE()), 1, 'Recruitment', 2400.00, 432.00, 2832.00, 'Paid', 1, 3, DATEADD(DAY, -7, GETUTCDATE()), 2),
+(4, 1, 'BK-20241201-0004', 'Individual', 'Confirmed', 5, 2, 4, DATEADD(DAY, 10, GETDATE()), DATEADD(DAY, 14, GETDATE()), 1, 'Lecture', 20000.00, 3600.00, 23600.00, 'Paid', 3, 1, DATEADD(DAY, -20, GETUTCDATE()), 2),
+(5, 1, 'BK-20241205-0001', 'Individual', 'PendingApproval', 4, 1, 3, DATEADD(DAY, 15, GETDATE()), DATEADD(DAY, 17, GETDATE()), 1, 'Family Visit', 2400.00, 432.00, 2832.00, 'Pending', 1, 2, DATEADD(DAY, -2, GETUTCDATE()), 1);
 SET IDENTITY_INSERT Bookings OFF;
 PRINT 'Bookings created: 5';
 GO
@@ -288,7 +348,7 @@ PRINT '';
 PRINT '============================================';
 PRINT 'Seed Data Population Complete!';
 PRINT '============================================';
-PRINT 'Tenant: 1 | Roles: 8 | Users: 11';
+PRINT 'Tenant: 1 | Roles: 8 | Users: 39';
 PRINT 'Hostels: 4 | Room Types: 7 | Rooms: 35';
 PRINT 'Guests: 5 | Bookings: 5 | Payments: 4';
 PRINT '============================================';
@@ -300,5 +360,14 @@ PRINT '';
 PRINT 'Tenant Admin Credentials:';
 PRINT '  Email: admin@nitc.ac.in';
 PRINT '  Password: Admin@123';
+PRINT '';
+PRINT 'Hostel Admin Credentials:';
+PRINT '  Email: hostel.admin@nitc.ac.in';
+PRINT '  Password: Admin@123';
+PRINT '';
+PRINT 'Employee Credentials:';
+PRINT '  27 Wardens + 9 Caretakers';
+PRINT '  All employees: Password = Admin@123';
+PRINT '  Username format: firstname@nitc.ac.in';
 PRINT '============================================';
 GO

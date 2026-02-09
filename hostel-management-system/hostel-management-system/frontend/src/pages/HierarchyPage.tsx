@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Card, CardContent, PageHeader, Spinner, Badge, cn, Icons } from '../components/ui';
+import { Card, CardContent, PageHeader, Spinner, cn, Icons, UserProfileTooltip } from '../components/ui';
 // Uses authFetch which handles auth internally
 import { authFetch } from '../utils/authFetch';
 import type { HostelDto, SimpleUserDto } from '../services/api';
@@ -61,53 +60,62 @@ const PersonCard: React.FC<{
   borderColor: string;
   icon: React.ElementType;
   size?: 'lg' | 'md' | 'sm';
-}> = ({ name, role, email, color, bgColor, borderColor, icon: Icon, size = 'md' }) => {
+  userId?: string;
+  phone?: string;
+  department?: string;
+  designation?: string;
+  profileImage?: string;
+  onHoverStart?: (e: React.MouseEvent, userId: string) => void | Promise<void>;
+  onHoverEnd?: () => void;
+}> = ({ name, role, email, color, bgColor, borderColor, icon: Icon, size = 'md', userId, phone, department, designation, profileImage, onHoverStart, onHoverEnd }) => {
   const sizeClasses = {
-    lg: 'p-5',
-    md: 'p-4',
-    sm: 'p-3',
+    lg: 'p-3',
+    md: 'p-2.5',
+    sm: 'px-2.5 py-1.5',
   };
   const iconSizeClasses = {
-    lg: 'w-12 h-12',
-    md: 'w-10 h-10',
-    sm: 'w-8 h-8',
+    lg: 'w-10 h-10',
+    md: 'w-8 h-8',
+    sm: 'w-6 h-6',
   };
   const iconInner = {
-    lg: 'w-6 h-6',
-    md: 'w-5 h-5',
-    sm: 'w-4 h-4',
+    lg: 'w-5 h-5',
+    md: 'w-4 h-4',
+    sm: 'w-3.5 h-3.5',
   };
   const titleSize = {
-    lg: 'text-lg font-bold',
+    lg: 'text-base font-bold',
     md: 'text-sm font-semibold',
-    sm: 'text-xs font-semibold',
+    sm: 'text-xs font-semibold leading-tight',
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3 }}
+    <div
       className={cn(
-        'rounded-xl border shadow-sm',
+        'rounded-xl border shadow-sm transition-shadow',
         bgColor,
         borderColor,
-        sizeClasses[size]
+        sizeClasses[size],
+        userId && onHoverStart && 'hover:shadow-md cursor-pointer'
       )}
     >
-      <div className="flex items-center gap-3">
-        <div className={cn('rounded-full flex items-center justify-center', bgColor, color, iconSizeClasses[size])}>
+      <div className={cn('flex items-center', size === 'sm' ? 'gap-2' : 'gap-3')}>
+        <div className={cn('rounded-full flex items-center justify-center shrink-0', bgColor, color, iconSizeClasses[size])}>
           <Icon className={iconInner[size]} />
         </div>
-        <div className="min-w-0 flex-1">
-          <p className={cn(color, titleSize[size], 'truncate')}>{name}</p>
-          <p className={cn(size === 'sm' ? 'text-[10px]' : 'text-xs', 'text-neutral-500 dark:text-neutral-400')}>{role}</p>
-          {email && (
-            <p className={cn(size === 'sm' ? 'text-[10px]' : 'text-xs', 'text-neutral-400 dark:text-neutral-500 truncate mt-0.5')}>{email}</p>
+        <div 
+          style={{ flex: '1 1 0%', minWidth: 0 }}
+          onMouseEnter={userId && onHoverStart ? (e) => onHoverStart(e, userId) : undefined}
+          onMouseLeave={onHoverEnd}
+        >
+          <p className={cn(color, titleSize[size])} style={{ wordBreak: 'break-word' }}>{name}</p>
+          <p className={cn(size === 'sm' ? 'text-[10px] leading-tight' : 'text-xs', 'text-neutral-500 dark:text-neutral-400')}>{role}</p>
+          {email && size !== 'sm' && (
+            <p className="text-[10px] text-neutral-400 dark:text-neutral-500 print-hide-email" style={{ wordBreak: 'break-word' }}>{email}</p>
           )}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 };
 
@@ -117,96 +125,102 @@ const HostelNode: React.FC<{
   campusColor: string;
   expanded: boolean;
   onToggle: () => void;
-}> = ({ hostel, campusColor, expanded, onToggle }) => (
-  <motion.div
-    layout
-    initial={{ opacity: 0, scale: 0.95 }}
-    animate={{ opacity: 1, scale: 1 }}
-    className="w-full"
-  >
+  onHoverStart: (e: React.MouseEvent, userId: string) => void | Promise<void>;
+  onHoverEnd: () => void;
+}> = ({ hostel, campusColor, expanded, onToggle, onHoverStart, onHoverEnd }) => (
+  <div className="w-full">
     <button
       onClick={onToggle}
       className={cn(
-        'w-full text-left rounded-lg border p-3 transition-all',
+        'w-full text-left rounded-lg border p-2.5 transition-all',
         'bg-white dark:bg-neutral-800 border-neutral-200 dark:border-neutral-700',
         'hover:shadow-md hover:border-neutral-300 dark:hover:border-neutral-600'
       )}
     >
-      <div className="flex items-center gap-2">
-        <Icons.Home className={cn('w-4 h-4 flex-shrink-0', campusColor)} />
-        <span className="font-medium text-sm text-neutral-900 dark:text-white truncate min-w-0 flex-1">
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', width: '100%' }}>
+        <Icons.Home className={cn('w-4 h-4', campusColor)} style={{ flexShrink: 0 }} />
+        <span className="font-medium text-sm text-neutral-800 dark:text-white" style={{ flex: '1 1 0%', minWidth: 0 }}>
           {hostel.name}
         </span>
-        <span className="flex-shrink-0 text-xs font-mono px-1.5 py-0.5 rounded bg-neutral-100 dark:bg-neutral-700 text-neutral-500 dark:text-neutral-400 whitespace-nowrap">
+        <span className="text-[10px] font-mono text-neutral-400 dark:text-neutral-500" style={{ flexShrink: 0 }}>
           {hostel.code}
         </span>
-        <motion.div
-          className="flex-shrink-0"
-          animate={{ rotate: expanded ? 180 : 0 }}
-          transition={{ duration: 0.2 }}
-        >
-          <Icons.ChevronDown className="w-4 h-4 text-neutral-400" />
-        </motion.div>
+        <Icons.ChevronDown
+          className={cn('w-4 h-4 text-neutral-400 transition-transform duration-200', expanded && 'rotate-180')}
+          style={{ flexShrink: 0 }}
+        />
       </div>
     </button>
 
-    <AnimatePresence>
-      {expanded && (
-        <motion.div
-          initial={{ height: 0, opacity: 0 }}
-          animate={{ height: 'auto', opacity: 1 }}
-          exit={{ height: 0, opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="overflow-hidden"
-        >
-          <div className="pl-6 pt-2 space-y-2">
+    {expanded && (
+      <div className="relative">
+          {/* Connection line */}
+          <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-neutral-200 dark:bg-neutral-700" />
+          
+          <div className="pl-12 pt-2 space-y-2">
             {/* Show wardens from junction table if available, else fallback to single warden */}
             {hostel.wardens && hostel.wardens.length > 0 ? (
               hostel.wardens.map((w) => (
+                <div key={w.id} className="relative">
+                  <div className="absolute left-[-1.5rem] top-1/2 w-6 h-0.5 bg-neutral-200 dark:bg-neutral-700" />
+                  <PersonCard
+                    name={w.fullName}
+                    role={w.role === 'Warden' ? (w.isPrimary && hostel.wardens!.length > 1 ? 'Senior Warden' : 'Warden') : `Warden — ${w.role}`}
+                    email={w.email}
+                    userId={w.id}
+                    onHoverStart={onHoverStart}
+                    onHoverEnd={onHoverEnd}
+                    color="text-amber-600 dark:text-amber-400"
+                    bgColor="bg-amber-50 dark:bg-amber-900/20"
+                    borderColor="border-amber-200 dark:border-amber-800"
+                    icon={Icons.Shield}
+                    size="sm"
+                  />
+                </div>
+              ))
+            ) : hostel.warden ? (
+              <div className="relative">
+                <div className="absolute left-[-1.5rem] top-1/2 w-6 h-0.5 bg-neutral-200 dark:bg-neutral-700" />
                 <PersonCard
-                  key={w.id}
-                  name={w.fullName}
-                  role={w.role === 'Warden' ? (w.isPrimary && hostel.wardens!.length > 1 ? 'Senior Warden' : 'Warden') : `Warden — ${w.role}`}
-                  email={w.email}
+                  name={hostel.warden.fullName}
+                  role="Warden"
+                  email={hostel.warden.email}
+                  userId={hostel.warden.id}
+                  onHoverStart={onHoverStart}
+                  onHoverEnd={onHoverEnd}
                   color="text-amber-600 dark:text-amber-400"
                   bgColor="bg-amber-50 dark:bg-amber-900/20"
                   borderColor="border-amber-200 dark:border-amber-800"
                   icon={Icons.Shield}
                   size="sm"
                 />
-              ))
-            ) : hostel.warden ? (
-              <PersonCard
-                name={hostel.warden.fullName}
-                role="Warden"
-                email={hostel.warden.email}
-                color="text-amber-600 dark:text-amber-400"
-                bgColor="bg-amber-50 dark:bg-amber-900/20"
-                borderColor="border-amber-200 dark:border-amber-800"
-                icon={Icons.Shield}
-                size="sm"
-              />
+              </div>
             ) : null}
             {hostel.caretaker && (
-              <PersonCard
-                name={hostel.caretaker.fullName}
-                role="Caretaker"
-                email={hostel.caretaker.email}
-                color="text-teal-600 dark:text-teal-400"
-                bgColor="bg-teal-50 dark:bg-teal-900/20"
-                borderColor="border-teal-200 dark:border-teal-800"
-                icon={Icons.UserCheck}
-                size="sm"
-              />
+              <div className="relative">
+                <div className="absolute left-[-1.5rem] top-1/2 w-6 h-0.5 bg-neutral-200 dark:bg-neutral-700" />
+                <PersonCard
+                  name={hostel.caretaker.fullName}
+                  role="Caretaker"
+                  email={hostel.caretaker.email}
+                  userId={hostel.caretaker.id}
+                  onHoverStart={onHoverStart}
+                  onHoverEnd={onHoverEnd}
+                  color="text-teal-600 dark:text-teal-400"
+                  bgColor="bg-teal-50 dark:bg-teal-900/20"
+                  borderColor="border-teal-200 dark:border-teal-800"
+                  icon={Icons.UserCheck}
+                  size="sm"
+                />
+              </div>
             )}
             {(!hostel.warden && (!hostel.wardens || hostel.wardens.length === 0) && !hostel.caretaker) && (
               <p className="text-xs text-neutral-400 italic py-1">No staff assigned</p>
             )}
           </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  </motion.div>
+      </div>
+    )}
+  </div>
 );
 
 // ─── Campus group card ───────────────────────────────
@@ -214,25 +228,23 @@ const CampusCard: React.FC<{
   group: CampusGroup;
   expandedHostels: Set<string>;
   onToggleHostel: (id: string) => void;
-}> = ({ group, expandedHostels, onToggleHostel }) => {
+  onHoverStart: (e: React.MouseEvent, userId: string) => void | Promise<void>;
+  onHoverEnd: () => void;
+}> = ({ group, expandedHostels, onToggleHostel, onHoverStart, onHoverEnd }) => {
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-    >
+    <div>
       <Card className={cn('border-2', group.borderColor)}>
         <CardContent className="p-0">
           {/* Campus header */}
-          <div className={cn('px-5 py-4 rounded-t-lg', group.bgColor)}>
-            <div className="flex items-center gap-3">
-              <div className={cn('w-10 h-10 rounded-lg flex items-center justify-center', group.bgColor, group.color)}>
-                <group.icon className="w-5 h-5" />
+          <div className={cn('px-4 py-3 rounded-t-lg', group.bgColor)}>
+            <div className="flex items-center gap-2">
+              <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center', group.bgColor, group.color)}>
+                <group.icon className="w-4 h-4" />
               </div>
               <div>
-                <h3 className={cn('font-bold text-base', group.color)}>{group.label}</h3>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                <h3 className={cn('font-bold text-sm', group.color)}>{group.label}</h3>
+                <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
                   {group.hostels.length} hostel{group.hostels.length !== 1 ? 's' : ''}
                 </p>
               </div>
@@ -241,14 +253,17 @@ const CampusCard: React.FC<{
 
           {/* Convener */}
           {group.convener && (
-            <div className="px-5 pt-4">
-              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-2">
+            <div className="px-4 pt-3">
+              <p className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-1">
                 Convener
               </p>
               <PersonCard
                 name={group.convener.fullName}
                 role="Convener"
                 email={group.convener.email}
+                userId={group.convener.id}
+                onHoverStart={onHoverStart}
+                onHoverEnd={onHoverEnd}
                 color={group.color}
                 bgColor={group.bgColor}
                 borderColor={group.borderColor}
@@ -258,14 +273,14 @@ const CampusCard: React.FC<{
             </div>
           )}
 
-          <VerticalConnector height={24} />
+          <div className="print-hide-connector"><VerticalConnector height={16} /></div>
 
           {/* Hostels list */}
-          <div className="px-5 pb-5">
-            <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-2">
+          <div className="px-4 pb-4">
+            <p className="text-[10px] font-medium text-neutral-500 dark:text-neutral-400 uppercase tracking-wider mb-1.5">
               Hostels
             </p>
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               {group.hostels.map((hostel) => (
                 <HostelNode
                   key={hostel.id}
@@ -273,13 +288,15 @@ const CampusCard: React.FC<{
                   campusColor={group.color}
                   expanded={expandedHostels.has(hostel.id)}
                   onToggle={() => onToggleHostel(hostel.id)}
+                  onHoverStart={onHoverStart}
+                  onHoverEnd={onHoverEnd}
                 />
               ))}
             </div>
           </div>
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   );
 };
 
@@ -308,9 +325,162 @@ export default function HierarchyPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [expandedHostels, setExpandedHostels] = useState<Set<string>>(new Set());
+  const [zoom, setZoom] = useState(1);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const printRef = useRef<HTMLDivElement>(null);
+  
+  // Tooltip state
+  const [tooltipUser, setTooltipUser] = useState<{
+    id: string;
+    fullName: string;
+    email: string;
+    phone?: string;
+    department?: string;
+    designation?: string;
+    profileImage?: string;
+    role?: string;
+  } | null>(null);
+  const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 });
+  const tooltipTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Tooltip handlers
+  const handlePersonHover = async (e: React.MouseEvent, userId: string) => {
+    // Clear any existing timeout
+    if (tooltipTimeoutRef.current) {
+      clearTimeout(tooltipTimeoutRef.current);
+    }
+
+    // Find basic user data from hostels array first
+    let basicUserData: { id: string; fullName: string; email: string; role: string } | null = null;
+    
+    // Search in all possible locations for basic info
+    for (const hostel of hostels) {
+      // Check wardens array
+      if (hostel.wardens) {
+        const warden = hostel.wardens.find((w) => w.id === userId);
+        if (warden) {
+          basicUserData = {
+            id: warden.id,
+            fullName: warden.fullName,
+            email: warden.email,
+            role: warden.role,
+          };
+          break;
+        }
+      }
+      // Check single warden
+      if (hostel.warden && hostel.warden.id === userId) {
+        basicUserData = {
+          id: hostel.warden.id,
+          fullName: hostel.warden.fullName,
+          email: hostel.warden.email,
+          role: 'Warden',
+        };
+        break;
+      }
+      // Check caretaker
+      if (hostel.caretaker && hostel.caretaker.id === userId) {
+        basicUserData = {
+          id: hostel.caretaker.id,
+          fullName: hostel.caretaker.fullName,
+          email: hostel.caretaker.email,
+          role: 'Caretaker',
+        };
+        break;
+      }
+    }
+    
+    // Check conveners in campus groups
+    if (!basicUserData) {
+      for (const group of campusGroups) {
+        if (group.convener && group.convener.id === userId) {
+          basicUserData = {
+            id: group.convener.id,
+            fullName: group.convener.fullName,
+            email: group.convener.email,
+            role: 'Convener',
+          };
+          break;
+        }
+      }
+    }
+    
+    if (!basicUserData) return;
+
+    // Set a timeout to fetch full user data and show tooltip
+    tooltipTimeoutRef.current = setTimeout(async () => {
+      try {
+        // Fetch full user details including phone, department, designation, profileImage
+        const response = await authFetch(`/api/v1/users/${userId}`);
+        if (response.ok) {
+          const result = await response.json();
+          if (result.success && result.data) {
+            const fullUser = result.data;
+            setTooltipPosition({ x: e.clientX, y: e.clientY });
+            setTooltipUser({
+              id: basicUserData!.id,
+              fullName: basicUserData!.fullName,
+              email: basicUserData!.email,
+              role: basicUserData!.role,
+              phone: fullUser.phone,
+              department: fullUser.department,
+              designation: fullUser.designation,
+              profileImage: fullUser.profileImageUrl,
+            });
+          } else {
+            // If fetch failed, show basic data
+            setTooltipPosition({ x: e.clientX, y: e.clientY });
+            setTooltipUser(basicUserData);
+          }
+        } else {
+          // If fetch failed, show basic data
+          setTooltipPosition({ x: e.clientX, y: e.clientY });
+          setTooltipUser(basicUserData);
+        }
+      } catch (err) {
+        // On error, show basic data without phone/department/designation
+        setTooltipPosition({ x: e.clientX, y: e.clientY });
+        setTooltipUser(basicUserData);
+      }
+    }, 300);
+  };
+
+  const handlePersonLeave = () => {
+    if (tooltipTimeoutRef.current) {
+      clearTimeout(tooltipTimeoutRef.current);
+      tooltipTimeoutRef.current = null;
+    }
+    setTooltipUser(null);
+  };
+
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (tooltipTimeoutRef.current) {
+        clearTimeout(tooltipTimeoutRef.current);
+      }
+    };
+  }, []);
 
   const allExpanded = hostels.length > 0 && expandedHostels.size === hostels.length;
+
+  const zoomIn = () => setZoom((z) => Math.min(z + 0.1, 2));
+  const zoomOut = () => setZoom((z) => Math.max(z - 0.1, 0.3));
+  const zoomReset = () => setZoom(1);
+
+  const toggleFullscreen = async () => {
+    if (!document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+    } else {
+      await document.exitFullscreen();
+    }
+  };
+
+  useEffect(() => {
+    const onFsChange = () => setIsFullscreen(!!document.fullscreenElement);
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
 
   const handleToggleAll = () => {
     if (allExpanded) {
@@ -329,7 +499,12 @@ export default function HierarchyPage() {
     });
   };
 
-  const handlePrint = () => {
+  const handlePrint = async () => {
+    if (!printRef.current) return;
+    // Expand all hostels first
+    setExpandedHostels(new Set(hostels.map((h) => h.id)));
+    // Wait for React to render expanded content
+    await new Promise((r) => setTimeout(r, 600));
     window.print();
   };
 
@@ -379,12 +554,13 @@ export default function HierarchyPage() {
       });
     }
 
-    // Any remaining campuses
+    // Any remaining campuses (e.g. Unknown) — add at the beginning so they appear first
+    const extras: CampusGroup[] = [];
     for (const [key, list] of Object.entries(grouped)) {
       if (order.includes(key) || list.length === 0) continue;
-      groups.push({
+      extras.push({
         campus: key,
-        label: key,
+        label: key === 'Unknown' ? 'Other / Unassigned' : key,
         color: 'text-neutral-600 dark:text-neutral-400',
         bgColor: 'bg-neutral-50 dark:bg-neutral-800',
         borderColor: 'border-neutral-200 dark:border-neutral-700',
@@ -394,18 +570,22 @@ export default function HierarchyPage() {
       });
     }
 
-    return groups;
+    return [...groups, ...extras];
   }, [hostels]);
 
-  // Count totals - use wardens array (junction table) when available, fallback to single warden
-  const totalWardens = hostels.reduce((acc, h) => {
+  // Count totals - use unique IDs to avoid counting same person multiple times
+  const uniqueWardenIds = new Set<string>();
+  hostels.forEach((h) => {
     if (h.wardens && h.wardens.length > 0) {
-      // Count unique warden IDs (same person can be warden of multiple hostels)
-      return acc + h.wardens.length;
+      // Add all warden IDs from junction table
+      h.wardens.forEach((w) => uniqueWardenIds.add(w.id));
+    } else if (h.wardenId) {
+      // Add single warden ID
+      uniqueWardenIds.add(h.wardenId);
     }
-    return acc + (h.warden ? 1 : 0);
-  }, 0);
-  const totalCaretakers = hostels.filter((h) => h.caretaker).length;
+  });
+  const totalWardens = uniqueWardenIds.size;
+  const totalCaretakers = new Set(hostels.filter((h) => h.caretaker).map((h) => h.caretakerId)).size;
   const totalConveners = new Set(hostels.filter((h) => h.convener).map((h) => h.convenerId)).size;
 
   if (loading) {
@@ -434,45 +614,175 @@ export default function HierarchyPage() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6 print-hierarchy" ref={printRef}>
+    <div className="relative">
       {/* Print styles */}
       <style>{`
         @media print {
-          /* Hide everything except the hierarchy page */
-          body * { visibility: hidden; }
-          .print-hierarchy, .print-hierarchy * { visibility: visible; }
-          .print-hierarchy {
-            position: absolute;
-            left: 0;
-            top: 0;
-            width: 100%;
-            padding: 20px !important;
+          @page { size: landscape; margin: 2mm; }
+          body, html {
+            -webkit-print-color-adjust: exact !important;
+            print-color-adjust: exact !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: visible !important;
           }
-          /* Hide non-printable elements */
-          .no-print, nav, aside, header, .no-print * { display: none !important; }
-          /* Expand all hostel nodes for print */
-          .print-hierarchy button { pointer-events: none; }
-          /* Force light background for print */
-          .print-hierarchy .dark\\:bg-neutral-800 { background: white !important; }
-          .print-hierarchy .dark\\:text-white { color: #111 !important; }
-          /* Remove shadows and animations */
+          /* Hide everything not needed */
+          body > * { display: none !important; }
+          #root { display: block !important; }
+          #root > * { display: block !important; }
+          #root > * > * { display: block !important; }
+          #root > * > * > * { display: block !important; }
+          nav, aside, header, footer, .no-print { display: none !important; }
+
+          /* Main layout wrappers — flatten */
+          #root, #root > div, #root > div > div, #root > div > div > div,
+          #root > div > div > div > div {
+            width: 100% !important;
+            height: auto !important;
+            overflow: visible !important;
+            position: static !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            display: block !important;
+          }
+
+          /* KEY: use transform scale to shrink to fit one page */
+          .print-hierarchy {
+            position: relative !important;
+            left: 0 !important;
+            top: 0 !important;
+            width: 200% !important;
+            max-width: none !important;
+            transform: scale(0.50) !important;
+            transform-origin: top left !important;
+            padding: 1mm !important;
+            margin: 0 !important;
+            font-size: 7pt !important;
+            line-height: 1.25 !important;
+            overflow: visible !important;
+          }
           .print-hierarchy * {
             box-shadow: none !important;
-            animation: none !important;
-            transition: none !important;
+            text-shadow: none !important;
+            overflow: visible !important;
           }
-          /* Page break control */
-          .print-hierarchy .grid { break-inside: avoid; }
-          @page {
-            size: A4 landscape;
-            margin: 15mm;
+
+          /* Typography */
+          .print-hierarchy p, .print-hierarchy span { font-size: 6pt !important; }
+          .print-hierarchy h3 { font-size: 7.5pt !important; margin: 0 !important; }
+
+          /* 3-column flex for campus cards */
+          .print-hierarchy .grid {
+            display: flex !important;
+            gap: 4px !important;
+            align-items: flex-start !important;
           }
+          .print-hierarchy .grid > * {
+            flex: 1 1 0% !important;
+            min-width: 0 !important;
+          }
+
+          /* Compact spacing */
+          .print-hierarchy .space-y-4 > * + * { margin-top: 2px !important; }
+          .print-hierarchy .space-y-1\.5 > * + * { margin-top: 1px !important; }
+          .print-hierarchy .space-y-1 > * + * { margin-top: 0px !important; }
+          .print-hierarchy .gap-4, .print-hierarchy .gap-3, .print-hierarchy .gap-2 { gap: 2px !important; }
+
+          /* Compact padding */
+          .print-hierarchy .p-0 { padding: 0 !important; }
+          .print-hierarchy .p-2\.5,
+          .print-hierarchy .p-3,
+          .print-hierarchy .p-4,
+          .print-hierarchy .px-4,
+          .print-hierarchy .py-3,
+          .print-hierarchy .px-2\.5,
+          .print-hierarchy .py-1\.5 {
+            padding: 1px 3px !important;
+          }
+          .print-hierarchy .pl-3 { padding-left: 4px !important; }
+          .print-hierarchy .pt-1\.5, .print-hierarchy .pt-3 { padding-top: 1px !important; }
+          .print-hierarchy .pb-4, .print-hierarchy .pb-3 { padding-bottom: 1px !important; }
+          .print-hierarchy .mb-1\.5, .print-hierarchy .mb-1 { margin-bottom: 0 !important; }
+
+          /* Borders & radius */
+          .print-hierarchy .rounded-xl, .print-hierarchy .rounded-lg, .print-hierarchy .rounded-t-lg { border-radius: 2px !important; }
+          .print-hierarchy .border, .print-hierarchy .border-2 { border-width: 0.5px !important; }
+
+          /* Icons — small */
+          .print-hierarchy svg { width: 8px !important; height: 8px !important; }
+          .print-hierarchy .w-10, .print-hierarchy .h-10,
+          .print-hierarchy .w-8, .print-hierarchy .h-8 {
+            width: 12px !important; height: 12px !important;
+          }
+          .print-hierarchy .w-6, .print-hierarchy .h-6 {
+            width: 10px !important; height: 10px !important;
+          }
+
+          /* Hide emails & connectors */
+          .print-hierarchy .print-hide-email { display: none !important; }
+          .print-hierarchy .print-hide-connector { display: none !important; }
+
+          /* Chairperson — small */
+          .print-hierarchy .max-w-sm { max-width: 180px !important; }
+
+          /* Prevent page breaks */
+          .print-hierarchy { page-break-inside: avoid; }
+
+          /* Print-only title */
+          .print-only-title { display: block !important; font-size: 9pt !important; }
         }
       `}</style>
+      {/* Floating zoom/print toolbar */}
+      <div className="no-print sticky top-2 z-50 flex justify-end px-4 sm:px-6 mb-2">
+        <div className="inline-flex items-center gap-1 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-lg shadow-lg px-1 py-1">
+          <button
+            onClick={zoomOut}
+            title="Zoom out"
+            className="p-1.5 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-300 transition-colors"
+          >
+            <Icons.Minus className="w-4 h-4" />
+          </button>
+          <button
+            onClick={zoomReset}
+            title="Reset zoom"
+            className="px-2 py-1 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-xs font-mono text-neutral-600 dark:text-neutral-300 min-w-[3rem] text-center transition-colors"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            onClick={zoomIn}
+            title="Zoom in"
+            className="p-1.5 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-300 transition-colors"
+          >
+            <Icons.Plus className="w-4 h-4" />
+          </button>
+          <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-600 mx-0.5" />
+          <button
+            onClick={toggleFullscreen}
+            title={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+            className="p-1.5 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-300 transition-colors"
+          >
+            {isFullscreen ? <Icons.Minimize2 className="w-4 h-4" /> : <Icons.Maximize2 className="w-4 h-4" />}
+          </button>
+          <button
+            onClick={handlePrint}
+            title="Print"
+            className="p-1.5 rounded hover:bg-neutral-100 dark:hover:bg-neutral-700 text-neutral-600 dark:text-neutral-300 transition-colors"
+          >
+            <Icons.Printer className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
 
+      <div
+        ref={printRef}
+        className="p-4 sm:p-6 max-w-7xl mx-auto space-y-4 print-hierarchy origin-top"
+        style={zoom !== 1 ? { transform: `scale(${zoom})` } : undefined}
+      >
       <PageHeader
         title="Organization Hierarchy"
         description="NITC hostel management structure — Conveners, Wardens, and Caretakers across campuses"
+        className="no-print"
         actions={
           <div className="no-print flex flex-wrap items-center gap-2">
             <button
@@ -496,29 +806,34 @@ export default function HierarchyPage() {
         }
       />
 
-      {/* Summary stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      {/* Summary stats — hidden in print */}
+      <div className="no-print grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
           { label: 'Campuses', value: campusGroups.length, icon: Icons.MapPin, color: 'text-indigo-600 dark:text-indigo-400', bg: 'bg-indigo-50 dark:bg-indigo-900/20' },
           { label: 'Conveners', value: totalConveners, icon: Icons.Crown, color: 'text-blue-600 dark:text-blue-400', bg: 'bg-blue-50 dark:bg-blue-900/20' },
           { label: 'Wardens', value: totalWardens, icon: Icons.Shield, color: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-50 dark:bg-amber-900/20' },
           { label: 'Caretakers', value: totalCaretakers, icon: Icons.UserCheck, color: 'text-teal-600 dark:text-teal-400', bg: 'bg-teal-50 dark:bg-teal-900/20' },
         ].map(({ label, value, icon: Icon, color, bg }) => (
-          <motion.div
+          <div
             key={label}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
             className={cn('rounded-xl border p-4', bg, 'border-neutral-200 dark:border-neutral-700')}
           >
             <div className="flex items-center gap-3">
-              <Icon className={cn('w-5 h-5', color)} />
-              <div>
-                <p className="text-2xl font-bold text-neutral-900 dark:text-white">{value}</p>
-                <p className="text-xs text-neutral-500 dark:text-neutral-400">{label}</p>
+              <div className={cn('rounded-full p-2.5 flex items-center justify-center', bg)}>
+                <Icon className={cn('w-5 h-5', color)} />
+              </div>
+              <div className="flex flex-col">
+                <p className="text-2xl font-bold text-neutral-900 dark:text-white leading-none">{value}</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">{label}</p>
               </div>
             </div>
-          </motion.div>
+          </div>
         ))}
+      </div>
+
+      {/* Print-only title — visible only in @media print */}
+      <div className="print-only-title" style={{ display: 'none', textAlign: 'center', marginBottom: '2px', fontSize: '9pt', fontWeight: 'bold' }}>
+        NITC Hostel Organization Hierarchy
       </div>
 
       {/* Chairperson node at top */}
@@ -526,28 +841,43 @@ export default function HierarchyPage() {
         <div className="w-full max-w-md">
           <PersonCard
             name="Dr. Haribabu K"
-            role="Chairperson, COW (Committee of Wardens)"
+            role="Chairperson, COW"
             color="text-rose-600 dark:text-rose-400"
             bgColor="bg-rose-50 dark:bg-rose-900/20"
             borderColor="border-rose-300 dark:border-rose-800"
             icon={Icons.Award}
-            size="lg"
+            size="md"
           />
         </div>
       </div>
 
-      <VerticalConnector height={40} />
+      <div className="print-hide-connector"><VerticalConnector height={24} /></div>
 
       {/* Campus groups */}
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
         {campusGroups.map((group) => (
-          <CampusCard key={group.campus} group={group} expandedHostels={expandedHostels} onToggleHostel={handleToggleHostel} />
+          <CampusCard 
+            key={group.campus} 
+            group={group} 
+            expandedHostels={expandedHostels} 
+            onToggleHostel={handleToggleHostel}
+            onHoverStart={handlePersonHover}
+            onHoverEnd={handlePersonLeave}
+          />
         ))}
       </div>
 
-      {/* Legend */}
-      <div className="pt-4 border-t border-neutral-200 dark:border-neutral-700">
+      {/* Legend — hidden in print */}
+      <div className="no-print pt-4 border-t border-neutral-200 dark:border-neutral-700">
         <Legend />
+      </div>
+      
+      {/* User Profile Tooltip */}
+      <UserProfileTooltip
+        user={tooltipUser}
+        position={tooltipPosition}
+        isVisible={!!tooltipUser}
+      />
       </div>
     </div>
   );

@@ -78,20 +78,21 @@ const TenantInfoPage: React.FC = () => {
 
   const loadStats = async () => {
     try {
-      const [usersRes, hostelsRes, roomsRes, bookingsRes, approvalsRes] = await Promise.all([
+      const [usersRes, hostelsRes, roomsRes, bookingsRes, approvalsRes, activeBookingsRes] = await Promise.all([
         authFetch('/api/v1/users?pageSize=1').then(r => r.json()).catch(() => ({ pagination: { totalItems: 0 } })),
-        authFetch('/api/v1/hostels').then(r => r.json()).catch(() => ({ data: [] })),
+        authFetch('/api/v1/hostels?pageSize=1').then(r => r.json()).catch(() => ({ pagination: { totalItems: 0 } })),
         authFetch('/api/v1/rooms?pageSize=1').then(r => r.json()).catch(() => ({ pagination: { totalItems: 0 } })),
         authFetch('/api/v1/bookings?pageSize=1').then(r => r.json()).catch(() => ({ pagination: { totalItems: 0 } })),
         authFetch('/api/v1/approvals/pending?pageSize=1').then(r => r.json()).catch(() => ({ pagination: { totalItems: 0 } })),
+        authFetch('/api/v1/bookings?status=Confirmed,Checked In&pageSize=1').then(r => r.json()).catch(() => ({ pagination: { totalItems: 0 } })),
       ]);
 
       setStats({
         totalUsers: usersRes.pagination?.totalItems || (Array.isArray(usersRes.data) ? usersRes.data.length : 0),
-        totalHostels: Array.isArray(hostelsRes.data) ? hostelsRes.data.length : 0,
+        totalHostels: hostelsRes.pagination?.totalItems || (Array.isArray(hostelsRes.data) ? hostelsRes.data.length : 0),
         totalRooms: roomsRes.pagination?.totalItems || (Array.isArray(roomsRes.data) ? roomsRes.data.length : 0),
         totalBookings: bookingsRes.pagination?.totalItems || (Array.isArray(bookingsRes.data) ? bookingsRes.data.length : 0),
-        activeBookings: 0,
+        activeBookings: activeBookingsRes.pagination?.totalItems || (Array.isArray(activeBookingsRes.data) ? activeBookingsRes.data.length : 0),
         pendingApprovals: approvalsRes.pagination?.totalItems || (Array.isArray(approvalsRes.data) ? approvalsRes.data.length : 0),
       });
     } catch (error) {
@@ -287,15 +288,9 @@ const TenantInfoPage: React.FC = () => {
           <motion.div variants={itemVariants}>
             <Card>
               <CardContent className="p-4 text-center">
-                <div className={`w-8 h-8 mx-auto rounded-full flex items-center justify-center mb-2 ${tenant?.isActive ? 'bg-emerald-100 dark:bg-emerald-900/30' : 'bg-red-100 dark:bg-red-900/30'}`}>
-                  {tenant?.isActive ? (
-                    <Icons.Check className="w-5 h-5 text-emerald-600" />
-                  ) : (
-                    <Icons.X className="w-5 h-5 text-red-600" />
-                  )}
-                </div>
-                <p className="text-sm font-medium text-slate-900 dark:text-white">{tenant?.isActive ? 'Active' : 'Inactive'}</p>
-                <p className="text-sm text-slate-500">Status</p>
+                <Icons.CheckCircle className="w-8 h-8 mx-auto text-emerald-500 mb-2" />
+                <p className="text-2xl font-bold text-slate-900 dark:text-white">{stats.activeBookings}</p>
+                <p className="text-sm text-slate-500">Active</p>
               </CardContent>
             </Card>
           </motion.div>

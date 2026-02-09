@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Card, CardContent, Button, PageHeader, Input, cn, Icons } from '../components/ui';
 import { useUIStore } from '../store';
+import { authFetch } from '../utils/authFetch';
 import toast from 'react-hot-toast';
 
 const containerVariants = {
@@ -25,6 +26,18 @@ const UserSettingsPage: React.FC = () => {
     confirmPassword: '',
   });
 
+  const [passwordVisibility, setPasswordVisibility] = useState({
+    currentPassword: false,
+    newPassword: false,
+    confirmPassword: false,
+  });
+
+  const [passwordErrors, setPasswordErrors] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+
   const [notificationPrefs, setNotificationPrefs] = useState({
     emailBookingUpdates: true,
     emailApprovalRequests: true,
@@ -32,23 +45,135 @@ const UserSettingsPage: React.FC = () => {
     browserNotifications: true,
   });
 
-  const handlePasswordChange = async () => {
-    if (passwordForm.newPassword !== passwordForm.confirmPassword) {
-      toast.error('New passwords do not match');
-      return;
+  const validatePasswordForm = () => {
+    const errors = { currentPassword: '', newPassword: '', confirmPassword: '' };
+    let isValid = true;
+
+    if (!passwordForm.currentPassword) {
+      errors.currentPassword = 'Current password is required';
+      isValid = false;
     }
-    if (passwordForm.newPassword.length < 8) {
-      toast.error('Password must be at least 8 characters');
+
+    if (!passwordForm.newPassword) {
+      errors.newPassword = 'New password is required';
+      isValid = false;
+    } else if (passwordForm.newPassword.length < 8) {
+      errors.newPassword = 'Password must be at least 8 characters';
+      isValid = false;
+    }
+
+    if (!passwordForm.confirmPassword) {
+      errors.confirmPassword = 'Confirmation is required';
+      isValid = false;
+    } else if (passwordForm.newPassword !== passwordForm.confirmPassword) {
+      errors.confirmPassword = 'Passwords do not match';
+      isValid = false;
+    }
+
+    setPasswordErrors(errors);
+    return isValid;
+  };
+
+  // Real-time validation for new password field
+  const validateNewPassword = (password: string) => {
+    if (!password) {
+      return '';
+    }
+    if (password.length < 8) {
+      return 'Password must be at least 8 characters';
+    }
+    return '';
+  };
+
+  // Real-time validation for confirm password field
+  const validateConfirmPassword = (confirm: string) => {
+    if (!confirm) {
+      return '';
+    }
+    if (passwordForm.newPassword && confirm !== passwordForm.newPassword) {
+      return 'Passwords do not match';
+    }
+    return '';
+  };
+
+  const handlePasswordChange = async () => {
+    // Validate form first
+    if (!validatePasswordForm()) {
       return;
     }
     
     setIsSaving(true);
+    
     try {
-      await new Promise(resolve => setTimeout(resolve, 1000));
+      // Make API call
+      const response = await authFetch('/api/v1/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          currentPassword: passwordForm.currentPassword,
+          newPassword: passwordForm.newPassword,
+        }),
+      });
+
+      // Parse response
+      let responseData;
+      try {
+        responseData = await response.json();
+      } catch {
+        responseData = null;
+      }
+
+      // If API returned error status code
+      if (!response.ok) {
+        let errorMsg = 'Current password is incorrect';
+        
+        // Try to extract error message from response
+        if (responseData) {
+          if (typeof responseData === 'string') {
+            errorMsg = responseData;
+          } else if (responseData.message) {
+            errorMsg = String(responseData.message);
+          } else if (responseData.error) {
+            errorMsg = String(responseData.error);
+          } else if (responseData.detail) {
+            errorMsg = String(responseData.detail);
+          }
+        }
+        
+        // Display error under current password field
+        setPasswordErrors({
+          currentPassword: errorMsg,
+          newPassword: '',
+          confirmPassword: ''
+        });
+        
+        return;
+      }
+
+      // If response is OK but indicates failure
+      if (responseData && responseData.success === false) {
+        const errorMsg = responseData.message || 'Current password is incorrect';
+        setPasswordErrors({
+          currentPassword: String(errorMsg),
+          newPassword: '',
+          confirmPassword: ''
+        });
+        return;
+      }
+
+      // Password changed successfully
       toast.success('Password changed successfully');
       setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+      setPasswordErrors({ currentPassword: '', newPassword: '', confirmPassword: '' });
+
     } catch (error) {
-      toast.error('Failed to change password');
+      // Network or parsing error
+      const errorMsg = error instanceof Error ? error.message : 'Failed to change password';
+      setPasswordErrors({
+        currentPassword: errorMsg,
+        newPassword: '',
+        confirmPassword: ''
+      });
     } finally {
       setIsSaving(false);
     }
@@ -160,24 +285,103 @@ const UserSettingsPage: React.FC = () => {
                 <div className="space-y-4 max-w-md">
                   <Input
                     label="Current Password"
-                    type="password"
+                    type={passwordVisibility.currentPassword ? 'text' : 'password'}
                     value={passwordForm.currentPassword}
-                    onChange={(e) => setPasswordForm(prev => ({ ...prev, currentPassword: e.target.value }))}
+                    onChange={(e) => {
+                      setPasswordForm(prev => ({ ...prev, currentPassword: e.target.value }));
+                      if (passwordErrors.currentPassword) {
+                        setPasswordErrors(prev => ({ ...prev, currentPassword: '' }));
+                      }
+                    }}
                     placeholder="Enter current password"
+                    error={passwordErrors.currentPassword}
+                    rightIcon={
+                      <button
+                        type="button"
+                        onClick={() => setPasswordVisibility(prev => ({ ...prev, currentPassword: !prev.currentPassword }))}
+                        className="text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
+                      >
+                        {passwordVisibility.currentPassword ? (
+                          <Icons.EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Icons.Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    }
                   />
                   <Input
                     label="New Password"
-                    type="password"
+                    type={passwordVisibility.newPassword ? 'text' : 'password'}
                     value={passwordForm.newPassword}
-                    onChange={(e) => setPasswordForm(prev => ({ ...prev, newPassword: e.target.value }))}
+                    onChange={(e) => {
+                      const newValue = e.target.value;
+                      setPasswordForm(prev => ({ ...prev, newPassword: newValue }));
+                      // Real-time validation
+                      const newPasswordError = validateNewPassword(newValue);
+                      setPasswordErrors(prev => ({ 
+                        ...prev, 
+                        newPassword: newPasswordError,
+                        // Clear confirm error if passwords now match
+                        confirmPassword: newValue && prev.confirmPassword && newValue === passwordForm.confirmPassword ? '' : prev.confirmPassword
+                      }));
+                    }}
                     placeholder="Enter new password"
+                    error={passwordErrors.newPassword}
+                    hint={
+                      passwordErrors.newPassword 
+                        ? undefined
+                        : passwordForm.newPassword
+                        ? `${passwordForm.newPassword.length} character${passwordForm.newPassword.length !== 1 ? 's' : ''} • Minimum 8 required`
+                        : '8 characters minimum'
+                    }
+                    rightIcon={
+                      <button
+                        type="button"
+                        onClick={() => setPasswordVisibility(prev => ({ ...prev, newPassword: !prev.newPassword }))}
+                        className="text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
+                      >
+                        {passwordVisibility.newPassword ? (
+                          <Icons.EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Icons.Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    }
                   />
                   <Input
                     label="Confirm New Password"
-                    type="password"
+                    type={passwordVisibility.confirmPassword ? 'text' : 'password'}
                     value={passwordForm.confirmPassword}
-                    onChange={(e) => setPasswordForm(prev => ({ ...prev, confirmPassword: e.target.value }))}
+                    onChange={(e) => {
+                      const newValue = e.target.value;
+                      setPasswordForm(prev => ({ ...prev, confirmPassword: newValue }));
+                      // Real-time validation
+                      const confirmPasswordError = validateConfirmPassword(newValue);
+                      setPasswordErrors(prev => ({ 
+                        ...prev, 
+                        confirmPassword: confirmPasswordError
+                      }));
+                    }}
                     placeholder="Confirm new password"
+                    error={passwordErrors.confirmPassword}
+                    hint={
+                      passwordForm.newPassword && passwordForm.confirmPassword && !passwordErrors.confirmPassword
+                        ? '✓ Passwords match'
+                        : undefined
+                    }
+                    rightIcon={
+                      <button
+                        type="button"
+                        onClick={() => setPasswordVisibility(prev => ({ ...prev, confirmPassword: !prev.confirmPassword }))}
+                        className="text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-200 transition-colors"
+                      >
+                        {passwordVisibility.confirmPassword ? (
+                          <Icons.EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Icons.Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    }
                   />
                   <div className="pt-4">
                     <Button

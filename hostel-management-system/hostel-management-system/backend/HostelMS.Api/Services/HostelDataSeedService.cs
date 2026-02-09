@@ -44,6 +44,14 @@ public static class HostelDataSeedService
             await SetHostelCampusAndConveners(db, tenantIdForConveners);
         }
 
+        // Always ensure caretakers exist and are assigned (even after initial seed)
+        var tenantIdForCaretakers = await GetNitcTenantId(db);
+        if (tenantIdForCaretakers != Guid.Empty)
+        {
+            await SeedCaretakers(db, tenantIdForCaretakers);
+            await AssignStaffToHostels(db, tenantIdForCaretakers);
+        }
+
         // Check if rooms have actually been seeded (not just the hostel record)
         // F-HOSTEL having rooms means the full seed completed successfully
         var fHostel = await db.Hostels.FirstOrDefaultAsync(h => h.Code == "F-HOSTEL");
@@ -70,9 +78,6 @@ public static class HostelDataSeedService
         await UpdateExistingHostels(db, tenantId);
         await AddMissingHostels(db, tenantId);
         await SeedWardens(db, tenantId);
-        await SeedConveners(db, tenantId);
-        await SeedCaretakers(db, tenantId);
-        await AssignStaffToHostels(db, tenantId);
         await SeedRooms(db, tenantId);
         await SeedHostelFloors(db, tenantId);
 
@@ -501,9 +506,9 @@ public static class HostelDataSeedService
                 SELECT userid INTO conv_west    FROM users WHERE tenantid = tid AND email = 'convener.west@nitc.ac.in'    LIMIT 1;
                 SELECT userid INTO conv_ladies  FROM users WHERE tenantid = tid AND email = 'convener.ladies@nitc.ac.in'  LIMIT 1;
 
-                -- Central Campus hostels (A-G, PG-I, PG-II, GHL)
+                -- Central Campus hostels (A-G, PG-I, PG-II, GHL, ATITHI, RSH)
                 UPDATE hostels SET campus = 'Central', convenerid = conv_central
-                WHERE tenantid = tid AND hostelcode IN ('A-HOSTEL','B-HOSTEL','C-HOSTEL','D-HOSTEL','E-HOSTEL','F-HOSTEL','GH','PG-I','PG-II','GHL');
+                WHERE tenantid = tid AND hostelcode IN ('A-HOSTEL','B-HOSTEL','C-HOSTEL','D-HOSTEL','E-HOSTEL','F-HOSTEL','GH','PG-I','PG-II','GHL','ATITHI','RSH');
 
                 -- West Campus hostels (MBH-1, MBH-2)
                 UPDATE hostels SET campus = 'West', convenerid = conv_west
@@ -514,7 +519,7 @@ public static class HostelDataSeedService
                 WHERE tenantid = tid AND hostelcode IN ('LH','MHL','MBA-HOSTEL');
             END $$;
         ");
-        Console.WriteLine("  [HostelSeed] Campus + convener assigned to all 15 hostels");
+        Console.WriteLine("  [HostelSeed] Campus + convener assigned to all 17 hostels");
     }
 
     // ===================================================================
