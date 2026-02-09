@@ -5,6 +5,7 @@ using HostelMS.Api.Enums;
 using HostelMS.Api.Models;
 using HostelMS.Api.Models.Requests;
 using HostelMS.Api.Extensions;
+using HostelMS.Api.Services;
 
 namespace HostelMS.Api.Endpoints;
 
@@ -13,12 +14,15 @@ public static class RoomEndpoints
     public static RouteGroupBuilder MapRoomEndpoints(this RouteGroupBuilder group)
     {
         // GET /api/v1/rooms
-        group.MapGet("/", async (HostelDbContext db, [AsParameters] PaginationParams p, Guid? hostelId, string? status) =>
+        group.MapGet("/", async (HostelDbContext db, HostelAuthorizationService hostelAuth, [AsParameters] PaginationParams p, Guid? hostelId, string? status) =>
         {
             var query = db.Rooms
                 .Include(r => r.Hostel)
                 .Include(r => r.RoomType)
                 .AsQueryable();
+
+            // Apply hostel-scoped filtering (Warden/Caretaker see only their hostels)
+            query = await hostelAuth.ApplyHostelScopeAsync(query);
 
             if (hostelId.HasValue)
                 query = query.Where(r => r.HostelId == hostelId);
@@ -37,8 +41,11 @@ public static class RoomEndpoints
         });
 
         // GET /api/v1/rooms/{id}
-        group.MapGet("/{id:guid}", async (Guid id, HostelDbContext db) =>
+        group.MapGet("/{id:guid}", async (Guid id, HostelDbContext db, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this room's hostel
+            await hostelAuth.EnsureCanAccessRoomAsync(id);
+
             var room = await db.Rooms
                 .Include(r => r.Hostel)
                 .Include(r => r.RoomType)
@@ -62,8 +69,11 @@ public static class RoomEndpoints
         });
 
         // PUT /api/v1/rooms/{id}
-        group.MapPut("/{id:guid}", async (Guid id, UpdateRoomRequest req, HostelDbContext db) =>
+        group.MapPut("/{id:guid}", async (Guid id, UpdateRoomRequest req, HostelDbContext db, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this room's hostel
+            await hostelAuth.EnsureCanAccessRoomAsync(id);
+
             var room = await db.Rooms.FindAsync(id);
             if (room is null) return Results.NotFound(ApiResponse<object>.Error("Room not found"));
 
@@ -126,8 +136,11 @@ public static class RoomEndpoints
         });
 
         // POST /api/v1/rooms/{id}/block
-        group.MapPost("/{id:guid}/block", async (Guid id, BlockRoomRequest req, HostelDbContext db, DevAuthContext auth) =>
+        group.MapPost("/{id:guid}/block", async (Guid id, BlockRoomRequest req, HostelDbContext db, DevAuthContext auth, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this room's hostel
+            await hostelAuth.EnsureCanAccessRoomAsync(id);
+
             var room = await db.Rooms.FindAsync(id);
             if (room is null) return Results.NotFound(ApiResponse<object>.Error("Room not found"));
 
@@ -154,11 +167,15 @@ public static class RoomEndpoints
 
             await db.SaveChangesAsync();
             return Results.Ok(ApiResponse<object>.Ok(room.ToDto()));
-        });
+        })
+        .RequireAuthorization("CanUpdateRoomStatus");
 
         // POST /api/v1/rooms/{id}/unblock
-        group.MapPost("/{id:guid}/unblock", async (Guid id, HostelDbContext db) =>
+        group.MapPost("/{id:guid}/unblock", async (Guid id, HostelDbContext db, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this room's hostel
+            await hostelAuth.EnsureCanAccessRoomAsync(id);
+
             var room = await db.Rooms.FindAsync(id);
             if (room is null) return Results.NotFound(ApiResponse<object>.Error("Room not found"));
 
@@ -174,11 +191,15 @@ public static class RoomEndpoints
             await db.SaveChangesAsync();
 
             return Results.Ok(ApiResponse<object>.Ok(room.ToDto()));
-        });
+        })
+        .RequireAuthorization("CanUpdateRoomStatus");
 
         // PUT /api/v1/rooms/{id}/amenities
-        group.MapPut("/{id:guid}/amenities", async (Guid id, UpdateRoomAmenitiesRequest req, HostelDbContext db) =>
+        group.MapPut("/{id:guid}/amenities", async (Guid id, UpdateRoomAmenitiesRequest req, HostelDbContext db, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this room's hostel
+            await hostelAuth.EnsureCanAccessRoomAsync(id);
+
             var room = await db.Rooms
                 .Include(r => r.Hostel)
                 .Include(r => r.RoomType)

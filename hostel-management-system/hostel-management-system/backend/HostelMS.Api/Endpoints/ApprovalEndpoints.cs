@@ -5,6 +5,7 @@ using HostelMS.Api.Enums;
 using HostelMS.Api.Models;
 using HostelMS.Api.Models.Requests;
 using HostelMS.Api.Extensions;
+using HostelMS.Api.Services;
 
 namespace HostelMS.Api.Endpoints;
 
@@ -13,20 +14,23 @@ public static class ApprovalEndpoints
     public static RouteGroupBuilder MapApprovalEndpoints(this RouteGroupBuilder group)
     {
         // GET /api/v1/approvals - Alias for /pending (returns pending approvals for current user)
-        group.MapGet("/", async (HostelDbContext db, DevAuthContext auth, [AsParameters] PaginationParams p) =>
+        group.MapGet("/", async (HostelDbContext db, DevAuthContext auth, HostelAuthorizationService hostelAuth, [AsParameters] PaginationParams p) =>
         {
-            return await GetPendingApprovals(db, auth, p);
+            return await GetPendingApprovals(db, auth, p, hostelAuth);
         });
 
         // GET /api/v1/approvals/pending - Filter by current user's role
-        group.MapGet("/pending", async (HostelDbContext db, DevAuthContext auth, [AsParameters] PaginationParams p) =>
+        group.MapGet("/pending", async (HostelDbContext db, DevAuthContext auth, HostelAuthorizationService hostelAuth, [AsParameters] PaginationParams p) =>
         {
-            return await GetPendingApprovals(db, auth, p);
+            return await GetPendingApprovals(db, auth, p, hostelAuth);
         });
 
         // POST /api/v1/approvals/{bookingId}/approve - Multi-level approval
-        group.MapPost("/{bookingId:guid}/approve", async (Guid bookingId, ApproveRequest req, HostelDbContext db, DevAuthContext auth) =>
+        group.MapPost("/{bookingId:guid}/approve", async (Guid bookingId, ApproveRequest req, HostelDbContext db, DevAuthContext auth, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this booking's hostel
+            await hostelAuth.EnsureCanAccessBookingAsync(bookingId);
+
             var booking = await db.Bookings.FindAsync(bookingId);
             if (booking is null) return Results.NotFound(ApiResponse<object>.Error("Booking not found"));
 
@@ -88,11 +92,15 @@ public static class ApprovalEndpoints
                 approvedAt = booking.ApprovedAt,
                 isFinalApproval = nextLevel == null
             }));
-        });
+        })
+        .RequireAuthorization("CanApproveBookings");
 
         // POST /api/v1/approvals/{bookingId}/reject
-        group.MapPost("/{bookingId:guid}/reject", async (Guid bookingId, RejectRequest req, HostelDbContext db, DevAuthContext auth) =>
+        group.MapPost("/{bookingId:guid}/reject", async (Guid bookingId, RejectRequest req, HostelDbContext db, DevAuthContext auth, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this booking's hostel
+            await hostelAuth.EnsureCanAccessBookingAsync(bookingId);
+
             var booking = await db.Bookings.FindAsync(bookingId);
             if (booking is null) return Results.NotFound(ApiResponse<object>.Error("Booking not found"));
 
@@ -133,7 +141,8 @@ public static class ApprovalEndpoints
                 status = booking.Status.ToString(),
                 reason = req.Reason
             }));
-        });
+        })
+        .RequireAuthorization("CanApproveBookings");
 
         // GET /api/v1/approvals/history/{bookingId}
         group.MapGet("/history/{bookingId:guid}", async (Guid bookingId, HostelDbContext db) =>
@@ -301,7 +310,7 @@ public static class ApprovalEndpoints
     }
 
     // Helper: Get pending approvals for current user
-    private static async Task<IResult> GetPendingApprovals(HostelDbContext db, DevAuthContext auth, PaginationParams p)
+    private static async Task<IResult> GetPendingApprovals(HostelDbContext db, DevAuthContext auth, PaginationParams p, HostelAuthorizationService? hostelAuth = null)
     {
         var userId = await auth.GetUserIdAsync();
         var tenantId = await auth.GetTenantIdAsync();
@@ -320,6 +329,13 @@ public static class ApprovalEndpoints
             .Where(b => b.TenantId == tenantId)
             .Where(b => b.Status == BookingStatus.Pending || b.Status == BookingStatus.PendingApproval)
             .ToListAsync();
+
+        // Apply hostel-scoped filtering if service is available
+        if (hostelAuth != null)
+        {
+            var accessibleHostelIds = await hostelAuth.GetAccessibleHostelIdsAsync();
+            pendingBookings = pendingBookings.Where(b => accessibleHostelIds.Contains(b.HostelId)).ToList();
+        }
 
         // Filter by checking if user can approve current level
         var approvalLevels = await db.ApprovalLevels

@@ -65,7 +65,8 @@ public static class HostelEndpoints
             await db.SaveChangesAsync();
 
             return Results.Created($"/api/v1/hostels/{hostel.Id}", ApiResponse<object>.Ok(hostel.ToDto()));
-        });
+        })
+        .RequireAuthorization("CanManageHostels");
 
         // PUT /api/v1/hostels/{id}
         group.MapPut("/{id:guid}", async (Guid id, UpdateHostelRequest req, HostelDbContext db) =>
@@ -93,7 +94,8 @@ public static class HostelEndpoints
 
             await db.SaveChangesAsync();
             return Results.Ok(ApiResponse<object>.Ok(hostel.ToDto()));
-        });
+        })
+        .RequireAuthorization("CanManageHostels");
 
         // DELETE /api/v1/hostels/{id}
         group.MapDelete("/{id:guid}", async (Guid id, HostelDbContext db) =>
@@ -104,7 +106,8 @@ public static class HostelEndpoints
             db.Hostels.Remove(hostel);
             await db.SaveChangesAsync();
             return Results.Ok(ApiResponse<bool>.Ok(true));
-        });
+        })
+        .RequireAuthorization("CanManageHostels");
 
         // GET /api/v1/hostels/{id}/statistics
         group.MapGet("/{id:guid}/statistics", async (Guid id, HostelDbContext db) =>

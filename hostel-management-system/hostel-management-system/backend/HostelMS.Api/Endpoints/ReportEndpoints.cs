@@ -45,7 +45,8 @@ public static class ReportEndpoints
             };
 
             return Results.Ok(ApiResponse<object>.Ok(report));
-        });
+        })
+        .RequireAuthorization("CanGenerateReports");
 
         // GET /api/v1/reports/occupancy
         group.MapGet("/occupancy", async (HostelDbContext db, Guid? hostelId, DateTime? date) =>
@@ -89,7 +90,8 @@ public static class ReportEndpoints
             };
 
             return Results.Ok(ApiResponse<object>.Ok(report));
-        });
+        })
+        .RequireAuthorization("CanGenerateReports");
 
         // GET /api/v1/reports/revenue
         group.MapGet("/revenue", async (HostelDbContext db, DateTime? startDate, DateTime? endDate) =>
@@ -121,7 +123,8 @@ public static class ReportEndpoints
             };
 
             return Results.Ok(ApiResponse<object>.Ok(report));
-        });
+        })
+        .RequireAuthorization("CanGenerateReports");
 
         // GET /api/v1/reports/guests
         group.MapGet("/guests", async (HostelDbContext db, DateTime? startDate, DateTime? endDate) =>
@@ -158,7 +161,8 @@ public static class ReportEndpoints
             };
 
             return Results.Ok(ApiResponse<object>.Ok(report));
-        });
+        })
+        .RequireAuthorization("CanGenerateReports");
 
         return group;
     }

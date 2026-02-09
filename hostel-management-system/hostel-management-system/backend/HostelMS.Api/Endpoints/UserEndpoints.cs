@@ -184,7 +184,8 @@ public static class UserEndpoints
             await db.SaveChangesAsync();
 
             return Results.Created($"/api/v1/users/{user.Id}", ApiResponse<object>.Ok(user.ToDto()));
-        });
+        })
+        .RequireAuthorization("CanManageUsers");
 
         // PUT /api/v1/users/{id}
         group.MapPut("/{id:guid}", async (Guid id, UpdateUserRequest req, HostelDbContext db) =>
@@ -247,7 +248,8 @@ public static class UserEndpoints
                 hostelName = string.Join(", ", hostelNames);
 
             return Results.Ok(ApiResponse<object>.Ok(user.ToDto(hostelName: hostelName)));
-        });
+        })
+        .RequireAuthorization("CanManageUsers");
 
         // DELETE /api/v1/users/{id}
         group.MapDelete("/{id:guid}", async (Guid id, HostelDbContext db) =>
@@ -274,7 +276,8 @@ public static class UserEndpoints
             db.Users.Remove(user);
             await db.SaveChangesAsync();
             return Results.Ok(ApiResponse<bool>.Ok(true));
-        });
+        })
+        .RequireAuthorization("CanManageUsers");
 
         // POST /api/v1/users/{id}/activate
         group.MapPost("/{id:guid}/activate", async (Guid id, HostelDbContext db) =>
@@ -286,7 +289,8 @@ public static class UserEndpoints
             await db.SaveChangesAsync();
 
             return Results.Ok(ApiResponse<object>.Ok(new { id, isActive = true }));
-        });
+        })
+        .RequireAuthorization("CanManageUsers");
 
         // POST /api/v1/users/{id}/deactivate
         group.MapPost("/{id:guid}/deactivate", async (Guid id, HostelDbContext db) =>
@@ -298,7 +302,8 @@ public static class UserEndpoints
             await db.SaveChangesAsync();
 
             return Results.Ok(ApiResponse<object>.Ok(new { id, isActive = false }));
-        });
+        })
+        .RequireAuthorization("CanManageUsers");
 
         // POST /api/v1/users/{id}/roles
         group.MapPost("/{id:guid}/roles", async (Guid id, AssignRolesRequest req, HostelDbContext db, DevAuthContext auth) =>
@@ -330,7 +335,8 @@ public static class UserEndpoints
 
             await db.SaveChangesAsync();
             return Results.Ok(ApiResponse<object>.Ok(new { id, roles = req.RoleCodes }));
-        });
+        })
+        .RequireAuthorization("CanManageUsers");
 
         // GET /api/v1/users/roles
         group.MapGet("/roles", async (HostelDbContext db) =>

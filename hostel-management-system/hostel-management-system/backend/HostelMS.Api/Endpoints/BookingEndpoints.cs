@@ -5,6 +5,7 @@ using HostelMS.Api.Enums;
 using HostelMS.Api.Models;
 using HostelMS.Api.Models.Requests;
 using HostelMS.Api.Extensions;
+using HostelMS.Api.Services;
 
 namespace HostelMS.Api.Endpoints;
 
@@ -13,12 +14,15 @@ public static class BookingEndpoints
     public static RouteGroupBuilder MapBookingEndpoints(this RouteGroupBuilder group)
     {
         // GET /api/v1/bookings
-        group.MapGet("/", async (HostelDbContext db, [AsParameters] PaginationParams p, string? status) =>
+        group.MapGet("/", async (HostelDbContext db, HostelAuthorizationService hostelAuth, [AsParameters] PaginationParams p, string? status) =>
         {
             var query = db.Bookings
                 .Include(b => b.PrimaryGuest)
                 .Include(b => b.RequestedBy)
                 .AsQueryable();
+
+            // Apply hostel-scoped filtering (Warden/Caretaker see only their hostels)
+            query = await hostelAuth.ApplyHostelScopeAsync(query);
 
             if (!string.IsNullOrEmpty(status) && Enum.TryParse<BookingStatus>(status, true, out var statusEnum))
                 query = query.Where(b => b.Status == statusEnum);
@@ -34,8 +38,11 @@ public static class BookingEndpoints
         });
 
         // GET /api/v1/bookings/{id}
-        group.MapGet("/{id:guid}", async (Guid id, HostelDbContext db) =>
+        group.MapGet("/{id:guid}", async (Guid id, HostelDbContext db, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this booking's hostel
+            await hostelAuth.EnsureCanAccessBookingAsync(id);
+
             var booking = await db.Bookings
                 .Include(b => b.PrimaryGuest)
                 .Include(b => b.RequestedBy)
@@ -87,8 +94,11 @@ public static class BookingEndpoints
         });
 
         // PUT /api/v1/bookings/{id}
-        group.MapPut("/{id:guid}", async (Guid id, UpdateBookingRequest req, HostelDbContext db) =>
+        group.MapPut("/{id:guid}", async (Guid id, UpdateBookingRequest req, HostelDbContext db, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this booking's hostel
+            await hostelAuth.EnsureCanAccessBookingAsync(id);
+
             var booking = await db.Bookings.FindAsync(id);
             if (booking is null) return Results.NotFound(ApiResponse<object>.Error("Booking not found"));
 
@@ -103,7 +113,8 @@ public static class BookingEndpoints
 
             await db.SaveChangesAsync();
             return Results.Ok(ApiResponse<object>.Ok(booking.ToSimpleDto()));
-        });
+        })
+        .RequireAuthorization("CanModifyBookings");
 
         // DELETE /api/v1/bookings/{id}
         group.MapDelete("/{id:guid}", async (Guid id, HostelDbContext db) =>
@@ -117,8 +128,11 @@ public static class BookingEndpoints
         });
 
         // POST /api/v1/bookings/{id}/check-in
-        group.MapPost("/{id:guid}/check-in", async (Guid id, HostelDbContext db) =>
+        group.MapPost("/{id:guid}/check-in", async (Guid id, HostelDbContext db, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this booking's hostel
+            await hostelAuth.EnsureCanAccessBookingAsync(id);
+
             var booking = await db.Bookings.FindAsync(id);
             if (booking is null) return Results.NotFound(ApiResponse<object>.Error("Booking not found"));
 
@@ -127,11 +141,15 @@ public static class BookingEndpoints
             await db.SaveChangesAsync();
 
             return Results.Ok(ApiResponse<object>.Ok(booking.ToSimpleDto()));
-        });
+        })
+        .RequireAuthorization("CanManageCheckInOut");
 
         // POST /api/v1/bookings/{id}/check-out
-        group.MapPost("/{id:guid}/check-out", async (Guid id, HostelDbContext db) =>
+        group.MapPost("/{id:guid}/check-out", async (Guid id, HostelDbContext db, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this booking's hostel
+            await hostelAuth.EnsureCanAccessBookingAsync(id);
+
             var booking = await db.Bookings.FindAsync(id);
             if (booking is null) return Results.NotFound(ApiResponse<object>.Error("Booking not found"));
 
@@ -154,7 +172,8 @@ public static class BookingEndpoints
             await db.SaveChangesAsync();
 
             return Results.Ok(ApiResponse<object>.Ok(booking.ToSimpleDto()));
-        });
+        })
+        .RequireAuthorization("CanManageCheckInOut");
 
         // POST /api/v1/bookings/{id}/cancel
         group.MapPost("/{id:guid}/cancel", async (Guid id, CancelBookingRequest req, HostelDbContext db) =>
@@ -171,8 +190,11 @@ public static class BookingEndpoints
         });
 
         // POST /api/v1/bookings/{id}/allocate-room
-        group.MapPost("/{id:guid}/allocate-room", async (Guid id, AllocateRoomRequest req, HostelDbContext db, DevAuthContext auth) =>
+        group.MapPost("/{id:guid}/allocate-room", async (Guid id, AllocateRoomRequest req, HostelDbContext db, DevAuthContext auth, HostelAuthorizationService hostelAuth) =>
         {
+            // Check if user has access to this booking's hostel
+            await hostelAuth.EnsureCanAccessBookingAsync(id);
+
             var booking = await db.Bookings.FindAsync(id);
             if (booking is null) return Results.NotFound(ApiResponse<object>.Error("Booking not found"));
 
@@ -205,7 +227,8 @@ public static class BookingEndpoints
 
             await db.SaveChangesAsync();
             return Results.Ok(ApiResponse<object>.Ok(bookingRoom.ToDto()));
-        });
+        })
+        .RequireAuthorization("CanAssignRooms");
 
         // GET /api/v1/bookings/my-bookings
         group.MapGet("/my-bookings", async (HostelDbContext db, DevAuthContext auth, [AsParameters] PaginationParams p) =>
