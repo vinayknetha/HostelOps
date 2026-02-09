@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import { authFetch } from '../utils/authFetch';
 import {
   Card, CardContent, Button, PageHeader, Spinner, Badge, Icons
 } from '../components/ui';
@@ -64,7 +65,7 @@ const HostelEditPage: React.FC = () => {
     // Fetch contact roles from API
     const fetchRoles = async () => {
       try {
-        const response = await fetch('/api/v1/config/roles');
+        const response = await authFetch('/api/v1/config/roles');
         if (response.ok) {
           const data = await response.json();
           const roles = data?.data || data || [];
@@ -97,11 +98,11 @@ const HostelEditPage: React.FC = () => {
     setIsLoading(true);
     try {
       const [hostelRes, galleryRes, roomsRes, noticesRes, floorsRes] = await Promise.all([
-        fetch(`/api/v1/hostels/${id}`),
-        fetch(`/api/v1/hostels/${id}/gallery`),
-        fetch(`/api/v1/rooms?hostelId=${id}&pageSize=100`),
-        fetch(`/api/v1/hostels/${id}/notices`),
-        fetch(`/api/v1/hostels/${id}/floors`),
+        authFetch(`/api/v1/hostels/${id}`),
+        authFetch(`/api/v1/hostels/${id}/gallery`),
+        authFetch(`/api/v1/rooms?hostelId=${id}&pageSize=100`),
+        authFetch(`/api/v1/hostels/${id}/notices`),
+        authFetch(`/api/v1/hostels/${id}/floors`),
       ]);
       
       const hostelJson = hostelRes.ok ? await hostelRes.json() : null;
@@ -223,7 +224,7 @@ const HostelEditPage: React.FC = () => {
       const url = isNew ? '/api/v1/hostels' : `/api/v1/hostels/${id}`;
       const method = isNew ? 'POST' : 'PUT';
 
-      const response = await fetch(url, {
+      const response = await authFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -235,7 +236,7 @@ const HostelEditPage: React.FC = () => {
         // Save floors
         if (hostelId && hostel.floors && hostel.floors.length > 0) {
           const startFromZero = hostel.floors.some(f => f.floorNumber === 0);
-          await fetch(`/api/v1/hostels/${hostelId}/floors`, {
+          await authFetch(`/api/v1/hostels/${hostelId}/floors`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -249,7 +250,7 @@ const HostelEditPage: React.FC = () => {
           }).catch((err) => console.error('Failed to save floors:', err));
         } else if (hostelId) {
           // If no floors, clear them
-          await fetch(`/api/v1/hostels/${hostelId}/floors`, {
+          await authFetch(`/api/v1/hostels/${hostelId}/floors`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ startFromZero: false, floors: [] }),
@@ -260,7 +261,7 @@ const HostelEditPage: React.FC = () => {
         if (hostelId && hostel.notices && hostel.notices.length > 0) {
           await Promise.all(
             hostel.notices.map((notice) =>
-              fetch(`/api/v1/hostels/${hostelId}/notices/${notice.id}`, {
+              authFetch(`/api/v1/hostels/${hostelId}/notices/${notice.id}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -832,9 +833,9 @@ const AmenitiesEditTab: React.FC<TabProps> = ({ hostel }) => {
     setIsLoadingAmenities(true);
     try {
       // Fetch global amenities and hostel's assigned amenities in parallel
-      const fetches: Promise<Response>[] = [fetch('/api/v1/amenities')];
+      const fetches: Promise<Response>[] = [authFetch('/api/v1/amenities')];
       if (hostel.hostelId) {
-        fetches.push(fetch(`/api/v1/amenities/hostel/${hostel.hostelId}`));
+        fetches.push(authFetch(`/api/v1/amenities/hostel/${hostel.hostelId}`));
       }
 
       const responses = await Promise.all(fetches);
@@ -879,7 +880,7 @@ const AmenitiesEditTab: React.FC<TabProps> = ({ hostel }) => {
     setIsSaving(true);
     setSaveStatus(null);
     try {
-      const response = await fetch(`/api/v1/amenities/hostel/${hostel.hostelId}`, {
+      const response = await authFetch(`/api/v1/amenities/hostel/${hostel.hostelId}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ amenityIds: Array.from(selectedIds) }),
@@ -986,7 +987,7 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     try {
       const base64Data = await fileToBase64(file);
       
-      const response = await fetch(`/api/v1/hostels/${hostel.hostelId}/gallery`, {
+      const response = await authFetch(`/api/v1/hostels/${hostel.hostelId}/gallery`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1069,7 +1070,7 @@ const GalleryEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     const image = gallery[index];
     if (image.id && hostel.hostelId) {
       try {
-        await fetch(`/api/v1/hostels/${hostel.hostelId}/gallery/${image.id}`, { method: 'DELETE' });
+        await authFetch(`/api/v1/hostels/${hostel.hostelId}/gallery/${image.id}`, { method: 'DELETE' });
       } catch (error) {
         console.error('Delete error:', error);
       }
@@ -1234,7 +1235,7 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
 
     setIsSavingNotice('new');
     try {
-      const response = await fetch(`/api/v1/hostels/${hostel.hostelId}/notices`, {
+      const response = await authFetch(`/api/v1/hostels/${hostel.hostelId}/notices`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1282,7 +1283,7 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
 
     setIsSavingNotice(notice.id);
     try {
-      await fetch(`/api/v1/hostels/${hostel.hostelId}/notices/${notice.id}`, {
+      await authFetch(`/api/v1/hostels/${hostel.hostelId}/notices/${notice.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1306,7 +1307,7 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     const notice = notices[index];
     if (hostel.hostelId && notice.id) {
       try {
-        await fetch(`/api/v1/hostels/${hostel.hostelId}/notices/${notice.id}`, { method: 'DELETE' });
+        await authFetch(`/api/v1/hostels/${hostel.hostelId}/notices/${notice.id}`, { method: 'DELETE' });
       } catch (error) {
         console.error('Error deleting notice:', error);
       }
