@@ -14,9 +14,8 @@ export const authFetch = async (url: string, options: RequestInit = {}): Promise
   const response = await fetch(url, { ...options, headers });
 
   if (response.status === 401 && !url.includes('/auth/login')) {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('auth-storage');
+    const { useAuthStore } = await import('../store');
+    useAuthStore.getState().logout();
     window.location.href = '/login';
   }
 

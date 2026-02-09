@@ -601,10 +601,7 @@ class ApiClient {
   }
 
   private logout() {
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('auth-storage');
-    localStorage.removeItem('impersonation_session_id');
+    useAuthStore.getState().logout();
   }
 
   // Generic request methods

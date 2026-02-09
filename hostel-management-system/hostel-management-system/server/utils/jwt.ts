@@ -1,8 +1,7 @@
 import jwt from 'jsonwebtoken';
 
-// TODO: Move to environment variable
-const JWT_SECRET = 'hostelops-jwt-secret-change-in-production';
-const REFRESH_SECRET = 'hostelops-refresh-secret-change-in-production';
+const JWT_SECRET = process.env.JWT_SECRET || 'hostelops-jwt-secret-change-in-production';
+const REFRESH_SECRET = process.env.REFRESH_SECRET || 'hostelops-refresh-secret-change-in-production';
 
 export interface JwtPayload {
   sub: string;       // userId

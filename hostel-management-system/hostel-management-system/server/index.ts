@@ -7,7 +7,7 @@ import { registerObjectStorageRoutes } from './replit_integrations/object_storag
 import multer from 'multer';
 import * as XLSX from 'xlsx';
 import bcrypt from 'bcryptjs';
-import { signAccessToken, signRefreshToken } from './utils/jwt.js';
+import { signAccessToken, signRefreshToken, verifyToken, verifyRefreshToken } from './utils/jwt.js';
 import { getTenantId } from './utils/tenant.js';
 import { authMiddleware } from './middleware/auth.js';
 
@@ -763,8 +763,8 @@ app.get('/api/bookings/my', async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader) return res.status(401).json({ success: false, message: 'Not authenticated' });
-    const jwt = await import('jsonwebtoken');
-    const decoded: any = jwt.default.decode(authHeader.replace('Bearer ', ''));
+    let decoded: any;
+    try { decoded = verifyToken(authHeader.replace('Bearer ', '')); } catch { return res.status(401).json({ success: false, message: 'Invalid or expired token' }); }
     if (!decoded?.sub) return res.status(401).json({ success: false, message: 'Invalid token' });
     const page = parseInt(req.query.page as string) || 1;
     const pageSize = parseInt(req.query.pageSize as string) || 20;
@@ -1881,11 +1881,10 @@ app.post('/api/auth/logout', (_req, res) => {
 
 app.post('/api/auth/refresh', async (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) return res.status(401).json({ success: false, message: 'No token' });
-    const token = authHeader.replace('Bearer ', '');
-    const jwt = await import('jsonwebtoken');
-    const decoded: any = jwt.default.decode(token);
+    const { refreshToken } = req.body;
+    if (!refreshToken) return res.status(401).json({ success: false, message: 'No refresh token' });
+    let decoded: any;
+    try { decoded = verifyRefreshToken(refreshToken); } catch { return res.status(401).json({ success: false, message: 'Invalid or expired refresh token' }); }
     if (!decoded?.sub) return res.status(401).json({ success: false, message: 'Invalid token' });
     const user = await pool.query('SELECT userid, email, tenantid, hostelid FROM users WHERE userid = $1', [decoded.sub]);
     if (user.rows.length === 0) return res.status(401).json({ success: false, message: 'User not found' });
@@ -1904,8 +1903,8 @@ app.post('/api/auth/change-password', async (req, res) => {
     const { currentPassword, newPassword } = req.body;
     const authHeader = req.headers.authorization;
     if (!authHeader) return res.status(401).json({ success: false, message: 'Not authenticated' });
-    const jwt = await import('jsonwebtoken');
-    const decoded: any = jwt.default.decode(authHeader.replace('Bearer ', ''));
+    let decoded: any;
+    try { decoded = verifyToken(authHeader.replace('Bearer ', '')); } catch { return res.status(401).json({ success: false, message: 'Invalid or expired token' }); }
     if (!decoded?.sub) return res.status(401).json({ success: false, message: 'Invalid token' });
     const userRes = await pool.query('SELECT userid, passwordhash FROM users WHERE userid = $1', [decoded.sub]);
     if (userRes.rows.length === 0) return res.status(404).json({ success: false, message: 'User not found' });
@@ -1925,8 +1924,8 @@ app.get('/api/auth/profile', async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader) return res.status(401).json({ success: false, message: 'Not authenticated' });
-    const jwt = await import('jsonwebtoken');
-    const decoded: any = jwt.default.decode(authHeader.replace('Bearer ', ''));
+    let decoded: any;
+    try { decoded = verifyToken(authHeader.replace('Bearer ', '')); } catch { return res.status(401).json({ success: false, message: 'Invalid or expired token' }); }
     if (!decoded?.sub) return res.status(401).json({ success: false, message: 'Invalid token' });
     const result = await pool.query(
       `SELECT u.userid, u.email, u.firstname, u.lastname, u.phone, u.department, u.designation,
@@ -1950,8 +1949,8 @@ app.put('/api/auth/profile', async (req, res) => {
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader) return res.status(401).json({ success: false, message: 'Not authenticated' });
-    const jwt = await import('jsonwebtoken');
-    const decoded: any = jwt.default.decode(authHeader.replace('Bearer ', ''));
+    let decoded: any;
+    try { decoded = verifyToken(authHeader.replace('Bearer ', '')); } catch { return res.status(401).json({ success: false, message: 'Invalid or expired token' }); }
     if (!decoded?.sub) return res.status(401).json({ success: false, message: 'Invalid token' });
     const { firstName, lastName, phone, department, designation } = req.body;
     const sets: string[] = []; const params: any[] = []; let idx = 1;
