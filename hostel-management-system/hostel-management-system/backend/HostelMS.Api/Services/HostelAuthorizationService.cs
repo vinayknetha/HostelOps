@@ -98,7 +98,7 @@ public class HostelAuthorizationService
 
         // Filter by accessible hostels
         var hostelIds = await GetAccessibleHostelIdsAsync();
-        return query.Where(b => hostelIds.Contains(b.HostelId));
+        return query.Where(b => b.HostelId.HasValue && hostelIds.Contains(b.HostelId.Value));
     }
 
     /// <summary>
@@ -131,7 +131,7 @@ public class HostelAuthorizationService
         if (booking == null)
             throw new KeyNotFoundException($"Booking {bookingId} not found");
 
-        if (!await CanAccessHostelAsync(booking.HostelId))
+        if (!booking.HostelId.HasValue || !await CanAccessHostelAsync(booking.HostelId.Value))
             throw new UnauthorizedAccessException($"You do not have access to this booking's hostel");
     }
 

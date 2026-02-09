@@ -334,7 +334,7 @@ public static class ApprovalEndpoints
         if (hostelAuth != null)
         {
             var accessibleHostelIds = await hostelAuth.GetAccessibleHostelIdsAsync();
-            pendingBookings = pendingBookings.Where(b => accessibleHostelIds.Contains(b.HostelId)).ToList();
+            pendingBookings = pendingBookings.Where(b => b.HostelId.HasValue && accessibleHostelIds.Contains(b.HostelId.Value)).ToList();
         }
 
         // Filter by checking if user can approve current level
