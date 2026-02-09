@@ -67,7 +67,7 @@ const PersonCard: React.FC<{
   profileImage?: string;
   onHoverStart?: (e: React.MouseEvent, userId: string) => void | Promise<void>;
   onHoverEnd?: () => void;
-}> = ({ name, role, email, color, bgColor, borderColor, icon: Icon, size = 'md', userId, phone, department, designation, profileImage, onHoverStart, onHoverEnd }) => {
+}> = ({ name, role, email, color, bgColor, borderColor, icon: Icon, size = 'md', userId, phone: _phone, department: _department, designation: _designation, profileImage: _profileImage, onHoverStart, onHoverEnd }) => {
   const sizeClasses = {
     lg: 'p-3',
     md: 'p-2.5',

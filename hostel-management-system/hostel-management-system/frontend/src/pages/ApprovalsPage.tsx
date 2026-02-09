@@ -4,7 +4,6 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   Card, CardContent, Button, Badge, Avatar, PageHeader, Spinner, EmptyState, Icons
 } from '../components/ui';
-import { useAuthStore } from '../store';
 import toast from 'react-hot-toast';
 import { authFetch } from '../utils/authFetch';
 
@@ -429,14 +428,11 @@ const ApprovalCard: React.FC<{
 const ApprovalsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { user } = useAuthStore();
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedBooking, setSelectedBooking] = useState<PendingApproval | null>(null);
   const [approvalHistory, setApprovalHistory] = useState<ApprovalHistoryItem[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [isApprovedBooking, setIsApprovedBooking] = useState<string | null>(null);
-  const [isRejectedBooking, setIsRejectedBooking] = useState<string | null>(null);
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
   
   const bookingFilter = searchParams.get('booking');
@@ -507,7 +503,7 @@ const ApprovalsPage: React.FC = () => {
       });
       
       if (response.ok) {
-        const result = await response.json();
+        await response.json();
         toast.success('Booking approved successfully');
         loadApprovals();
       } else if (response.status === 403) {

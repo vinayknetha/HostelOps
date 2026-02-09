@@ -20,7 +20,7 @@ interface UserProfile {
 }
 
 interface UserProfileTooltipProps {
-  user: UserProfile;
+  user: UserProfile | null;
   position: { x: number; y: number };
   isVisible: boolean;
 }
@@ -30,7 +30,7 @@ export const UserProfileTooltip: React.FC<UserProfileTooltipProps> = ({
   position,
   isVisible,
 }) => {
-  if (!isVisible) return null;
+  if (!isVisible || !user) return null;
 
   // Get initials for avatar fallback
   const getInitials = (name: string) => {

@@ -642,7 +642,7 @@ function UsersTab({
   setPagination,
   totalPages,
   roles,
-  onImpersonate,
+  onImpersonate: _onImpersonate,
   onQuickImpersonate,
   isImpersonatingGlobal,
 }: {
