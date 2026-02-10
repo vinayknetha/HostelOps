@@ -4,7 +4,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Card, CardContent, Button, Spinner, Badge, Icons
 } from '../components/ui';
-import type { HostelDetails, HostelFloor, HostelContact, HostelAmenity, HostelNotice } from '../types/hostel';
+import type { HostelDetails, HostelFloor, HostelBuilding, HostelContact, HostelAmenity, HostelNotice } from '../types/hostel';
 import { authFetch } from '../utils/authFetch';
 
 const containerVariants = {
@@ -34,10 +34,11 @@ const HostelDetailPage: React.FC = () => {
     if (!id) return;
     setIsLoading(true);
     try {
-      // Fetch hostel and floors data in parallel
-      const [hostelResponse, floorsResponse, noticesResponse, amenitiesResponse] = await Promise.all([
+      // Fetch hostel, buildings, floors data in parallel
+      const [hostelResponse, floorsResponse, buildingsResponse, noticesResponse, amenitiesResponse] = await Promise.all([
         authFetch(`/api/v1/hostels/${id}`),
         authFetch(`/api/v1/hostels/${id}/floors`),
+        authFetch(`/api/v1/hostels/${id}/buildings-with-floors`),
         authFetch(`/api/v1/hostels/${id}/notices`),
         authFetch(`/api/v1/amenities/hostel/${id}`),
       ]);
@@ -62,7 +63,26 @@ const HostelDetailPage: React.FC = () => {
             isActive: f.isActive ?? true,
           }));
         }
-        
+
+        // Get buildings data
+        let buildingsArr: HostelBuilding[] = [];
+        if (buildingsResponse.ok) {
+          const buildingsJson = await buildingsResponse.json();
+          const buildingsData = Array.isArray(buildingsJson) ? buildingsJson : (buildingsJson?.data || []);
+          buildingsArr = buildingsData.map((b: any) => ({
+            id: b.id, hostelId: b.hostelId, buildingName: b.buildingName,
+            buildingCode: b.buildingCode, description: b.description,
+            buildingType: b.buildingType, yearEstablished: b.yearEstablished,
+            totalRooms: b.totalRooms || 0, totalBeds: b.totalBeds || 0,
+            floorCount: b.floorCount || 0, displayOrder: b.displayOrder ?? 0,
+            isActive: b.isActive ?? true,
+            floors: (b.floors || []).map((f: any) => ({
+              id: f.id, buildingId: f.buildingId, floorNumber: f.floorNumber,
+              floorName: f.floorName, displayOrder: f.displayOrder ?? 0, isActive: f.isActive ?? true,
+            })),
+          }));
+        }
+
         const mappedHostel: HostelDetails = {
           hostelId: h.id || h.hostelid || h.hostelId,
           hostelCode: h.code || h.hostelcode || h.hostelCode || h.name?.replace(/\s+/g, '-').toUpperCase(),
@@ -84,6 +104,8 @@ const HostelDetailPage: React.FC = () => {
           singleRooms: 0,
           doubleRooms: 0,
           tripleRooms: h.totalRooms || h.totalrooms || 0,
+          buildings: buildingsArr,
+          buildingCount: h.buildingCount || buildingsArr.length,
           floors: floorsArr,
           contacts: (h.contactEmail || h.contactemail) ? [{ id: '1', name: 'Hostel Warden', type: 'Warden', phone: h.contactPhone || h.contactphone || '', email: h.contactEmail || h.contactemail, isPrimary: true }] : [],
           amenities: [],
@@ -132,7 +154,7 @@ const HostelDetailPage: React.FC = () => {
   const tabs = [
     { id: 'overview', label: 'Overview', icon: <Icons.Home className="w-4 h-4" /> },
     { id: 'approvers', label: 'Approvers', icon: <Icons.CheckCircle className="w-4 h-4" /> },
-    { id: 'floors', label: 'Floors', icon: <Icons.Building className="w-4 h-4" /> },
+    { id: 'buildings', label: 'Buildings & Floors', icon: <Icons.Building className="w-4 h-4" /> },
     { id: 'contacts', label: 'Contacts', icon: <Icons.Users className="w-4 h-4" /> },
     { id: 'amenities', label: 'Amenities', icon: <Icons.Star className="w-4 h-4" /> },
     { id: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
@@ -227,11 +249,11 @@ const HostelDetailPage: React.FC = () => {
       <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-6 gap-4">
         <Card>
           <CardContent className="p-4 text-center">
-            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-indigo-100 dark:bg-indigo-900/30 flex items-center justify-center">
-              <Icons.Layers className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-teal-100 dark:bg-teal-900/30 flex items-center justify-center">
+              <Icons.Building className="w-5 h-5 text-teal-600 dark:text-teal-400" />
             </div>
-            <p className="text-2xl font-bold text-neutral-900 dark:text-white">{hostel.numberOfFloors}</p>
-            <p className="text-xs text-neutral-500">Floors</p>
+            <p className="text-2xl font-bold text-neutral-900 dark:text-white">{hostel.buildingCount}</p>
+            <p className="text-xs text-neutral-500">Buildings</p>
           </CardContent>
         </Card>
         <Card>
@@ -307,7 +329,7 @@ const HostelDetailPage: React.FC = () => {
             {activeTab !== 'approvers' && (() => {
               const tabMapping: Record<string, string> = {
                 overview: 'basic',
-                floors: 'floors',
+                buildings: 'buildings',
                 contacts: 'contacts',
                 amenities: 'amenities',
                 gallery: 'gallery',
@@ -325,7 +347,7 @@ const HostelDetailPage: React.FC = () => {
             })()}
             {activeTab === 'overview' && <OverviewTab hostel={hostel} />}
             {activeTab === 'approvers' && <ApproversTab hostelId={hostel.hostelId} />}
-            {activeTab === 'floors' && <FloorsTab hostelId={hostel.hostelId} />}
+            {activeTab === 'buildings' && <BuildingsAndFloorsTab hostelId={hostel.hostelId} />}
             {activeTab === 'contacts' && <ContactsTab contacts={hostel.contacts} />}
             {activeTab === 'amenities' && <AmenitiesTab amenities={hostel.amenities} />}
             {activeTab === 'gallery' && <GalleryTab hostelId={hostel.hostelId} />}
@@ -368,8 +390,8 @@ const OverviewTab: React.FC<{ hostel: HostelDetails }> = ({ hostel }) => (
             <span className="font-medium text-neutral-900 dark:text-white">{hostel.yearEstablished || 'N/A'}</span>
           </div>
           <div className="flex justify-between py-2 border-b border-neutral-100 dark:border-neutral-800">
-            <span className="text-neutral-500">Number of Floors</span>
-            <span className="font-medium text-neutral-900 dark:text-white">{hostel.numberOfFloors}</span>
+            <span className="text-neutral-500">Number of Buildings</span>
+            <span className="font-medium text-neutral-900 dark:text-white">{hostel.buildingCount}</span>
           </div>
         </div>
       </div>
@@ -403,32 +425,32 @@ const OverviewTab: React.FC<{ hostel: HostelDetails }> = ({ hostel }) => (
   </div>
 );
 
-// Floors Tab
-const FloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
-  const [floors, setFloors] = useState<HostelFloor[]>([]);
+// Buildings & Floors Tab
+const BuildingsAndFloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
+  const [buildings, setBuildings] = useState<HostelBuilding[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
-    const fetchFloors = async () => {
-      if (!hostelId) {
-        setIsLoading(false);
-        return;
-      }
+    const fetchBuildings = async () => {
+      if (!hostelId) { setIsLoading(false); return; }
       setIsLoading(true);
       try {
-        const response = await authFetch(`/api/v1/hostels/${hostelId}/floors`);
+        const response = await authFetch(`/api/v1/hostels/${hostelId}/buildings-with-floors`);
         if (response.ok) {
           const jsonData = await response.json();
           const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
-          setFloors(data);
+          setBuildings(data);
+          // Auto-expand if only 1 building
+          if (data.length === 1) setExpandedId(data[0].id);
         }
       } catch (error) {
-        console.error('Failed to fetch floors:', error);
+        console.error('Failed to fetch buildings:', error);
       } finally {
         setIsLoading(false);
       }
     };
-    fetchFloors();
+    fetchBuildings();
   }, [hostelId]);
 
   if (isLoading) {
@@ -439,28 +461,75 @@ const FloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
     );
   }
 
-  if (floors.length === 0) {
+  if (buildings.length === 0) {
     return (
       <div className="text-center py-12">
         <Icons.Building className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
-        <p className="text-neutral-500">No floors configured</p>
-        <p className="text-sm text-neutral-400 mt-2">Add floors from the edit page to see floor details here.</p>
+        <p className="text-neutral-500">No buildings configured</p>
+        <p className="text-sm text-neutral-400 mt-2">Add buildings from the edit page to see details here.</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-2">
-      {floors.map((floor: any) => (
-        <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
-          <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
-            <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>
+    <div className="space-y-3">
+      {buildings.map((building: any) => {
+        const isExpanded = expandedId === building.id;
+        const floors = building.floors || [];
+        return (
+          <div key={building.id} className="border border-neutral-200 dark:border-neutral-700 rounded-xl overflow-hidden">
+            <button
+              onClick={() => setExpandedId(isExpanded ? null : building.id)}
+              className="w-full flex items-center gap-3 p-4 hover:bg-neutral-50 dark:hover:bg-neutral-800/50 transition-colors text-left"
+            >
+              <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
+                <Icons.Building className="w-5 h-5 text-primary-700 dark:text-primary-400" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-neutral-900 dark:text-white">{building.buildingName}</span>
+                  <span className="px-2 py-0.5 text-xs font-medium bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-400 rounded-full">{building.buildingCode}</span>
+                </div>
+                <div className="flex gap-3 mt-1 text-sm text-neutral-500">
+                  <span>{floors.length} floor{floors.length !== 1 ? 's' : ''}</span>
+                  {building.totalRooms > 0 && <span>{building.totalRooms} rooms</span>}
+                  {building.totalBeds > 0 && <span>{building.totalBeds} beds</span>}
+                </div>
+                {building.roomTypeInfo && (
+                  <p className="mt-1 text-xs text-neutral-400">{building.roomTypeInfo}</p>
+                )}
+              </div>
+              <Icons.ChevronDown className={`w-5 h-5 text-neutral-400 transition-transform ${isExpanded ? 'rotate-180' : ''}`} />
+            </button>
+            {isExpanded && (
+              <div className="border-t border-neutral-200 dark:border-neutral-700 p-4 bg-neutral-50/50 dark:bg-neutral-800/30">
+                {floors.length === 0 ? (
+                  <p className="text-sm text-neutral-400 text-center py-4">No floors configured for this building</p>
+                ) : (
+                  <div className="space-y-2">
+                    {floors.map((floor: any) => (
+                      <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
+                        <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
+                          <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <span className="font-medium text-neutral-900 dark:text-white">{floor.floorName}</span>
+                          {floor.roomCount > 0 && building.roomTypeInfo && (
+                            <p className="text-xs text-neutral-400 mt-0.5">{building.roomTypeInfo}</p>
+                          )}
+                        </div>
+                        {floor.roomCount > 0 && (
+                          <span className="text-sm text-neutral-500 whitespace-nowrap">{floor.roomCount} rooms</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-          <div className="flex-1">
-            <span className="font-medium text-neutral-900 dark:text-white">{floor.floorName}</span>
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 };

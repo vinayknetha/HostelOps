@@ -150,6 +150,24 @@ async function ensureSchema() {
           updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
 
+      CREATE TABLE IF NOT EXISTS buildings (
+          buildingid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+          hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+          buildingname VARCHAR(200) NOT NULL,
+          buildingcode VARCHAR(50) NOT NULL,
+          description TEXT,
+          buildingtype VARCHAR(50) DEFAULT 'RCC Concrete',
+          yearestablished INTEGER,
+          totalrooms INTEGER DEFAULT 0,
+          totalbeds INTEGER DEFAULT 0,
+          displayorder INTEGER DEFAULT 0,
+          isactive BOOLEAN DEFAULT TRUE,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(hostelid, buildingcode)
+      );
+
       CREATE TABLE IF NOT EXISTS hostelwardens (
           hostelwardenid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
@@ -246,6 +264,19 @@ async function ensureSchema() {
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='tenants' AND column_name='secondarycolor') THEN
           ALTER TABLE tenants ADD COLUMN secondarycolor TEXT;
         END IF;
+        -- Add buildingid and roomcount to hostelfloors
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelfloors' AND column_name='buildingid') THEN
+          ALTER TABLE hostelfloors ADD COLUMN buildingid UUID REFERENCES buildings(buildingid) ON DELETE CASCADE;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelfloors' AND column_name='roomcount') THEN
+          ALTER TABLE hostelfloors ADD COLUMN roomcount INTEGER DEFAULT 0;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='rooms' AND column_name='buildingid') THEN
+          ALTER TABLE rooms ADD COLUMN buildingid UUID REFERENCES buildings(buildingid) ON DELETE SET NULL;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='buildings' AND column_name='roomtypeinfo') THEN
+          ALTER TABLE buildings ADD COLUMN roomtypeinfo TEXT;
+        END IF;
       END $$;
     `);
 
@@ -258,7 +289,10 @@ async function ensureSchema() {
       CREATE INDEX IF NOT EXISTS idx_hostelgallery_isprimary ON hostelgallery(isprimary);
       CREATE INDEX IF NOT EXISTS idx_hostelnotices_hostelid ON hostelnotices(hostelid);
       CREATE INDEX IF NOT EXISTS idx_hostelnotices_publishdate ON hostelnotices(publishdate DESC);
-      CREATE UNIQUE INDEX IF NOT EXISTS idx_hostelfloors_hostel_floor ON hostelfloors(hostelid, floornumber);
+      DROP INDEX IF EXISTS idx_hostelfloors_hostel_floor;
+      CREATE INDEX IF NOT EXISTS idx_buildings_hostelid ON buildings(hostelid);
+      CREATE INDEX IF NOT EXISTS idx_hostelfloors_buildingid ON hostelfloors(buildingid);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_hostelfloors_building_floor ON hostelfloors(buildingid, floornumber) WHERE buildingid IS NOT NULL;
     `);
 
     console.log('[Schema] All tables, columns and indexes verified');
@@ -267,8 +301,38 @@ async function ensureSchema() {
   }
 }
 
+// Migrate existing hostels to have at least one building
+async function migrateExistingHostelsToBuildings() {
+  try {
+    // Find hostels that have no buildings yet
+    const hostels = await pool.query(`
+      SELECT h.hostelid, h.tenantid, h.hostelname, h.hostelcode
+      FROM hostels h
+      WHERE h.isactive = true
+        AND NOT EXISTS (SELECT 1 FROM buildings b WHERE b.hostelid = h.hostelid)
+    `);
+    if (hostels.rows.length === 0) return;
+    console.log(`[Migration] Creating default buildings for ${hostels.rows.length} hostels...`);
+    for (const h of hostels.rows) {
+      const result = await pool.query(
+        `INSERT INTO buildings (buildingid, tenantid, hostelid, buildingname, buildingcode, displayorder, isactive, createdat)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, 0, true, NOW()) RETURNING buildingid`,
+        [h.tenantid, h.hostelid, h.hostelname, h.hostelcode]
+      );
+      const buildingId = result.rows[0].buildingid;
+      // Assign existing floors to this building
+      await pool.query('UPDATE hostelfloors SET buildingid = $1 WHERE hostelid = $2 AND buildingid IS NULL', [buildingId, h.hostelid]);
+      // Assign existing rooms to this building
+      await pool.query('UPDATE rooms SET buildingid = $1 WHERE hostelid = $2 AND buildingid IS NULL', [buildingId, h.hostelid]);
+    }
+    console.log(`[Migration] Default buildings created for ${hostels.rows.length} hostels`);
+  } catch (error) {
+    console.error('[Migration] Error migrating hostels to buildings:', error);
+  }
+}
+
 // Run schema sync on startup
-ensureSchema();
+ensureSchema().then(() => migrateExistingHostelsToBuildings());
 
 // Debug endpoint to check table schema - development only
 if (process.env.NODE_ENV === 'development') {
@@ -352,7 +416,8 @@ app.get('/api/hostels', async (req, res) => {
         h.*,
         w.userid AS w_id, w.email AS w_email, w.firstname AS w_first, w.lastname AS w_last,
         c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last,
-        cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last
+        cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last,
+        (SELECT COUNT(*) FROM buildings b WHERE b.hostelid = h.hostelid AND b.isactive = true) AS buildingcount
       FROM hostels h
       LEFT JOIN users w ON h.wardenid = w.userid
       LEFT JOIN users c ON h.caretakerid = c.userid
@@ -407,6 +472,7 @@ app.get('/api/hostels', async (req, res) => {
       warden: h.w_id ? { id: h.w_id, email: h.w_email, fullName: `${h.w_first || ''} ${h.w_last || ''}`.trim() } : undefined,
       caretaker: h.c_id ? { id: h.c_id, email: h.c_email, fullName: `${h.c_first || ''} ${h.c_last || ''}`.trim() } : undefined,
       convener: h.cv_id ? { id: h.cv_id, email: h.cv_email, fullName: `${h.cv_first || ''} ${h.cv_last || ''}`.trim() } : undefined,
+      buildingCount: parseInt(h.buildingcount) || 0,
       wardens: wardensByHostel[h.hostelid] || [],
     }));
 
@@ -423,7 +489,8 @@ app.get('/api/hostels/:id', async (req, res) => {
       SELECT h.*,
         w.userid AS w_id, w.email AS w_email, w.firstname AS w_first, w.lastname AS w_last,
         c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last,
-        cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last
+        cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last,
+        (SELECT COUNT(*) FROM buildings b WHERE b.hostelid = h.hostelid AND b.isactive = true) AS buildingcount
       FROM hostels h
       LEFT JOIN users w ON h.wardenid = w.userid
       LEFT JOIN users c ON h.caretakerid = c.userid
@@ -449,6 +516,7 @@ app.get('/api/hostels/:id', async (req, res) => {
       description: h.description, address: h.address, imageUrl: h.imageurl,
       contactPhone: h.contactphone, contactEmail: h.contactemail,
       totalRooms: h.totalrooms || 0, totalBeds: h.totalbeds || 0, isActive: h.isactive,
+      buildingCount: parseInt(h.buildingcount) || 0,
       wardenId: h.wardenid, caretakerId: h.caretakerid, convenerId: h.convener_id,
       warden: h.w_id ? { id: h.w_id, email: h.w_email, fullName: `${h.w_first || ''} ${h.w_last || ''}`.trim() } : undefined,
       caretaker: h.c_id ? { id: h.c_id, email: h.c_email, fullName: `${h.c_first || ''} ${h.c_last || ''}`.trim() } : undefined,
@@ -964,19 +1032,19 @@ app.get('/api/users', async (req, res) => {
     const total = parseInt(countResult.rows[0].total);
 
     // Data query with roles as JSON array
+    // Use a subquery for hostel assignment to avoid duplicates when a user is warden of multiple hostels
     const dataParams = [...params, pageSize, offset];
     const result = await pool.query(`
       SELECT u.userid, u.email, u.firstname, u.lastname, u.phone, u.department, u.designation,
              u.employeeid, u.isactive, u.lastloginat, u.createdat, u.profileimageurl,
              COALESCE(json_agg(json_build_object('id', ur.userroleid, 'code', r.rolecode, 'name', r.rolename)) FILTER (WHERE r.roleid IS NOT NULL), '[]') as roles,
-             hw.hostelid as assigned_hostelid, h.hostelname as assigned_hostelname
+             (SELECT hw.hostelid FROM hostelwardens hw WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelid,
+             (SELECT h.hostelname FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelname
       FROM users u
       LEFT JOIN userroles ur ON u.userid = ur.userid
       LEFT JOIN roles r ON ur.roleid = r.roleid
-      LEFT JOIN hostelwardens hw ON hw.userid = u.userid AND hw.isprimary = true
-      LEFT JOIN hostels h ON h.hostelid = hw.hostelid
       ${whereClause}
-      GROUP BY u.userid, hw.hostelid, h.hostelname
+      GROUP BY u.userid
       ORDER BY u.createdat DESC
       LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}
     `, dataParams);
@@ -2155,13 +2223,14 @@ app.put('/api/hostels/:id', async (req, res) => {
 app.get('/api/hostels/:id/floors', async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT id, hostelid, floornumber, floorname, displayorder, isactive
+      `SELECT id, hostelid, buildingid, floornumber, floorname, displayorder, isactive
        FROM hostelfloors WHERE hostelid = $1 AND isactive = true
        ORDER BY displayorder, floornumber`, [req.params.id]
     );
     res.json({ success: true, data: result.rows.map((f: any) => ({
-      id: f.id, hostelId: f.hostelid, floorNumber: f.floornumber,
-      floorName: f.floorname, displayOrder: f.displayorder, isActive: f.isactive,
+      id: f.id, hostelId: f.hostelid, buildingId: f.buildingid,
+      floorNumber: f.floornumber, floorName: f.floorname,
+      displayOrder: f.displayorder, isActive: f.isactive,
     })) });
   } catch (error) { console.error('Error fetching floors:', error); res.status(500).json({ success: false, message: 'Failed to fetch floors' }); }
 });
@@ -2185,30 +2254,227 @@ app.post('/api/hostels/:id/floors', async (req, res) => {
       }
     }
 
+    // If no buildingid provided, use hostel's first building
+    let defaultBuildingId: string | null = null;
+    if (floors.length > 0 && !floors[0].buildingId) {
+      const bRes = await pool.query('SELECT buildingid FROM buildings WHERE hostelid = $1 AND isactive = true ORDER BY displayorder LIMIT 1', [hostelId]);
+      if (bRes.rows.length > 0) defaultBuildingId = bRes.rows[0].buildingid;
+    }
+
     // Upsert floors
     for (let i = 0; i < floors.length; i++) {
       const f = floors[i];
+      const bid = f.buildingId || defaultBuildingId;
       if (f.id && existingIds.has(f.id)) {
-        await pool.query('UPDATE hostelfloors SET floornumber = $1, floorname = $2, displayorder = $3, updatedat = NOW() WHERE id = $4',
-          [f.floorNumber, f.floorName, i, f.id]);
+        await pool.query('UPDATE hostelfloors SET floornumber = $1, floorname = $2, displayorder = $3, buildingid = COALESCE($4, buildingid), updatedat = NOW() WHERE id = $5',
+          [f.floorNumber, f.floorName, i, bid, f.id]);
       } else {
         await pool.query(
-          `INSERT INTO hostelfloors (id, tenantid, hostelid, floornumber, floorname, displayorder, isactive, createdat)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, true, NOW())`,
-          [tenantId, hostelId, f.floorNumber, f.floorName, i]);
+          `INSERT INTO hostelfloors (id, tenantid, hostelid, buildingid, floornumber, floorname, displayorder, isactive, createdat)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, true, NOW())`,
+          [tenantId, hostelId, bid, f.floorNumber, f.floorName, i]);
       }
     }
 
     // Return saved floors
     const result = await pool.query(
-      `SELECT id, hostelid, floornumber, floorname, displayorder, isactive
+      `SELECT id, hostelid, buildingid, floornumber, floorname, displayorder, isactive
        FROM hostelfloors WHERE hostelid = $1 AND isactive = true ORDER BY displayorder`, [hostelId]
     );
     res.json({ success: true, data: result.rows.map((f: any) => ({
-      id: f.id, hostelId: f.hostelid, floorNumber: f.floornumber,
-      floorName: f.floorname, displayOrder: f.displayorder, isActive: f.isactive,
+      id: f.id, hostelId: f.hostelid, buildingId: f.buildingid,
+      floorNumber: f.floornumber, floorName: f.floorname,
+      displayOrder: f.displayorder, isActive: f.isactive,
     })) });
   } catch (error) { console.error('Error saving floors:', error); res.status(500).json({ success: false, message: 'Failed to save floors' }); }
+});
+
+// =============================================================================
+// BUILDINGS ENDPOINTS
+// =============================================================================
+
+// GET /api/hostels/:id/buildings — List buildings with floor counts
+app.get('/api/hostels/:id/buildings', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT b.*,
+        (SELECT COUNT(*) FROM hostelfloors f WHERE f.buildingid = b.buildingid AND f.isactive = true) AS floorcount
+      FROM buildings b
+      WHERE b.hostelid = $1 AND b.isactive = true
+      ORDER BY b.displayorder, b.buildingname
+    `, [req.params.id]);
+    res.json({ success: true, data: result.rows.map((b: any) => ({
+      id: b.buildingid, hostelId: b.hostelid, buildingName: b.buildingname,
+      buildingCode: b.buildingcode, description: b.description,
+      buildingType: b.buildingtype, yearEstablished: b.yearestablished,
+      totalRooms: b.totalrooms || 0, totalBeds: b.totalbeds || 0,
+      floorCount: parseInt(b.floorcount) || 0, displayOrder: b.displayorder,
+      isActive: b.isactive,
+    })) });
+  } catch (error) { console.error('Error fetching buildings:', error); res.status(500).json({ success: false, message: 'Failed to fetch buildings' }); }
+});
+
+// GET /api/hostels/:id/buildings-with-floors — Buildings + nested floors
+app.get('/api/hostels/:id/buildings-with-floors', async (req, res) => {
+  try {
+    const buildingsResult = await pool.query(`
+      SELECT b.* FROM buildings b
+      WHERE b.hostelid = $1 AND b.isactive = true
+      ORDER BY b.displayorder, b.buildingname
+    `, [req.params.id]);
+
+    const floorsResult = await pool.query(`
+      SELECT f.* FROM hostelfloors f
+      JOIN buildings b ON f.buildingid = b.buildingid
+      WHERE f.hostelid = $1 AND f.isactive = true
+      ORDER BY f.displayorder, f.floornumber
+    `, [req.params.id]);
+
+    const floorsByBuilding: Record<string, any[]> = {};
+    for (const f of floorsResult.rows) {
+      const bid = f.buildingid;
+      if (!floorsByBuilding[bid]) floorsByBuilding[bid] = [];
+      floorsByBuilding[bid].push({
+        id: f.id, buildingId: f.buildingid, floorNumber: f.floornumber,
+        floorName: f.floorname, roomCount: f.roomcount || 0, displayOrder: f.displayorder, isActive: f.isactive,
+      });
+    }
+
+    res.json({ success: true, data: buildingsResult.rows.map((b: any) => ({
+      id: b.buildingid, hostelId: b.hostelid, buildingName: b.buildingname,
+      buildingCode: b.buildingcode, description: b.description,
+      buildingType: b.buildingtype, yearEstablished: b.yearestablished,
+      totalRooms: b.totalrooms || 0, totalBeds: b.totalbeds || 0,
+      roomTypeInfo: b.roomtypeinfo || '',
+      floorCount: (floorsByBuilding[b.buildingid] || []).length,
+      displayOrder: b.displayorder, isActive: b.isactive,
+      floors: floorsByBuilding[b.buildingid] || [],
+    })) });
+  } catch (error) { console.error('Error fetching buildings with floors:', error); res.status(500).json({ success: false, message: 'Failed to fetch buildings with floors' }); }
+});
+
+// POST /api/hostels/:id/buildings-and-floors — Bulk save buildings + floors
+app.post('/api/hostels/:id/buildings-and-floors', async (req, res) => {
+  try {
+    const hostelId = req.params.id;
+    const tenantId = await getTenantId(pool);
+    const { buildings } = req.body;
+    if (!buildings || !Array.isArray(buildings)) return res.status(400).json({ success: false, message: 'buildings array required' });
+
+    // Get existing buildings for hostel
+    const existing = await pool.query('SELECT buildingid FROM buildings WHERE hostelid = $1', [hostelId]);
+    const existingIds = new Set(existing.rows.map((r: any) => r.buildingid));
+    const incomingIds = new Set(buildings.filter((b: any) => b.id).map((b: any) => b.id));
+
+    // Delete buildings NOT in incoming array (CASCADE deletes their floors)
+    for (const row of existing.rows) {
+      if (!incomingIds.has(row.buildingid)) {
+        // Delete associated floors first
+        await pool.query('DELETE FROM hostelfloors WHERE buildingid = $1', [row.buildingid]);
+        await pool.query('DELETE FROM buildings WHERE buildingid = $1', [row.buildingid]);
+      }
+    }
+
+    // Upsert buildings and their floors
+    for (let bi = 0; bi < buildings.length; bi++) {
+      const b = buildings[bi];
+      let buildingId: string;
+
+      if (b.id && existingIds.has(b.id)) {
+        // Update existing building
+        await pool.query(
+          `UPDATE buildings SET buildingname = $1, buildingcode = $2, description = $3,
+           buildingtype = $4, yearestablished = $5, displayorder = $6, updatedat = NOW()
+           WHERE buildingid = $7`,
+          [b.buildingName, b.buildingCode, b.description || null,
+           b.buildingType || 'RCC Concrete', b.yearEstablished || null, bi, b.id]
+        );
+        buildingId = b.id;
+      } else {
+        // Insert new building
+        const result = await pool.query(
+          `INSERT INTO buildings (buildingid, tenantid, hostelid, buildingname, buildingcode, description, buildingtype, yearestablished, displayorder, isactive, createdat)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, NOW()) RETURNING buildingid`,
+          [tenantId, hostelId, b.buildingName, b.buildingCode, b.description || null,
+           b.buildingType || 'RCC Concrete', b.yearEstablished || null, bi]
+        );
+        buildingId = result.rows[0].buildingid;
+      }
+
+      // Handle floors for this building
+      const floors = b.floors || [];
+      const existingFloors = await pool.query('SELECT id FROM hostelfloors WHERE buildingid = $1', [buildingId]);
+      const existingFloorIds = new Set(existingFloors.rows.map((r: any) => r.id));
+      const incomingFloorIds = new Set(floors.filter((f: any) => f.id).map((f: any) => f.id));
+
+      // Delete floors not in incoming
+      for (const row of existingFloors.rows) {
+        if (!incomingFloorIds.has(row.id)) {
+          await pool.query('DELETE FROM hostelfloors WHERE id = $1', [row.id]);
+        }
+      }
+
+      // Upsert floors
+      for (let fi = 0; fi < floors.length; fi++) {
+        const f = floors[fi];
+        if (f.id && existingFloorIds.has(f.id)) {
+          await pool.query(
+            'UPDATE hostelfloors SET floornumber = $1, floorname = $2, displayorder = $3, buildingid = $4, updatedat = NOW() WHERE id = $5',
+            [f.floorNumber, f.floorName, fi, buildingId, f.id]
+          );
+        } else {
+          await pool.query(
+            `INSERT INTO hostelfloors (id, tenantid, hostelid, buildingid, floornumber, floorname, displayorder, isactive, createdat)
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, true, NOW())`,
+            [tenantId, hostelId, buildingId, f.floorNumber, f.floorName, fi]
+          );
+        }
+      }
+    }
+
+    // Return saved state
+    const buildingsResult = await pool.query(`
+      SELECT b.* FROM buildings b WHERE b.hostelid = $1 AND b.isactive = true ORDER BY b.displayorder
+    `, [hostelId]);
+    const floorsResult = await pool.query(`
+      SELECT f.* FROM hostelfloors f WHERE f.hostelid = $1 AND f.isactive = true ORDER BY f.displayorder, f.floornumber
+    `, [hostelId]);
+    const floorsByBuilding: Record<string, any[]> = {};
+    for (const f of floorsResult.rows) {
+      const bid = f.buildingid;
+      if (!floorsByBuilding[bid]) floorsByBuilding[bid] = [];
+      floorsByBuilding[bid].push({
+        id: f.id, buildingId: f.buildingid, floorNumber: f.floornumber,
+        floorName: f.floorname, displayOrder: f.displayorder, isActive: f.isactive,
+      });
+    }
+    res.json({ success: true, data: buildingsResult.rows.map((b: any) => ({
+      id: b.buildingid, hostelId: b.hostelid, buildingName: b.buildingname,
+      buildingCode: b.buildingcode, description: b.description,
+      buildingType: b.buildingtype, yearEstablished: b.yearestablished,
+      totalRooms: b.totalrooms || 0, totalBeds: b.totalbeds || 0,
+      floorCount: (floorsByBuilding[b.buildingid] || []).length,
+      displayOrder: b.displayorder, isActive: b.isactive,
+      floors: floorsByBuilding[b.buildingid] || [],
+    })) });
+  } catch (error) { console.error('Error saving buildings and floors:', error); res.status(500).json({ success: false, message: 'Failed to save buildings and floors' }); }
+});
+
+// DELETE /api/hostels/:hostelId/buildings/:buildingId — Soft delete
+app.delete('/api/hostels/:hostelId/buildings/:buildingId', async (req, res) => {
+  try {
+    const { hostelId, buildingId } = req.params;
+    // Check if this would leave 0 active buildings
+    const countResult = await pool.query(
+      'SELECT COUNT(*) AS cnt FROM buildings WHERE hostelid = $1 AND isactive = true AND buildingid != $2',
+      [hostelId, buildingId]
+    );
+    if (parseInt(countResult.rows[0].cnt) === 0) {
+      return res.status(400).json({ success: false, message: 'Cannot delete the last building of a hostel' });
+    }
+    await pool.query('UPDATE buildings SET isactive = false, updatedat = NOW() WHERE buildingid = $1', [buildingId]);
+    res.json({ success: true });
+  } catch (error) { console.error('Error deleting building:', error); res.status(500).json({ success: false, message: 'Failed to delete building' }); }
 });
 
 app.get('/api/hostels/:id/notices', async (req, res) => {

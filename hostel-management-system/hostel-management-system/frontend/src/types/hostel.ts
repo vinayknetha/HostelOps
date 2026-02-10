@@ -27,10 +27,27 @@ export interface HostelContact {
 export interface HostelFloor {
   id: string;
   hostelId?: string;
+  buildingId?: string;
   floorNumber: number;
   floorName: string;
   displayOrder: number;
   isActive: boolean;
+}
+
+export interface HostelBuilding {
+  id: string;
+  hostelId?: string;
+  buildingName: string;
+  buildingCode: string;
+  description?: string;
+  buildingType?: string;
+  yearEstablished?: number;
+  totalRooms: number;
+  totalBeds: number;
+  floorCount: number;
+  displayOrder: number;
+  isActive: boolean;
+  floors: HostelFloor[];
 }
 
 export interface HostelAmenity {
@@ -82,6 +99,8 @@ export interface HostelDetails {
   doubleRooms: number;
   tripleRooms: number;
   
+  buildings: HostelBuilding[];
+  buildingCount: number;
   floors: HostelFloor[];
   contacts: HostelContact[];
   amenities: HostelAmenity[];
@@ -96,6 +115,8 @@ export const defaultHostelDetails: Partial<HostelDetails> = {
   buildingType: 'RCC Concrete',
   numberOfFloors: 4,
   studentTypes: ['UG', 'PG'],
+  buildings: [],
+  buildingCount: 0,
   floors: [],
   contacts: [],
   amenities: [],

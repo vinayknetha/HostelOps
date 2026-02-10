@@ -6,7 +6,7 @@ import {
   Card, CardContent, Button, PageHeader, Spinner, Badge, Icons
 } from '../components/ui';
 import { RichTextEditor } from '../components/ui/RichTextEditor';
-import type { HostelDetails, HostelFloor, HostelContact, HostelNotice, HostelGalleryImage } from '../types/hostel';
+import type { HostelDetails, HostelFloor, HostelBuilding, HostelContact, HostelNotice, HostelGalleryImage } from '../types/hostel';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -48,6 +48,8 @@ const HostelEditPage: React.FC = () => {
     singleRooms: 0,
     doubleRooms: 0,
     tripleRooms: 0,
+    buildings: [],
+    buildingCount: 0,
     floors: [],
     contacts: [],
     amenities: [],
@@ -97,12 +99,13 @@ const HostelEditPage: React.FC = () => {
     if (!id) return;
     setIsLoading(true);
     try {
-      const [hostelRes, galleryRes, roomsRes, noticesRes, floorsRes] = await Promise.all([
+      const [hostelRes, galleryRes, roomsRes, noticesRes, floorsRes, buildingsRes] = await Promise.all([
         authFetch(`/api/v1/hostels/${id}`),
         authFetch(`/api/v1/hostels/${id}/gallery`),
         authFetch(`/api/v1/rooms?hostelId=${id}&pageSize=100`),
         authFetch(`/api/v1/hostels/${id}/notices`),
         authFetch(`/api/v1/hostels/${id}/floors`),
+        authFetch(`/api/v1/hostels/${id}/buildings-with-floors`),
       ]);
       
       const hostelJson = hostelRes.ok ? await hostelRes.json() : null;
@@ -118,6 +121,8 @@ const HostelEditPage: React.FC = () => {
       const noticesData = noticesJson?.data || noticesJson || [];
       const floorsJson = floorsRes.ok ? await floorsRes.json() : null;
       const floorsData = floorsJson?.data || floorsJson || [];
+      const buildingsJson = buildingsRes.ok ? await buildingsRes.json() : null;
+      const buildingsData = buildingsJson?.data || buildingsJson || [];
 
       if (!hostelData) {
         console.error('Hostel not found');
@@ -164,9 +169,23 @@ const HostelEditPage: React.FC = () => {
         singleRooms: singleRooms,
         doubleRooms: doubleRooms,
         tripleRooms: tripleRooms,
+        buildings: (Array.isArray(buildingsData) ? buildingsData : []).map((b: any) => ({
+          id: b.id, hostelId: b.hostelId, buildingName: b.buildingName,
+          buildingCode: b.buildingCode, description: b.description,
+          buildingType: b.buildingType, yearEstablished: b.yearEstablished,
+          totalRooms: b.totalRooms || 0, totalBeds: b.totalBeds || 0,
+          floorCount: b.floorCount || 0, displayOrder: b.displayOrder ?? 0,
+          isActive: b.isActive ?? true,
+          floors: (b.floors || []).map((f: any) => ({
+            id: f.id, buildingId: f.buildingId, floorNumber: f.floorNumber,
+            floorName: f.floorName, displayOrder: f.displayOrder ?? 0, isActive: f.isActive ?? true,
+          })),
+        })),
+        buildingCount: hostelData.buildingCount || (Array.isArray(buildingsData) ? buildingsData.length : 0),
         floors: (Array.isArray(floorsData) ? floorsData : []).map((f: any) => ({
           id: f.id,
           hostelId: f.hostelId,
+          buildingId: f.buildingId,
           floorNumber: f.floorNumber,
           floorName: f.floorName,
           displayOrder: f.displayOrder ?? 0,
@@ -233,28 +252,34 @@ const HostelEditPage: React.FC = () => {
       if (response.ok) {
         const hostelId = isNew ? (await response.json())?.data?.id : id;
 
-        // Save floors
-        if (hostelId && hostel.floors && hostel.floors.length > 0) {
-          const startFromZero = hostel.floors.some(f => f.floorNumber === 0);
-          await authFetch(`/api/v1/hostels/${hostelId}/floors`, {
+        // Save buildings and floors
+        if (hostelId && hostel.buildings && hostel.buildings.length > 0) {
+          await authFetch(`/api/v1/hostels/${hostelId}/buildings-and-floors`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              startFromZero,
-              floors: hostel.floors.map(f => ({
-                id: f.id?.startsWith('new-') ? null : f.id,
-                floorNumber: f.floorNumber,
-                floorName: f.floorName,
+              buildings: hostel.buildings.map(b => ({
+                id: b.id?.startsWith('new-') ? null : b.id,
+                buildingName: b.buildingName, buildingCode: b.buildingCode,
+                description: b.description, buildingType: b.buildingType,
+                yearEstablished: b.yearEstablished, displayOrder: b.displayOrder,
+                floors: b.floors.map(f => ({
+                  id: f.id?.startsWith('new-') ? null : f.id,
+                  floorNumber: f.floorNumber, floorName: f.floorName,
+                })),
               })),
             }),
-          }).catch((err) => console.error('Failed to save floors:', err));
+          }).catch((err) => console.error('Failed to save buildings:', err));
         } else if (hostelId) {
-          // If no floors, clear them
+          // If no buildings, save floors directly (backward compat)
           await authFetch(`/api/v1/hostels/${hostelId}/floors`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ startFromZero: false, floors: [] }),
-          }).catch((err) => console.error('Failed to clear floors:', err));
+            body: JSON.stringify({ floors: (hostel.floors || []).map(f => ({
+              id: f.id?.startsWith('new-') ? null : f.id,
+              floorNumber: f.floorNumber, floorName: f.floorName,
+            })) }),
+          }).catch((err) => console.error('Failed to save floors:', err));
         }
 
         // Also save all notices for existing hostels
@@ -297,8 +322,7 @@ const HostelEditPage: React.FC = () => {
 
   const tabs = [
     { id: 'basic', label: 'Basic Info', icon: <Icons.FileText className="w-4 h-4" /> },
-    { id: 'building', label: 'Building', icon: <Icons.Building className="w-4 h-4" /> },
-    { id: 'floors', label: 'Floors', icon: <Icons.Layers className="w-4 h-4" /> },
+    { id: 'buildings', label: 'Buildings & Floors', icon: <Icons.Layers className="w-4 h-4" /> },
     { id: 'contacts', label: 'Contacts', icon: <Icons.Users className="w-4 h-4" /> },
     { id: 'amenities', label: 'Amenities', icon: <Icons.Star className="w-4 h-4" /> },
     { id: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
@@ -352,8 +376,7 @@ const HostelEditPage: React.FC = () => {
 
           <CardContent className="p-6">
             {activeTab === 'basic' && <BasicInfoTab hostel={hostel} updateField={updateField} />}
-            {activeTab === 'building' && <BuildingTab hostel={hostel} updateField={updateField} />}
-            {activeTab === 'floors' && <FloorsEditTab hostel={hostel} updateField={updateField} />}
+            {activeTab === 'buildings' && <BuildingsFloorsEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'contacts' && <ContactsEditTab hostel={hostel} updateField={updateField} contactRoles={contactRoles} />}
             {activeTab === 'amenities' && <AmenitiesEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'gallery' && <GalleryEditTab hostel={hostel} updateField={updateField} />}
@@ -515,171 +538,209 @@ const BasicInfoTab: React.FC<TabProps> = ({ hostel, updateField }) => {
   );
 };
 
-const BuildingTab: React.FC<TabProps> = ({ hostel, updateField }) => (
-  <div className="space-y-6">
-    <div className="grid md:grid-cols-2 gap-6">
-      <SelectField
-        label="Building Type"
-        value={hostel.buildingType}
-        onChange={(v) => updateField('buildingType', v as HostelDetails['buildingType'])}
-        options={[
-          { value: 'RCC Concrete', label: 'RCC Concrete' },
-          { value: 'Steel Frame', label: 'Steel Frame' },
-          { value: 'Wooden Cottage', label: 'Wooden Cottage' },
-          { value: 'Prefab', label: 'Prefab' },
-          { value: 'Mixed', label: 'Mixed' },
-        ]}
-      />
-      <InputField label="Number of Floors" type="number" value={hostel.numberOfFloors} onChange={(v) => updateField('numberOfFloors', parseInt(v) || 0)} />
-    </div>
+const BuildingsFloorsEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
+  const buildings = hostel.buildings || [];
 
-    <div className="grid md:grid-cols-2 gap-6">
-      <InputField label="Year Established" type="number" value={hostel.yearEstablished} onChange={(v) => updateField('yearEstablished', parseInt(v) || undefined)} placeholder="e.g., 1965" />
-      <InputField label="Address" value={hostel.address} onChange={(v) => updateField('address', v)} />
-    </div>
+  const updateBuildings = (updated: HostelBuilding[]) => {
+    updateField('buildings', updated);
+  };
 
-    <div className="p-4 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
-      <h4 className="font-semibold text-neutral-900 dark:text-white mb-4">Room Statistics</h4>
-      <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-        <div>
-          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Total Rooms</label>
-          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.totalRooms || 0}</div>
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Total Beds</label>
-          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.totalBeds || 0}</div>
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Single Rooms</label>
-          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.singleRooms || 0}</div>
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Double Rooms</label>
-          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.doubleRooms || 0}</div>
-        </div>
-        <div>
-          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Triple Rooms</label>
-          <div className="px-3 py-2 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium">{hostel.tripleRooms || 0}</div>
-        </div>
-      </div>
-    </div>
-  </div>
-);
+  const addBuilding = () => {
+    const newBuilding: HostelBuilding = {
+      id: `new-${Date.now()}`,
+      buildingName: buildings.length === 0 ? (hostel.hostelName || '') : '',
+      buildingCode: buildings.length === 0 ? (hostel.hostelCode || '') : '',
+      buildingType: 'RCC Concrete',
+      totalRooms: 0, totalBeds: 0, floorCount: 0, displayOrder: buildings.length,
+      isActive: true, floors: [],
+    };
+    updateBuildings([...buildings, newBuilding]);
+  };
 
-const FloorsEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
-  const floors = hostel.floors || [];
-  const [startFromZero, setStartFromZero] = React.useState(() => floors.some(f => f.floorNumber === 0));
+  const removeBuilding = (index: number) => {
+    if (buildings.length <= 1) return;
+    updateBuildings(buildings.filter((_, i) => i !== index));
+  };
+
+  const updateBuildingField = (index: number, field: keyof HostelBuilding, value: any) => {
+    const updated = [...buildings];
+    updated[index] = { ...updated[index], [field]: value };
+    updateBuildings(updated);
+  };
 
   const renumberFloors = (floorList: HostelFloor[], fromZero: boolean): HostelFloor[] => {
     const startNum = fromZero ? 0 : 1;
     return floorList.map((f, idx) => {
       const num = startNum + idx;
-      return {
-        ...f,
-        floorNumber: num,
-        floorName: num === 0 ? 'Ground Floor' : `Floor ${num}`,
-        displayOrder: idx,
-      };
+      return { ...f, floorNumber: num, floorName: num === 0 ? 'Ground Floor' : `Floor ${num}`, displayOrder: idx };
     });
   };
 
-  const handleStartFromZeroToggle = (checked: boolean) => {
-    setStartFromZero(checked);
+  const addFloor = (buildingIndex: number) => {
+    const building = buildings[buildingIndex];
+    const floors = building.floors || [];
+    const startFromZero = floors.some(f => f.floorNumber === 0);
+    const startNum = startFromZero ? 0 : 1;
+    const nextNum = floors.length > 0 ? Math.max(...floors.map(f => f.floorNumber)) + 1 : startNum;
+    const newFloor: HostelFloor = {
+      id: `new-${Date.now()}`, floorNumber: nextNum,
+      floorName: nextNum === 0 ? 'Ground Floor' : `Floor ${nextNum}`,
+      displayOrder: floors.length, isActive: true,
+    };
+    updateBuildingField(buildingIndex, 'floors', [...floors, newFloor]);
+  };
+
+  const removeFloor = (buildingIndex: number, floorIndex: number) => {
+    const building = buildings[buildingIndex];
+    const floors = building.floors || [];
+    const startFromZero = floors.some(f => f.floorNumber === 0);
+    const updated = floors.filter((_, i) => i !== floorIndex);
+    updateBuildingField(buildingIndex, 'floors', renumberFloors(updated, startFromZero));
+  };
+
+  const updateFloorName = (buildingIndex: number, floorIndex: number, name: string) => {
+    const building = buildings[buildingIndex];
+    const floors = [...(building.floors || [])];
+    floors[floorIndex] = { ...floors[floorIndex], floorName: name };
+    updateBuildingField(buildingIndex, 'floors', floors);
+  };
+
+  const toggleStartFromZero = (buildingIndex: number, checked: boolean) => {
+    const building = buildings[buildingIndex];
+    const floors = building.floors || [];
     if (floors.length > 0) {
-      updateField('floors', renumberFloors(floors, checked));
+      updateBuildingField(buildingIndex, 'floors', renumberFloors(floors, checked));
     }
   };
 
-  const addFloor = () => {
-    const startNum = startFromZero ? 0 : 1;
-    const nextNum = floors.length > 0
-      ? Math.max(...floors.map(f => f.floorNumber)) + 1
-      : startNum;
-    const newFloor: HostelFloor = {
-      id: `new-${Date.now()}`,
-      floorNumber: nextNum,
-      floorName: nextNum === 0 ? 'Ground Floor' : `Floor ${nextNum}`,
-      displayOrder: floors.length,
-      isActive: true,
-    };
-    updateField('floors', [...floors, newFloor]);
-  };
-
-  const updateFloorName = (index: number, name: string) => {
-    const updated = [...floors];
-    updated[index] = { ...updated[index], floorName: name };
-    updateField('floors', updated);
-  };
-
-  const removeFloor = (index: number) => {
-    const updated = floors.filter((_, i) => i !== index);
-    updateField('floors', renumberFloors(updated, startFromZero));
-  };
-
-  const removeLastFloor = () => {
-    if (floors.length === 0) return;
-    const updated = floors.slice(0, -1);
-    updateField('floors', updated);
-  };
+  // Show empty state with add button
+  if (buildings.length === 0) {
+    return (
+      <div className="space-y-4">
+        <div className="text-center py-12 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
+          <Icons.Building className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
+          <p className="text-neutral-500 mb-4">No buildings configured</p>
+          <Button variant="primary" size="sm" onClick={addBuilding}>Add First Building</Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center">
-        <h3 className="font-semibold text-neutral-900 dark:text-white">Floor Configuration</h3>
-        <div className="flex gap-2">
-          {floors.length > 0 && (
-            <Button variant="outline" size="sm" onClick={removeLastFloor}>
-              <Icons.Minus className="w-4 h-4 mr-1" /> Remove Last
-            </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={addFloor}>
-            <Icons.Plus className="w-4 h-4 mr-1" /> Add Floor
-          </Button>
-        </div>
-      </div>
-
-      <div className="p-3 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
-        <label className="flex items-center gap-3 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={startFromZero}
-            onChange={(e) => handleStartFromZeroToggle(e.target.checked)}
-            className="w-5 h-5 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
-          />
+      {/* Room Statistics Summary */}
+      <div className="p-4 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
+        <h4 className="font-semibold text-neutral-900 dark:text-white mb-3">Room Statistics (read-only)</h4>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <div>
-            <span className="font-medium text-neutral-900 dark:text-white">Start from Floor 0 (Ground Floor)</span>
-            <p className="text-sm text-neutral-500">Enable this if the building has a ground floor numbered as 0</p>
+            <label className="block text-xs font-medium text-neutral-500 mb-1">Total Rooms</label>
+            <div className="px-3 py-1.5 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium text-sm">{hostel.totalRooms || 0}</div>
           </div>
-        </label>
+          <div>
+            <label className="block text-xs font-medium text-neutral-500 mb-1">Total Beds</label>
+            <div className="px-3 py-1.5 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium text-sm">{hostel.totalBeds || 0}</div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-neutral-500 mb-1">Single</label>
+            <div className="px-3 py-1.5 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium text-sm">{hostel.singleRooms || 0}</div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-neutral-500 mb-1">Double</label>
+            <div className="px-3 py-1.5 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium text-sm">{hostel.doubleRooms || 0}</div>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-neutral-500 mb-1">Triple</label>
+            <div className="px-3 py-1.5 bg-neutral-100 dark:bg-neutral-700 rounded-lg text-neutral-900 dark:text-white font-medium text-sm">{hostel.tripleRooms || 0}</div>
+          </div>
+        </div>
       </div>
 
-      {floors.length === 0 ? (
-        <div className="text-center py-12 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
-          <Icons.Layers className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
-          <p className="text-neutral-500">No floors configured</p>
-          <Button variant="primary" size="sm" className="mt-4" onClick={addFloor}>Add First Floor</Button>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {floors.map((floor, idx) => (
-            <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
-              <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
-                <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>
-              </div>
-              <input
-                type="text"
-                value={floor.floorName}
-                onChange={(e) => updateFloorName(idx, e.target.value)}
-                className="flex-1 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-                placeholder="Floor name"
-              />
-              <button onClick={() => removeFloor(idx)} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg flex-shrink-0">
-                <Icons.Trash2 className="w-4 h-4" />
-              </button>
+      {buildings.map((building, bi) => {
+        const floors = building.floors || [];
+        const startFromZero = floors.some(f => f.floorNumber === 0);
+        return (
+          <div key={building.id} className="border border-neutral-200 dark:border-neutral-700 rounded-xl p-4 space-y-4">
+            <div className="flex items-center justify-between">
+              <h3 className="font-semibold text-neutral-900 dark:text-white">Building {bi + 1}</h3>
+              {buildings.length > 1 && (
+                <button onClick={() => removeBuilding(bi)} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg">
+                  <Icons.Trash2 className="w-4 h-4" />
+                </button>
+              )}
             </div>
-          ))}
-        </div>
-      )}
+
+            <div className="grid md:grid-cols-4 gap-4">
+              <InputField label="Building Name" value={building.buildingName} onChange={(v) => updateBuildingField(bi, 'buildingName', v)} required />
+              <InputField label="Building Code" value={building.buildingCode} onChange={(v) => updateBuildingField(bi, 'buildingCode', v)} required />
+              <SelectField
+                label="Building Type"
+                value={building.buildingType}
+                onChange={(v) => updateBuildingField(bi, 'buildingType', v)}
+                options={[
+                  { value: 'RCC Concrete', label: 'RCC Concrete' },
+                  { value: 'Steel Frame', label: 'Steel Frame' },
+                  { value: 'Wooden Cottage', label: 'Wooden Cottage' },
+                  { value: 'Prefab', label: 'Prefab' },
+                  { value: 'Mixed', label: 'Mixed' },
+                ]}
+              />
+              <InputField label="Year Established" type="number" value={building.yearEstablished} onChange={(v) => updateBuildingField(bi, 'yearEstablished', parseInt(v) || undefined)} placeholder="e.g., 1965" />
+            </div>
+
+            {/* Floors section */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-neutral-700 dark:text-neutral-300">Floors</span>
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-2 cursor-pointer text-sm">
+                    <input
+                      type="checkbox"
+                      checked={startFromZero}
+                      onChange={(e) => toggleStartFromZero(bi, e.target.checked)}
+                      className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                    />
+                    <span className="text-neutral-600 dark:text-neutral-400">Start from 0</span>
+                  </label>
+                  <Button variant="outline" size="sm" onClick={() => addFloor(bi)}>
+                    <Icons.Plus className="w-4 h-4 mr-1" /> Add Floor
+                  </Button>
+                </div>
+              </div>
+
+              {floors.length === 0 ? (
+                <div className="text-center py-6 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
+                  <p className="text-sm text-neutral-400">No floors yet</p>
+                  <Button variant="primary" size="sm" className="mt-2" onClick={() => addFloor(bi)}>Add First Floor</Button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {floors.map((floor, fi) => (
+                    <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
+                      <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
+                        <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>
+                      </div>
+                      <input
+                        type="text"
+                        value={floor.floorName}
+                        onChange={(e) => updateFloorName(bi, fi, e.target.value)}
+                        className="flex-1 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500 focus:border-transparent"
+                        placeholder="Floor name"
+                      />
+                      <button onClick={() => removeFloor(bi, fi)} className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg flex-shrink-0">
+                        <Icons.Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+
+      <Button variant="outline" onClick={addBuilding} className="w-full">
+        <Icons.Plus className="w-4 h-4 mr-2" /> Add Building
+      </Button>
     </div>
   );
 };

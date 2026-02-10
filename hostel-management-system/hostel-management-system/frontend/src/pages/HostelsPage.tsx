@@ -42,7 +42,7 @@ const mockHostelsData: HostelDetails[] = [
       { category: 'Security', items: ['CCTV (15 cameras)', '24/7 Security', 'Fire Extinguisher'] },
       { category: 'Technology', items: ['WiFi', 'LAN Connection'] },
     ],
-    gallery: [],
+    buildings: [], buildingCount: 1, gallery: [],
     notices: [
       { id: '1', title: 'Mess Timings Updated', content: 'New mess timings effective from Monday. Breakfast: 7:00-9:00 AM, Lunch: 12:00-2:00 PM, Dinner: 7:00-9:00 PM', type: 'General', isPinned: true, publishDate: '2025-12-01' },
     ],
@@ -74,7 +74,7 @@ const mockHostelsData: HostelDetails[] = [
       { category: 'Technology', items: ['WiFi', 'LAN Connection'] },
       { category: 'Services', items: ['3 Elevators', 'Housekeeping', 'Maintenance'] },
     ],
-    gallery: [],
+    buildings: [], buildingCount: 1, gallery: [],
     notices: [],
   },
   {
@@ -103,7 +103,7 @@ const mockHostelsData: HostelDetails[] = [
       { category: 'Health', items: ['Counseling Room', 'Sick Room', 'First Aid'] },
       { category: 'Services', items: ['7 Guest Rooms', 'Housekeeping', 'Laundry'] },
     ],
-    gallery: [],
+    buildings: [], buildingCount: 1, gallery: [],
     notices: [
       { id: '1', title: 'Hostel Day Celebrations', content: 'Annual Hostel Day celebrations on December 15th. All residents are invited to participate in cultural events.', type: 'General', isPinned: true, publishDate: '2025-12-01' },
     ],
@@ -130,7 +130,7 @@ const mockHostelsData: HostelDetails[] = [
       { category: 'Technology', items: ['WiFi', 'Projector (Conference Hall)'] },
       { category: 'Services', items: ['Housekeeping', 'Laundry', 'Parking'] },
     ],
-    gallery: [],
+    buildings: [], buildingCount: 1, gallery: [],
     notices: [
       { id: '1', title: 'Booking Information', content: 'Online booking available through the hostel management portal. Advance booking recommended during peak seasons.', type: 'General', isPinned: true, publishDate: '2025-12-01' },
     ],
@@ -144,7 +144,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 200, totalBeds: 400, singleRooms: 0, doubleRooms: 200, tripleRooms: 0,
     floors: [], contacts: [{ id: '1', name: 'Dr. Suresh Babu', type: 'Warden', phone: '0495-2286201', email: 'warden_bhostel@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Bed', 'Study Table', 'Fan'] }, { category: 'Technology', items: ['WiFi'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '3', hostelCode: 'C-HOSTEL', hostelName: 'C Hostel', gender: 'Boys',
@@ -155,7 +155,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 180, totalBeds: 360, singleRooms: 0, doubleRooms: 180, tripleRooms: 0,
     floors: [], contacts: [{ id: '1', name: 'Dr. Anand Kumar', type: 'Warden', phone: '0495-2286202', email: 'warden_chostel@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Bed', 'Study Table', 'Fan'] }, { category: 'Technology', items: ['WiFi'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '4', hostelCode: 'D-HOSTEL', hostelName: 'D Hostel', gender: 'Boys',
@@ -166,7 +166,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 150, totalBeds: 600, singleRooms: 0, doubleRooms: 0, tripleRooms: 150,
     floors: [], contacts: [{ id: '1', name: 'Dr. Mohan Das', type: 'Warden', phone: '0495-2286203', email: 'warden_dhostel@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Bed', 'Study Table', 'Fan'] }, { category: 'Technology', items: ['WiFi'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '5', hostelCode: 'E-HOSTEL', hostelName: 'E Hostel', gender: 'Boys',
@@ -177,7 +177,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 160, totalBeds: 640, singleRooms: 0, doubleRooms: 0, tripleRooms: 160,
     floors: [], contacts: [{ id: '1', name: 'Dr. Prasad Nair', type: 'Warden', phone: '0495-2286204', email: 'warden_ehostel@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Bed', 'Study Table', 'Fan'] }, { category: 'Technology', items: ['WiFi'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '6', hostelCode: 'PG-I', hostelName: 'PG Hostel I', gender: 'Boys',
@@ -188,7 +188,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 200, totalBeds: 300, singleRooms: 100, doubleRooms: 100, tripleRooms: 0,
     floors: [], contacts: [{ id: '1', name: 'Dr. George Thomas', type: 'Warden', phone: '0495-2286205', email: 'warden_pghostel1@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Bed', 'Study Table', 'Fan'] }, { category: 'Technology', items: ['WiFi', 'LAN'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '7', hostelCode: 'PG-II', hostelName: 'PG Hostel II', gender: 'Boys',
@@ -199,7 +199,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 180, totalBeds: 270, singleRooms: 90, doubleRooms: 90, tripleRooms: 0,
     floors: [], contacts: [{ id: '1', name: 'Dr. Vinod Kumar', type: 'Warden', phone: '0495-2286206', email: 'warden_pghostel2@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Bed', 'Study Table', 'Fan'] }, { category: 'Technology', items: ['WiFi', 'LAN'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '9', hostelCode: 'MBH-2', hostelName: 'Mega Boys Hostel 2', gender: 'Boys',
@@ -210,7 +210,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 480, totalBeds: 480, singleRooms: 480, doubleRooms: 0, tripleRooms: 0,
     floors: [], contacts: [{ id: '1', name: 'Dr. Arun Kumar', type: 'Warden', phone: '0495-2286208', email: 'warden_mbh2@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Single Bed', 'Study Table', 'Attached Bathroom'] }, { category: 'Sports', items: ['Gym', 'Courts'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '10', hostelCode: 'GHL', hostelName: 'Guest Hostel', gender: 'Boys',
@@ -221,7 +221,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 50, totalBeds: 100, singleRooms: 0, doubleRooms: 50, tripleRooms: 0,
     floors: [], contacts: [{ id: '1', name: 'Mr. Rajan', type: 'Office Staff', phone: '0495-2286209', email: 'warden_ghl@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Bed', 'Fan', 'Bathroom'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '11', hostelCode: 'RSH', hostelName: 'Research Scholars Hostel', gender: 'Boys',
@@ -232,7 +232,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 100, totalBeds: 100, singleRooms: 100, doubleRooms: 0, tripleRooms: 0,
     floors: [], contacts: [{ id: '1', name: 'Dr. Manoj Kumar', type: 'Warden', phone: '0495-2286210', email: 'warden_rsh@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Single Bed', 'Study Table'] }, { category: 'Technology', items: ['WiFi', 'LAN'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '13', hostelCode: 'GH', hostelName: 'Girls Hostel', gender: 'Girls',
@@ -243,7 +243,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 200, totalBeds: 600, singleRooms: 0, doubleRooms: 0, tripleRooms: 200,
     floors: [], contacts: [{ id: '1', name: 'Dr. Lakshmi R', type: 'Warden', phone: '0495-2286221', email: 'warden_gh@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Bed', 'Study Table'] }, { category: 'Sports', items: ['Gym', 'Indoor Games'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
   {
     hostelId: '14', hostelCode: 'MHL', hostelName: 'Mega Hostel Ladies', gender: 'Girls',
@@ -254,7 +254,7 @@ const mockHostelsData: HostelDetails[] = [
     totalRooms: 450, totalBeds: 900, singleRooms: 0, doubleRooms: 450, tripleRooms: 0,
     floors: [], contacts: [{ id: '1', name: 'Dr. Smitha S', type: 'Warden', phone: '0495-2286222', email: 'warden_mhl@nitc.ac.in', isPrimary: true }],
     amenities: [{ category: 'Room', items: ['Bed', 'Study Table', 'Attached Bathroom'] }, { category: 'Services', items: ['Elevators'] }],
-    gallery: [], notices: [],
+    buildings: [], buildingCount: 1, gallery: [], notices: [],
   },
 ];
 
@@ -342,6 +342,8 @@ const HostelsPage: React.FC = () => {
             singleRooms: 0,
             doubleRooms: 0,
             tripleRooms: h.totalRooms || h.totalrooms || 0,
+            buildings: [],
+            buildingCount: h.buildingCount || 0,
             floors: [],
             contacts: (h.contactEmail || h.contactemail) ? [{ id: '1', name: 'Hostel Warden', type: 'Warden', phone: h.contactPhone || h.contactphone || '', email: h.contactEmail || h.contactemail, isPrimary: true }] : [],
             amenities: hostelAmenities,
@@ -546,8 +548,8 @@ const HostelsPage: React.FC = () => {
 
                 <div className="grid grid-cols-3 gap-2 mb-4">
                   <div className="text-center p-2 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
-                    <p className="text-lg font-bold text-neutral-900 dark:text-white">{hostel.numberOfFloors}</p>
-                    <p className="text-xs text-neutral-500">Floors</p>
+                    <p className="text-lg font-bold text-neutral-900 dark:text-white">{hostel.buildingCount}</p>
+                    <p className="text-xs text-neutral-500">Buildings</p>
                   </div>
                   <div className="text-center p-2 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
                     <p className="text-lg font-bold text-neutral-900 dark:text-white">{hostel.totalRooms}</p>
