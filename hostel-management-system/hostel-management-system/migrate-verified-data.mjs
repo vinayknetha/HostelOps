@@ -289,6 +289,27 @@ const HOSTEL_BUILDINGS = [
 ];
 
 // ============================================================
+// Helper: distribute totalBeds proportionally across floors
+// ============================================================
+function computeFloorBedCounts(hostelDef, totalBeds, totalRooms) {
+  const allFloors = hostelDef.buildings.flatMap(b => b.floors);
+  if (totalRooms === 0 || totalBeds === 0 || allFloors.length === 0) {
+    allFloors.forEach(f => { f.beds = 0; });
+    return;
+  }
+  const ratio = totalBeds / totalRooms;
+  let remaining = totalBeds;
+  for (let i = 0; i < allFloors.length; i++) {
+    if (i === allFloors.length - 1) {
+      allFloors[i].beds = remaining; // last floor gets remainder to ensure exact sum
+    } else {
+      allFloors[i].beds = Math.round(allFloors[i].rooms * ratio);
+      remaining -= allFloors[i].beds;
+    }
+  }
+}
+
+// ============================================================
 // Migration logic
 // ============================================================
 
@@ -298,6 +319,16 @@ async function migrate() {
   try {
     await client.query('BEGIN');
     console.log('Starting verified data migration...\n');
+
+    // ---- Step 0: Ensure bedcount column exists ----
+    await client.query(`
+      DO $$ BEGIN
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelfloors' AND column_name='bedcount') THEN
+          ALTER TABLE hostelfloors ADD COLUMN bedcount INTEGER DEFAULT 0;
+        END IF;
+      END $$;
+    `);
+    console.log('=== Step 0: Ensured bedcount column exists ===\n');
 
     // ---- Step 1: Update hostel totals ----
     console.log('=== Step 1: Updating hostel totals ===');
@@ -314,8 +345,18 @@ async function migrate() {
       }
     }
 
-    // ---- Step 2: Rebuild buildings and floors ----
+    // ---- Step 2: Rebuild buildings and floors (with bedcount) ----
     console.log('\n=== Step 2: Rebuilding buildings & floors ===');
+
+    // Pre-compute bed counts for each hostel's floors
+    const updatesMap = Object.fromEntries(HOSTEL_UPDATES.map(h => [h.code, h]));
+    for (const hostelDef of HOSTEL_BUILDINGS) {
+      const upd = updatesMap[hostelDef.hostelCode];
+      if (upd) {
+        computeFloorBedCounts(hostelDef, upd.totalBeds, upd.totalRooms);
+      }
+    }
+
     for (const hostelDef of HOSTEL_BUILDINGS) {
       const hostel = await client.query(
         'SELECT hostelid, tenantid FROM hostels WHERE hostelcode = $1 AND isactive = true',
@@ -345,15 +386,16 @@ async function migrate() {
         for (let fi = 0; fi < bDef.floors.length; fi++) {
           const fDef = bDef.floors[fi];
           await client.query(
-            `INSERT INTO hostelfloors (id, tenantid, hostelid, buildingid, floornumber, floorname, roomcount, displayorder, isactive, createdat)
-             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, true, NOW())`,
-            [tenantid, hostelid, buildingId, fDef.num, fDef.name, fDef.rooms || 0, fi]
+            `INSERT INTO hostelfloors (id, tenantid, hostelid, buildingid, floornumber, floorname, roomcount, bedcount, displayorder, isactive, createdat)
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, NOW())`,
+            [tenantid, hostelid, buildingId, fDef.num, fDef.name, fDef.rooms || 0, fDef.beds || 0, fi]
           );
         }
       }
 
       const totalFloors = hostelDef.buildings.reduce((s, b) => s + b.floors.length, 0);
-      console.log(`  OK: ${hostelDef.hostelCode} -> ${hostelDef.buildings.length} building(s), ${totalFloors} floor(s)`);
+      const totalBedCheck = hostelDef.buildings.reduce((s, b) => s + b.floors.reduce((s2, f) => s2 + (f.beds || 0), 0), 0);
+      console.log(`  OK: ${hostelDef.hostelCode} -> ${hostelDef.buildings.length} building(s), ${totalFloors} floor(s), ${totalBedCheck} beds`);
     }
 
     await client.query('COMMIT');
@@ -361,16 +403,23 @@ async function migrate() {
 
     // ---- Verification queries ----
     console.log('\n=== Verification ===');
-    const hostelsCheck = await client.query(
-      `SELECT hostelcode, totalrooms, totalbeds FROM hostels WHERE isactive = true ORDER BY hostelcode`
-    );
-    console.log('\nHostel totals:');
+
+    // Check stored hostel totals vs calculated from floor data
+    const hostelsCheck = await client.query(`
+      SELECT h.hostelcode, h.totalrooms, h.totalbeds,
+        COALESCE((SELECT SUM(f.roomcount) FROM hostelfloors f JOIN buildings b ON f.buildingid = b.buildingid WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true), 0) AS calc_rooms,
+        COALESCE((SELECT SUM(f.bedcount) FROM hostelfloors f JOIN buildings b ON f.buildingid = b.buildingid WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true), 0) AS calc_beds
+      FROM hostels h WHERE h.isactive = true ORDER BY h.hostelcode
+    `);
+    console.log('\nHostel totals (stored vs calculated from floors):');
     for (const row of hostelsCheck.rows) {
-      console.log(`  ${row.hostelcode}: rooms=${row.totalrooms}, beds=${row.totalbeds}`);
+      const roomMatch = Number(row.totalrooms) === Number(row.calc_rooms) ? 'OK' : 'MISMATCH';
+      const bedMatch = Number(row.totalbeds) === Number(row.calc_beds) ? 'OK' : 'MISMATCH';
+      console.log(`  ${row.hostelcode}: stored(rooms=${row.totalrooms}, beds=${row.totalbeds}) calc(rooms=${row.calc_rooms}, beds=${row.calc_beds}) [rooms:${roomMatch}, beds:${bedMatch}]`);
     }
 
     const buildingsCheck = await client.query(
-      `SELECT h.hostelcode, b.buildingname, b.totalrooms, COUNT(f.id) as floors
+      `SELECT h.hostelcode, b.buildingname, b.totalrooms, COUNT(f.id) as floors, SUM(f.bedcount) as building_beds
        FROM buildings b
        JOIN hostels h ON h.hostelid = b.hostelid
        LEFT JOIN hostelfloors f ON f.buildingid = b.buildingid
@@ -380,7 +429,7 @@ async function migrate() {
     );
     console.log('\nBuilding/floor structure:');
     for (const row of buildingsCheck.rows) {
-      console.log(`  ${row.hostelcode} / ${row.buildingname}: rooms=${row.totalrooms}, floors=${row.floors}`);
+      console.log(`  ${row.hostelcode} / ${row.buildingname}: rooms=${row.totalrooms}, floors=${row.floors}, beds=${row.building_beds}`);
     }
 
   } catch (err) {

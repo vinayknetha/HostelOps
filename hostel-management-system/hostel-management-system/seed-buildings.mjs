@@ -276,9 +276,9 @@ async function seed() {
       for (let fi = 0; fi < bDef.floors.length; fi++) {
         const fDef = bDef.floors[fi];
         await pool.query(
-          `INSERT INTO hostelfloors (id, tenantid, hostelid, buildingid, floornumber, floorname, roomcount, displayorder, isactive, createdat)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, true, NOW())`,
-          [tenantid, hostelid, buildingId, fDef.num, fDef.name, fDef.rooms || 0, fi]
+          `INSERT INTO hostelfloors (id, tenantid, hostelid, buildingid, floornumber, floorname, roomcount, bedcount, displayorder, isactive, createdat)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, NOW())`,
+          [tenantid, hostelid, buildingId, fDef.num, fDef.name, fDef.rooms || 0, fDef.beds || 0, fi]
         );
       }
     }

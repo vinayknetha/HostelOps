@@ -271,6 +271,9 @@ async function ensureSchema() {
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelfloors' AND column_name='roomcount') THEN
           ALTER TABLE hostelfloors ADD COLUMN roomcount INTEGER DEFAULT 0;
         END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelfloors' AND column_name='bedcount') THEN
+          ALTER TABLE hostelfloors ADD COLUMN bedcount INTEGER DEFAULT 0;
+        END IF;
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='rooms' AND column_name='buildingid') THEN
           ALTER TABLE rooms ADD COLUMN buildingid UUID REFERENCES buildings(buildingid) ON DELETE SET NULL;
         END IF;
@@ -417,7 +420,19 @@ app.get('/api/hostels', async (req, res) => {
         w.userid AS w_id, w.email AS w_email, w.firstname AS w_first, w.lastname AS w_last,
         c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last,
         cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last,
-        (SELECT COUNT(*) FROM buildings b WHERE b.hostelid = h.hostelid AND b.isactive = true) AS buildingcount
+        (SELECT COUNT(*) FROM buildings b WHERE b.hostelid = h.hostelid AND b.isactive = true) AS buildingcount,
+        COALESCE((
+          SELECT SUM(f.roomcount)
+          FROM hostelfloors f
+          JOIN buildings b ON f.buildingid = b.buildingid
+          WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
+        ), 0) AS totalrooms,
+        COALESCE((
+          SELECT SUM(f.bedcount)
+          FROM hostelfloors f
+          JOIN buildings b ON f.buildingid = b.buildingid
+          WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
+        ), 0) AS totalbeds
       FROM hostels h
       LEFT JOIN users w ON h.wardenid = w.userid
       LEFT JOIN users c ON h.caretakerid = c.userid
@@ -490,7 +505,19 @@ app.get('/api/hostels/:id', async (req, res) => {
         w.userid AS w_id, w.email AS w_email, w.firstname AS w_first, w.lastname AS w_last,
         c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last,
         cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last,
-        (SELECT COUNT(*) FROM buildings b WHERE b.hostelid = h.hostelid AND b.isactive = true) AS buildingcount
+        (SELECT COUNT(*) FROM buildings b WHERE b.hostelid = h.hostelid AND b.isactive = true) AS buildingcount,
+        COALESCE((
+          SELECT SUM(f.roomcount)
+          FROM hostelfloors f
+          JOIN buildings b ON f.buildingid = b.buildingid
+          WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
+        ), 0) AS totalrooms,
+        COALESCE((
+          SELECT SUM(f.bedcount)
+          FROM hostelfloors f
+          JOIN buildings b ON f.buildingid = b.buildingid
+          WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
+        ), 0) AS totalbeds
       FROM hostels h
       LEFT JOIN users w ON h.wardenid = w.userid
       LEFT JOIN users c ON h.caretakerid = c.userid
@@ -2159,14 +2186,14 @@ app.get('/api/approvals/history/:bookingId', async (req, res) => {
 app.post('/api/hostels', async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
-    const { code, name, type, campus, description, address, imageUrl, totalRooms, totalBeds, wardenId, caretakerId, convenerId, contactPhone, contactEmail } = req.body;
+    const { code, name, type, campus, description, address, imageUrl, wardenId, caretakerId, convenerId, contactPhone, contactEmail } = req.body;
     const existing = await pool.query('SELECT hostelid FROM hostels WHERE hostelcode = $1', [code]);
     if (existing.rows.length > 0) return res.status(400).json({ success: false, message: 'Hostel with this code already exists' });
     const result = await pool.query(
-      `INSERT INTO hostels (hostelid, tenantid, hostelcode, hostelname, hosteltype, campus, description, address, imageurl, totalrooms, totalbeds, wardenid, caretakerid, convener_id, contactphone, contactemail, isactive, createdat)
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, true, NOW())
+      `INSERT INTO hostels (hostelid, tenantid, hostelcode, hostelname, hosteltype, campus, description, address, imageurl, wardenid, caretakerid, convener_id, contactphone, contactemail, isactive, createdat)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, true, NOW())
        RETURNING *`,
-      [tenantId, code, name, type || 'Boys', campus, description, address, imageUrl, totalRooms || 0, totalBeds || 0, wardenId, caretakerId, convenerId, contactPhone, contactEmail]
+      [tenantId, code, name, type || 'Boys', campus, description, address, imageUrl, wardenId, caretakerId, convenerId, contactPhone, contactEmail]
     );
     const h = result.rows[0];
     res.status(201).json({ success: true, data: { id: h.hostelid, code: h.hostelcode, name: h.hostelname, type: h.hosteltype } });
@@ -2176,7 +2203,7 @@ app.post('/api/hostels', async (req, res) => {
 app.put('/api/hostels/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, code, type, campus, description, address, imageUrl, totalRooms, totalBeds, wardenId, caretakerId, convenerId, contactPhone, contactEmail, isActive, latitude, longitude } = req.body;
+    const { name, code, type, campus, description, address, imageUrl, wardenId, caretakerId, convenerId, contactPhone, contactEmail, isActive, latitude, longitude } = req.body;
 
     const hostel = await pool.query('SELECT * FROM hostels WHERE hostelid = $1', [id]);
     if (hostel.rows.length === 0) return res.status(404).json({ success: false, message: 'Hostel not found' });
@@ -2196,8 +2223,6 @@ app.put('/api/hostels/:id', async (req, res) => {
     addField('description', description);
     addField('address', address);
     if (imageUrl !== undefined) { sets.push(`imageurl = $${idx++}`); params.push(imageUrl); }
-    addField('totalrooms', totalRooms);
-    addField('totalbeds', totalBeds);
     addField('wardenid', wardenId);
     addField('caretakerid', caretakerId);
     addField('convener_id', convenerId);
@@ -2216,7 +2241,7 @@ app.put('/api/hostels/:id', async (req, res) => {
       `UPDATE hostels SET ${sets.join(', ')} WHERE hostelid = $${idx} RETURNING *`, params
     );
     const h = result.rows[0];
-    res.json({ success: true, data: { id: h.hostelid, code: h.hostelcode, name: h.hostelname, type: h.hosteltype, description: h.description, address: h.address, imageUrl: h.imageurl, totalRooms: h.totalrooms, totalBeds: h.totalbeds, contactPhone: h.contactphone, contactEmail: h.contactemail, isActive: h.isactive } });
+    res.json({ success: true, data: { id: h.hostelid, code: h.hostelcode, name: h.hostelname, type: h.hosteltype, description: h.description, address: h.address, imageUrl: h.imageurl, contactPhone: h.contactphone, contactEmail: h.contactemail, isActive: h.isactive } });
   } catch (error) { console.error('Error updating hostel:', error); res.status(500).json({ success: false, message: 'Failed to update hostel' }); }
 });
 
@@ -2298,7 +2323,17 @@ app.get('/api/hostels/:id/buildings', async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT b.*,
-        (SELECT COUNT(*) FROM hostelfloors f WHERE f.buildingid = b.buildingid AND f.isactive = true) AS floorcount
+        (SELECT COUNT(*) FROM hostelfloors f WHERE f.buildingid = b.buildingid AND f.isactive = true) AS floorcount,
+        COALESCE((
+          SELECT SUM(f.roomcount)
+          FROM hostelfloors f
+          WHERE f.buildingid = b.buildingid AND f.isactive = true
+        ), 0) AS totalrooms,
+        COALESCE((
+          SELECT SUM(f.bedcount)
+          FROM hostelfloors f
+          WHERE f.buildingid = b.buildingid AND f.isactive = true
+        ), 0) AS totalbeds
       FROM buildings b
       WHERE b.hostelid = $1 AND b.isactive = true
       ORDER BY b.displayorder, b.buildingname
@@ -2318,7 +2353,18 @@ app.get('/api/hostels/:id/buildings', async (req, res) => {
 app.get('/api/hostels/:id/buildings-with-floors', async (req, res) => {
   try {
     const buildingsResult = await pool.query(`
-      SELECT b.* FROM buildings b
+      SELECT b.*,
+        COALESCE((
+          SELECT SUM(f.roomcount)
+          FROM hostelfloors f
+          WHERE f.buildingid = b.buildingid AND f.isactive = true
+        ), 0) AS totalrooms,
+        COALESCE((
+          SELECT SUM(f.bedcount)
+          FROM hostelfloors f
+          WHERE f.buildingid = b.buildingid AND f.isactive = true
+        ), 0) AS totalbeds
+      FROM buildings b
       WHERE b.hostelid = $1 AND b.isactive = true
       ORDER BY b.displayorder, b.buildingname
     `, [req.params.id]);
@@ -2336,7 +2382,8 @@ app.get('/api/hostels/:id/buildings-with-floors', async (req, res) => {
       if (!floorsByBuilding[bid]) floorsByBuilding[bid] = [];
       floorsByBuilding[bid].push({
         id: f.id, buildingId: f.buildingid, floorNumber: f.floornumber,
-        floorName: f.floorname, roomCount: f.roomcount || 0, displayOrder: f.displayorder, isActive: f.isactive,
+        floorName: f.floorname, roomCount: f.roomcount || 0, bedCount: f.bedcount || 0,
+        displayOrder: f.displayorder, isActive: f.isactive,
       });
     }
 
@@ -2419,14 +2466,14 @@ app.post('/api/hostels/:id/buildings-and-floors', async (req, res) => {
         const f = floors[fi];
         if (f.id && existingFloorIds.has(f.id)) {
           await pool.query(
-            'UPDATE hostelfloors SET floornumber = $1, floorname = $2, displayorder = $3, buildingid = $4, updatedat = NOW() WHERE id = $5',
-            [f.floorNumber, f.floorName, fi, buildingId, f.id]
+            'UPDATE hostelfloors SET floornumber = $1, floorname = $2, roomcount = $3, bedcount = $4, displayorder = $5, buildingid = $6, updatedat = NOW() WHERE id = $7',
+            [f.floorNumber, f.floorName, f.roomCount || 0, f.bedCount || 0, fi, buildingId, f.id]
           );
         } else {
           await pool.query(
-            `INSERT INTO hostelfloors (id, tenantid, hostelid, buildingid, floornumber, floorname, displayorder, isactive, createdat)
-             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, true, NOW())`,
-            [tenantId, hostelId, buildingId, f.floorNumber, f.floorName, fi]
+            `INSERT INTO hostelfloors (id, tenantid, hostelid, buildingid, floornumber, floorname, roomcount, bedcount, displayorder, isactive, createdat)
+             VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, true, NOW())`,
+            [tenantId, hostelId, buildingId, f.floorNumber, f.floorName, f.roomCount || 0, f.bedCount || 0, fi]
           );
         }
       }
@@ -2434,7 +2481,20 @@ app.post('/api/hostels/:id/buildings-and-floors', async (req, res) => {
 
     // Return saved state
     const buildingsResult = await pool.query(`
-      SELECT b.* FROM buildings b WHERE b.hostelid = $1 AND b.isactive = true ORDER BY b.displayorder
+      SELECT b.*,
+        COALESCE((
+          SELECT SUM(f.roomcount)
+          FROM hostelfloors f
+          WHERE f.buildingid = b.buildingid AND f.isactive = true
+        ), 0) AS totalrooms,
+        COALESCE((
+          SELECT SUM(f.bedcount)
+          FROM hostelfloors f
+          WHERE f.buildingid = b.buildingid AND f.isactive = true
+        ), 0) AS totalbeds
+      FROM buildings b
+      WHERE b.hostelid = $1 AND b.isactive = true
+      ORDER BY b.displayorder
     `, [hostelId]);
     const floorsResult = await pool.query(`
       SELECT f.* FROM hostelfloors f WHERE f.hostelid = $1 AND f.isactive = true ORDER BY f.displayorder, f.floornumber
@@ -2445,7 +2505,8 @@ app.post('/api/hostels/:id/buildings-and-floors', async (req, res) => {
       if (!floorsByBuilding[bid]) floorsByBuilding[bid] = [];
       floorsByBuilding[bid].push({
         id: f.id, buildingId: f.buildingid, floorNumber: f.floornumber,
-        floorName: f.floorname, displayOrder: f.displayorder, isActive: f.isactive,
+        floorName: f.floorname, roomCount: f.roomcount || 0, bedCount: f.bedcount || 0,
+        displayOrder: f.displayorder, isActive: f.isactive,
       });
     }
     res.json({ success: true, data: buildingsResult.rows.map((b: any) => ({
