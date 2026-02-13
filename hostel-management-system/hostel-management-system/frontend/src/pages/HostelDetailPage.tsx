@@ -73,7 +73,7 @@ const HostelDetailPage: React.FC = () => {
             id: b.id, hostelId: b.hostelId, buildingName: b.buildingName,
             buildingCode: b.buildingCode, description: b.description,
             buildingType: b.buildingType, yearEstablished: b.yearEstablished,
-            totalRooms: b.totalRooms || 0, totalBeds: b.totalBeds || 0,
+            totalRooms: b.totalRooms || b.totalrooms || 0, totalBeds: b.totalBeds || b.totalbeds || 0,
             floorCount: b.floorCount || 0, displayOrder: b.displayOrder ?? 0,
             isActive: b.isActive ?? true,
             floors: (b.floors || []).map((f: any) => ({
@@ -245,62 +245,115 @@ const HostelDetailPage: React.FC = () => {
         </div>
       </motion.div>
 
-      {/* Stats Cards */}
-      <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-6 gap-4">
-        <Card>
-          <CardContent className="p-4 text-center">
-            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-teal-100 dark:bg-teal-900/30 flex items-center justify-center">
-              <Icons.Building className="w-5 h-5 text-teal-600 dark:text-teal-400" />
-            </div>
-            <p className="text-2xl font-bold text-neutral-900 dark:text-white">{hostel.buildingCount}</p>
-            <p className="text-xs text-neutral-500">Buildings</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center">
-              <Icons.DoorOpen className="w-5 h-5 text-purple-600 dark:text-purple-400" />
-            </div>
-            <p className="text-2xl font-bold text-neutral-900 dark:text-white">{hostel.totalRooms}</p>
-            <p className="text-xs text-neutral-500">Rooms</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-cyan-100 dark:bg-cyan-900/30 flex items-center justify-center">
-              <Icons.Bed className="w-5 h-5 text-cyan-600 dark:text-cyan-400" />
-            </div>
-            <p className="text-2xl font-bold text-neutral-900 dark:text-white">{hostel.totalBeds}</p>
-            <p className="text-xs text-neutral-500">Beds</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-              <Icons.User className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-            </div>
-            <p className="text-2xl font-bold text-blue-600">{hostel.singleRooms}</p>
-            <p className="text-xs text-neutral-500">Single</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-              <Icons.Users className="w-5 h-5 text-green-600 dark:text-green-400" />
-            </div>
-            <p className="text-2xl font-bold text-green-600">{hostel.doubleRooms}</p>
-            <p className="text-xs text-neutral-500">Double</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4 text-center">
-            <div className="w-10 h-10 mx-auto mb-2 rounded-full bg-amber-100 dark:bg-amber-900/30 flex items-center justify-center">
-              <Icons.Users className="w-5 h-5 text-amber-600 dark:text-amber-400" />
-            </div>
-            <p className="text-2xl font-bold text-amber-600">{hostel.tripleRooms}</p>
-            <p className="text-xs text-neutral-500">Triple</p>
-          </CardContent>
-        </Card>
+      {/* Building and Floors */}
+      <motion.div variants={itemVariants} className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
+        {(() => {
+          const buildingList = hostel.buildings.length > 0 ? hostel.buildings : [
+            {
+              id: hostel.hostelId,
+              buildingName: hostel.buildingName || hostel.hostelName,
+              buildingCode: hostel.hostelCode,
+              totalRooms: hostel.totalRooms,
+              totalBeds: hostel.totalBeds,
+              floorCount: hostel.numberOfFloors || hostel.floors.length || 1,
+              displayOrder: 0,
+              isActive: hostel.isActive,
+              floors: hostel.floors,
+            } as HostelBuilding,
+          ];
+
+          const distributeCounts = (total: number, count: number) => {
+            const safeCount = Math.max(1, count);
+            const base = Math.floor(total / safeCount);
+            const remainder = total % safeCount;
+            return Array.from({ length: safeCount }, (_, i) => base + (i < remainder ? 1 : 0));
+          };
+
+          return buildingList.map((building) => {
+            const floorCount = building.floors.length || building.floorCount || hostel.numberOfFloors || 1;
+            const floorRooms = distributeCounts(building.totalRooms || 0, floorCount);
+            const singleRooms = distributeCounts(hostel.singleRooms || 0, floorCount);
+            const doubleRooms = distributeCounts(hostel.doubleRooms || 0, floorCount);
+            const tripleRooms = distributeCounts(hostel.tripleRooms || 0, floorCount);
+
+            const floors = building.floors.length > 0
+              ? [...building.floors].sort((a, b) => (b.displayOrder ?? b.floorNumber) - (a.displayOrder ?? a.floorNumber))
+              : Array.from({ length: floorCount }, (_, i) => ({
+                  id: `${building.id}-floor-${i}`,
+                  floorNumber: i,
+                  floorName: i === 0 ? 'Ground Floor' : `Floor ${i}`,
+                  displayOrder: i,
+                  isActive: true,
+                })).sort((a, b) => (b.displayOrder ?? b.floorNumber) - (a.displayOrder ?? a.floorNumber));
+
+            return (
+              <Card key={building.id} className="overflow-hidden">
+                <CardContent className="p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-teal-100 dark:bg-teal-900/30 flex items-center justify-center">
+                        <Icons.Building className="w-5 h-5 text-teal-600 dark:text-teal-400" />
+                      </div>
+                      <div>
+                        <p className="text-lg font-semibold text-neutral-900 dark:text-white">{building.buildingName}</p>
+                        <p className="text-sm text-neutral-500">{building.buildingCode || hostel.hostelCode}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs">
+                      <Badge variant="info" size="sm">{building.totalRooms} Rooms</Badge>
+                      <Badge variant="neutral" size="sm">{building.totalBeds} Beds</Badge>
+                      <Badge variant="success" size="sm">{floorCount} Floors</Badge>
+                    </div>
+                  </div>
+
+                  <div className="relative pl-4 space-y-2">
+                    <div className="absolute left-1 top-0 bottom-0 w-1 rounded-full bg-neutral-200 dark:bg-neutral-700" />
+                    {floors.map((floor, index) => {
+                      const floorNumber = floor.floorNumber ?? 0;
+                      const lowerName = (floor.floorName || '').toLowerCase();
+                      const isGround = floorNumber === 0 || lowerName.includes('ground');
+                      const floorTitle = floor.floorName || (isGround ? 'Ground Floor' : `Floor ${floorNumber}`);
+                      const floorLevel = isGround ? 'Ground' : `Level ${floorNumber}`;
+
+                      return (
+                        <div
+                          key={floor.id}
+                          className="relative rounded-lg border border-neutral-200 dark:border-neutral-700 p-3 bg-white dark:bg-neutral-800"
+                        >
+                          <div className="absolute -left-3 top-6 w-5 h-5 rounded-full bg-white dark:bg-neutral-800 border-2 border-blue-500" />
+                          <div className="flex items-center justify-between mb-1">
+                          <div className="flex items-center gap-2">
+                              <div className="w-7 h-7 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
+                              <Icons.Layers className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold text-neutral-900 dark:text-white">{floorTitle}</p>
+                              <p className="text-xs text-neutral-500">{floorLevel}</p>
+                            </div>
+                          </div>
+                          <span className="text-base font-bold text-neutral-900 dark:text-white">{floorRooms[index] ?? 0} Rooms</span>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1 text-[11px]">
+                          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                            Single: {singleRooms[index] ?? 0}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300">
+                            Double: {doubleRooms[index] ?? 0}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                            Triple: {tripleRooms[index] ?? 0}
+                          </span>
+                        </div>
+                      </div>
+                    );
+                    })}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          });
+        })()}
       </motion.div>
 
       {/* Tabs and Content */}
