@@ -127,19 +127,19 @@ public static class HostelDataSeedService
     {
         var tid = tenantId.ToString();
 
-        // G Hostel (code GH in DB) — Central Campus Boys, 228 rooms
+        // G Hostel (code GH in DB) — Central Campus Boys, 229 rooms
         await db.Database.ExecuteSqlRawAsync($@"
             UPDATE hostels SET
-                hostelname = 'G Hostel', hosteltype = 1, totalrooms = 228, totalbeds = 228,
-                description = 'Central Campus boys hostel. 4 floors, 228 rooms: 211 single, 3 double, 7 guest (attached). Facilities: WiFi, water purifier, CCTV, gym, common room.',
+                hostelname = 'G Hostel', hosteltype = 1, totalrooms = 229, totalbeds = 236,
+                description = 'Central Campus boys hostel. 4 floors (GF:44, 1F:70, 2F:72, 3F:43). 229 rooms: 213 student + 16 special. Facilities: WiFi, water purifier, CCTV, gym, common room.',
                 contactemail = 'ghostel@nitc.ac.in'
             WHERE tenantid = '{tid}' AND hostelcode = 'GH';
         ");
 
-        // A Hostel — 141 rooms, 2 floors
+        // A Hostel — 141 rooms, 3 floors
         await db.Database.ExecuteSqlRawAsync($@"
-            UPDATE hostels SET totalrooms = 141, totalbeds = 339,
-                description = 'Central Campus boys hostel (1960s REC era + 2004 extension). 2 floors, 141 rooms: 107 triple, 5 double, 4 attached. Capacity 465 students.',
+            UPDATE hostels SET totalrooms = 141, totalbeds = 344,
+                description = 'Central Campus boys hostel (1960s REC era + 2004 extension). 3 floors (GF:48, 1F:47, 2F:46). 141 rooms: triple, double, attached. Capacity ~344 beds.',
                 contactemail = 'warden_ahostel@nitc.ac.in'
             WHERE tenantid = '{tid}' AND hostelcode = 'A-HOSTEL';
         ");
@@ -162,16 +162,16 @@ public static class HostelDataSeedService
 
         // D Hostel — 190 rooms, 3 floors
         await db.Database.ExecuteSqlRawAsync($@"
-            UPDATE hostels SET totalrooms = 190, totalbeds = 190,
-                description = 'Central Campus boys hostel. 3 floors (GF:59, 1F:66, 2F:63). 190 rooms: 171 single, 3 attached. Common: water purifier, geyser, CCTV, common room.',
+            UPDATE hostels SET totalrooms = 190, totalbeds = 171,
+                description = 'Central Campus boys hostel. 3 floors (GF:60, 1F:66, 2F:64). 190 rooms: single + attached. 171 student beds. Common: water purifier, geyser, CCTV, common room.',
                 contactemail = 'warden_dhostel@nitc.ac.in'
             WHERE tenantid = '{tid}' AND hostelcode = 'D-HOSTEL';
         ");
 
         // E Hostel — 189 rooms, 3 floors
         await db.Database.ExecuteSqlRawAsync($@"
-            UPDATE hostels SET totalrooms = 189, totalbeds = 189,
-                description = 'Central Campus boys hostel. 3 floors (GF:56, 1F:66, 2F:66). 189 rooms: 172 single. Common: water purifier, CCTV, lift, common room.',
+            UPDATE hostels SET totalrooms = 189, totalbeds = 172,
+                description = 'Central Campus boys hostel. 3 floors (GF:57, 1F:66, 2F:66). 189 rooms: single + attached. 172 student beds. Common: water purifier, CCTV, lift, common room.',
                 contactemail = 'warden_ehostel@nitc.ac.in'
             WHERE tenantid = '{tid}' AND hostelcode = 'E-HOSTEL';
         ");
@@ -192,10 +192,10 @@ public static class HostelDataSeedService
             WHERE tenantid = '{tid}' AND hostelcode = 'PG-II';
         ");
 
-        // MBH-1 — 499 rooms, 7 floors, 3 buildings
+        // MBH-1 — 435 rooms, 8 floors, 3 buildings (B1:149, B2:145, B3:141)
         await db.Database.ExecuteSqlRawAsync($@"
-            UPDATE hostels SET totalrooms = 499, totalbeds = 499,
-                description = 'West Campus MHB-I. 3 buildings, 7 floors. 499 single rooms with shared bathroom. Common: LAN, water purifier, geyser, CCTV, lift, gym, laundry.',
+            UPDATE hostels SET totalrooms = 435, totalbeds = 435,
+                description = 'West Campus MHB-I. 3 buildings (B1:149, B2:145, B3:141), 8 floors each. 435 single rooms with shared bathroom. Common: LAN, water purifier, geyser, CCTV, lift, gym, laundry.',
                 contactemail = 'warden_mhb1@nitc.ac.in'
             WHERE tenantid = '{tid}' AND hostelcode = 'MBH-1';
         ");
@@ -208,18 +208,18 @@ public static class HostelDataSeedService
             WHERE tenantid = '{tid}' AND hostelcode = 'MBH-2';
         ");
 
-        // LH — 334 rooms, 5 blocks
+        // LH — 345 rooms, 5 blocks (B1:44, B2:74, B3:172, B4:48, REC:7)
         await db.Database.ExecuteSqlRawAsync($@"
-            UPDATE hostels SET totalrooms = 334, totalbeds = 448,
-                description = 'West Campus ladies hostel. 4 blocks + recreation centre. 334 rooms: 233 single, 15 double, 1 triple, 55 four-seated. 10 guest rooms, library, gym.',
+            UPDATE hostels SET totalrooms = 345, totalbeds = 518,
+                description = 'West Campus ladies hostel. 4 blocks + recreation (B1:44, B2:74, B3:172, B4:48, REC:7). 345 rooms: mixed single/double/four-seated. Guest rooms, library, gym.',
                 contactemail = 'warden_lhhostel@nitc.ac.in'
             WHERE tenantid = '{tid}' AND hostelcode = 'LH';
         ");
 
-        // MHL — 516 rooms, 9 floors, double
+        // MHL — 516 rooms (494 student + 22 special), 9 floors, double
         await db.Database.ExecuteSqlRawAsync($@"
-            UPDATE hostels SET totalrooms = 516, totalbeds = 1032,
-                description = 'West Campus mega ladies hostel (MLH). 9 floors. 516 double rooms with shared bathroom. 5 guest rooms (1 AC). Common: WiFi, water purifier, recreation, CCTV, lift, 2 mess halls.',
+            UPDATE hostels SET totalrooms = 516, totalbeds = 1018,
+                description = 'West Campus mega ladies hostel (MLH). 9 floors (GF:40, 1F:62..8F:16). 494 double student rooms + 22 special. 1018 beds. Common: WiFi, water purifier, recreation, CCTV, lift, 2 mess halls.',
                 contactemail = 'warden_mhl@nitc.ac.in'
             WHERE tenantid = '{tid}' AND hostelcode = 'MHL';
         ");
@@ -243,21 +243,21 @@ public static class HostelDataSeedService
     {
         var tid = tenantId.ToString();
 
-        // F Hostel: 2 buildings (F1, F2), 3 floors each, 211 rooms
+        // F Hostel: 2 buildings (F1:104, F2:106), 3 floors each, 210 rooms
         await db.Database.ExecuteSqlRawAsync($@"
             INSERT INTO hostels (hostelid, tenantid, hostelcode, hostelname, hosteltype, description, address, totalrooms, totalbeds, contactphone, contactemail, isactive, createdat)
             SELECT gen_random_uuid(), '{tid}', 'F-HOSTEL', 'F Hostel', 1,
-                'Central Campus boys hostel. 2 buildings (F1:105, F2:106), 3 floors each. 211 single rooms. Common: WiFi, water purifier, CCTV, security, incinerator.',
-                'NIT Campus, Kozhikode', 211, 211, '0495-2286210', 'warden_fhostel@nitc.ac.in', true, NOW()
+                'Central Campus boys hostel. 2 buildings (F1:104, F2:106), 3 floors each. 210 rooms (mostly single). Common: WiFi, water purifier, CCTV, security, incinerator.',
+                'NIT Campus, Kozhikode', 210, 205, '0495-2286210', 'warden_fhostel@nitc.ac.in', true, NOW()
             WHERE NOT EXISTS (SELECT 1 FROM hostels WHERE tenantid = '{tid}' AND hostelcode = 'F-HOSTEL');
         ");
 
-        // MBA Hostel: 3 blocks + entrance, 225 rooms
+        // MBA Hostel: 4 buildings (Entrance:19, A:64, B:64, C:72), 219 rooms
         await db.Database.ExecuteSqlRawAsync($@"
             INSERT INTO hostels (hostelid, tenantid, hostelcode, hostelname, hosteltype, description, address, totalrooms, totalbeds, contactphone, contactemail, isactive, createdat)
             SELECT gen_random_uuid(), '{tid}', 'MBA-HOSTEL', 'MBA Hostel', 2,
-                'West Campus ladies hostel. 3 blocks (A:64, B:64, C:72) + entrance (25). 225 rooms: 184 double, 15 single AC (intl), 10 guest. Common: WiFi, laundry, CCTV, security.',
-                'NIT Campus, Kozhikode', 225, 394, '0495-2286223', 'warden_mbahostel@nitc.ac.in', true, NOW()
+                'West Campus ladies hostel. 4 buildings (Entrance:19, A:64, B:64, C:72). 219 rooms: double + single (intl). A Block 4F = International Hostel. Common: WiFi, laundry, CCTV, security.',
+                'NIT Campus, Kozhikode', 219, 407, '0495-2286223', 'warden_mbahostel@nitc.ac.in', true, NOW()
             WHERE NOT EXISTS (SELECT 1 FROM hostels WHERE tenantid = '{tid}' AND hostelcode = 'MBA-HOSTEL');
         ");
 
@@ -978,7 +978,7 @@ public static class HostelDataSeedService
     {
         var floorData = new (string Code, int Floors)[]
         {
-            ("GH", 4), ("A-HOSTEL", 2), ("B-HOSTEL", 3), ("C-HOSTEL", 3),
+            ("GH", 4), ("A-HOSTEL", 3), ("B-HOSTEL", 3), ("C-HOSTEL", 3),
             ("D-HOSTEL", 3), ("E-HOSTEL", 3), ("F-HOSTEL", 3), ("PG-I", 3), ("PG-II", 3),
             ("MBH-1", 7), ("MBH-2", 9), ("LH", 4), ("MHL", 9), ("MBA-HOSTEL", 4)
         };
@@ -1020,43 +1020,48 @@ public static class HostelDataSeedService
 
         return new[]
         {
-            // G Hostel: 4 floors, 228 rooms
-            new HostelRoomPlan("GH", 228, new[]
+            // G Hostel: 4 floors, 229 rooms (213 student + 16 special)
+            new HostelRoomPlan("GH", 229, new[]
             {
-                new FloorPlan(0, 39, "SINGLE", 1, Amenities: std),
-                new FloorPlan(0,  2, "DOUBLE", 2, Amenities: std),
-                new FloorPlan(0,  2, "GUEST",  2, Amenities: std),
-                new FloorPlan(1, 65, "SINGLE", 1, Amenities: std),
-                new FloorPlan(1,  1, "DOUBLE", 2, Amenities: std),
-                new FloorPlan(1,  3, "GUEST",  2, Amenities: std),
+                new FloorPlan(0, 35, "SINGLE", 1, Amenities: std),
+                new FloorPlan(1, 67, "SINGLE", 1, Amenities: std),
                 new FloorPlan(2, 68, "SINGLE", 1, Amenities: std),
-                new FloorPlan(2,  2, "GUEST",  2, Amenities: std),
-                new FloorPlan(3, 39, "SINGLE", 1, Amenities: std),
+                new FloorPlan(3, 43, "SINGLE", 1, Amenities: std),
             }, new[]
             {
                 new SpecialRoom("GH-WDN", "WARDEN", 0, 1, "Warden Room", true),
-                new SpecialRoom("GH-CMN", "SPECIAL", 0, 0, "Common Room"),
-                new SpecialRoom("GH-OFC", "SPECIAL", 0, 0, "Office Room"),
-                new SpecialRoom("GH-SICK", "SPECIAL", 0, 0, "Sick Room"),
                 new SpecialRoom("GH-STF", "SPECIAL", 0, 0, "Staff Room"),
+                new SpecialRoom("GH-SICK", "SPECIAL", 0, 0, "Sick Room"),
+                new SpecialRoom("GH-STR1", "SPECIAL", 0, 0, "Store Room 1"),
+                new SpecialRoom("GH-STR2", "SPECIAL", 0, 0, "Store Room 2"),
+                new SpecialRoom("GH-STR3", "SPECIAL", 0, 0, "Store Room 3"),
+                new SpecialRoom("GH-OFC", "SPECIAL", 0, 0, "Office Room"),
+                new SpecialRoom("GH-ELEC", "SPECIAL", 0, 0, "Electrical Room"),
+                new SpecialRoom("GH-GST1", "GUEST", 0, 2, "Guest Room GF"),
+                new SpecialRoom("GH-GST2", "GUEST-AC", 1, 2, "Guest Room G2 (AC)"),
+                new SpecialRoom("GH-GST3", "GUEST", 1, 4, "Guest Room G3 (4-bedded)"),
+                new SpecialRoom("GH-GST7", "GUEST", 1, 1, "Guest Room G7 (single)"),
+                new SpecialRoom("GH-CMN", "SPECIAL", 2, 0, "Common Room"),
+                new SpecialRoom("GH-GST8", "GUEST", 2, 1, "Guest Room G8 (single)"),
+                new SpecialRoom("GH-GST4", "GUEST", 2, 3, "Guest Room G4 (triple)"),
+                new SpecialRoom("GH-GST5", "GUEST", 2, 4, "Guest Room G5 (4-bedded)"),
             }),
 
-            // A Hostel: 2 floors, 141 rooms
+            // A Hostel: 3 floors, 141 rooms (GF:48, 1F:47, 2F:46)
             new HostelRoomPlan("A-HOSTEL", 141, new[]
             {
-                new FloorPlan(0, 35, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(0, 43, "TRIPLE", 3, Amenities: std),
                 new FloorPlan(0,  3, "DOUBLE", 2, Amenities: std),
                 new FloorPlan(0,  2, "ATTACHED", 1, Amenities: std),
-                new FloorPlan(0,  2, "ATTACHED", 1, Block: "New Block", Amenities: std),
-                new FloorPlan(1, 72, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(1, 43, "TRIPLE", 3, Amenities: std),
                 new FloorPlan(1,  2, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(1,  2, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(2, 43, "TRIPLE", 3, Amenities: std),
+                new FloorPlan(2,  2, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(2,  1, "ATTACHED", 1, Amenities: std),
             }, new[]
             {
                 new SpecialRoom("A-WDN", "WARDEN", 0, 1, "Warden Room", true),
-                new SpecialRoom("A-CMN", "SPECIAL", 0, 0, "Common Room"),
-                new SpecialRoom("A-VIS", "GUEST", 0, 1, "Visitors Room"),
-                new SpecialRoom("A-CMP", "SPECIAL", 0, 0, "Computer Room"),
-                new SpecialRoom("A-STD", "SPECIAL", 0, 0, "Study Room"),
             }),
 
             // B Hostel: 3 floors, 141 rooms
@@ -1098,14 +1103,14 @@ public static class HostelDataSeedService
                 new SpecialRoom("C-OFC", "SPECIAL", 0, 0, "Office Room"),
             }),
 
-            // D Hostel: 3 floors, 190 rooms
+            // D Hostel: 3 floors, 190 rooms (GF:60, 1F:66, 2F:64)
             new HostelRoomPlan("D-HOSTEL", 190, new[]
             {
-                new FloorPlan(0, 55, "SINGLE", 1, Amenities: std),
-                new FloorPlan(0,  1, "ATTACHED", 1, Amenities: std),
-                new FloorPlan(1, 63, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0, 58, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0,  2, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(1, 65, "SINGLE", 1, Amenities: std),
                 new FloorPlan(1,  1, "ATTACHED", 1, Amenities: std),
-                new FloorPlan(2, 60, "SINGLE", 1, Amenities: std),
+                new FloorPlan(2, 63, "SINGLE", 1, Amenities: std),
                 new FloorPlan(2,  1, "ATTACHED", 1, Amenities: std),
             }, new[]
             {
@@ -1114,12 +1119,14 @@ public static class HostelDataSeedService
                 new SpecialRoom("D-OFC", "SPECIAL", 0, 0, "Office Room"),
             }),
 
-            // E Hostel: 3 floors, 189 rooms
+            // E Hostel: 3 floors, 189 rooms (GF:57, 1F:66, 2F:66)
             new HostelRoomPlan("E-HOSTEL", 189, new[]
             {
-                new FloorPlan(0, 54, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0, 56, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0,  1, "ATTACHED", 1, Amenities: std),
                 new FloorPlan(1, 65, "SINGLE", 1, Amenities: std),
-                new FloorPlan(2, 65, "SINGLE", 1, Amenities: std),
+                new FloorPlan(1,  1, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(2, 66, "SINGLE", 1, Amenities: std),
             }, new[]
             {
                 new SpecialRoom("E-WDN", "WARDEN", 0, 1, "Warden Room", true),
@@ -1127,31 +1134,34 @@ public static class HostelDataSeedService
                 new SpecialRoom("E-CMN", "SPECIAL", 0, 0, "Common Room"),
             }),
 
-            // F Hostel: 2 buildings, 211 rooms
-            new HostelRoomPlan("F-HOSTEL", 211, new[]
+            // F Hostel: 2 buildings, 210 rooms (F1:104, F2:106)
+            new HostelRoomPlan("F-HOSTEL", 210, new[]
             {
                 new FloorPlan(0, 33, "SINGLE", 1, Block: "F1", Amenities: lan),
-                new FloorPlan(1, 37, "SINGLE", 1, Block: "F1", Amenities: lan),
+                new FloorPlan(1, 36, "SINGLE", 1, Block: "F1", Amenities: lan),
                 new FloorPlan(2, 35, "SINGLE", 1, Block: "F1", Amenities: lan),
                 new FloorPlan(0, 34, "SINGLE", 1, Block: "F2", Amenities: lan),
                 new FloorPlan(1, 36, "SINGLE", 1, Block: "F2", Amenities: lan),
                 new FloorPlan(2, 36, "SINGLE", 1, Block: "F2", Amenities: lan),
             }, new[]
             {
-                new SpecialRoom("F-WDN", "WARDEN", 0, 1, "Warden Room", true),
-                new SpecialRoom("F-SICK", "SPECIAL", 0, 0, "Sick Room"),
-                new SpecialRoom("F-GST1", "GUEST", 0, 2, "Guest Room 1"),
-                new SpecialRoom("F-GST2", "GUEST", 0, 2, "Guest Room 2"),
-                new SpecialRoom("F-OFC", "SPECIAL", 0, 0, "Office Room"),
+                new SpecialRoom("F-WDN", "WARDEN", 0, 1, "Warden Room", true, "F1"),
+                new SpecialRoom("F-STF", "SPECIAL", 0, 0, "Staff Room", Block: "F1"),
+                new SpecialRoom("F-SICK", "SPECIAL", 0, 0, "Sick Room", Block: "F1"),
+                new SpecialRoom("F-OFC", "SPECIAL", 0, 0, "Office Room", Block: "F1"),
+                new SpecialRoom("F-GST1", "GUEST", 2, 2, "Guest Room (F1 2F)", Block: "F1"),
+                new SpecialRoom("F-GST2", "GUEST", 0, 2, "Guest Room (F2 GF)", Block: "F2"),
             }),
 
-            // PG-I: 3 floors, 170 rooms
+            // PG-I: 3 floors, 170 rooms (GF:59, 1F:56, 2F:55)
             new HostelRoomPlan("PG-I", 170, new[]
             {
-                new FloorPlan(0, 56, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0, 58, "SINGLE", 1, Amenities: std),
                 new FloorPlan(0,  1, "ATTACHED", 1, Amenities: std),
                 new FloorPlan(1, 55, "SINGLE", 1, Amenities: std),
-                new FloorPlan(2, 53, "SINGLE", 1, Amenities: std),
+                new FloorPlan(1,  1, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(2, 54, "SINGLE", 1, Amenities: std),
+                new FloorPlan(2,  1, "ATTACHED", 1, Amenities: std),
             }, new[]
             {
                 new SpecialRoom("PG1-WDN", "WARDEN", 0, 1, "Warden Room", true),
@@ -1160,16 +1170,17 @@ public static class HostelDataSeedService
                 new SpecialRoom("PG1-VIS", "GUEST", 0, 1, "Visitors Room"),
             }),
 
-            // PG-II: 3 floors, 129 rooms
+            // PG-II: 3 floors, 129 rooms (GF:42, 1F:44, 2F:43)
             new HostelRoomPlan("PG-II", 129, new[]
             {
-                new FloorPlan(0, 39, "SINGLE", 1, Amenities: std),
-                new FloorPlan(0,  1, "ATTACHED-AC", 1, Amenities: std),
-                new FloorPlan(1, 40, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0, 40, "SINGLE", 1, Amenities: std),
+                new FloorPlan(0,  2, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(1, 41, "SINGLE", 1, Amenities: std),
                 new FloorPlan(1,  1, "ATTACHED-AC", 1, Amenities: std),
                 new FloorPlan(1,  1, "ATTACHED", 1, Amenities: std),
-                new FloorPlan(2, 38, "SINGLE", 1, Amenities: std),
-                new FloorPlan(2,  2, "ATTACHED", 1, Amenities: std),
+                new FloorPlan(2, 41, "SINGLE", 1, Amenities: std),
+                new FloorPlan(2,  1, "ATTACHED-AC", 1, Amenities: std),
+                new FloorPlan(2,  1, "ATTACHED", 1, Amenities: std),
             }, new[]
             {
                 new SpecialRoom("PG2-WDN", "WARDEN", 0, 1, "Warden Room", true),
@@ -1178,20 +1189,43 @@ public static class HostelDataSeedService
                 new SpecialRoom("PG2-GST", "GUEST", 0, 2, "Guest Room"),
             }),
 
-            // MBH-1: 7 floors, 499 rooms
-            new HostelRoomPlan("MBH-1", 499, new[]
+            // MBH-1: 3 blocks, 8 floors each, 435 rooms (B1:149, B2:145, B3:141)
+            new HostelRoomPlan("MBH-1", 435, new[]
             {
-                new FloorPlan(0, 56, "SINGLE", 1, Amenities: std),
-                new FloorPlan(1, 56, "SINGLE", 1, Amenities: std),
-                new FloorPlan(2, 84, "SINGLE", 1, Amenities: std),
-                new FloorPlan(3, 84, "SINGLE", 1, Amenities: std),
-                new FloorPlan(4, 84, "SINGLE", 1, Amenities: std),
-                new FloorPlan(5, 84, "SINGLE", 1, Amenities: std),
-                new FloorPlan(6, 28, "SINGLE", 1, Amenities: std),
-                new FloorPlan(7, 14, "SINGLE", 1, Amenities: std),
+                // Block 1: 149 rooms
+                new FloorPlan(0, 19, "SINGLE", 1, Block: "B1", Amenities: lan),
+                new FloorPlan(1, 19, "SINGLE", 1, Block: "B1", Amenities: lan),
+                new FloorPlan(2, 23, "SINGLE", 1, Block: "B1", Amenities: lan),
+                new FloorPlan(3, 26, "SINGLE", 1, Block: "B1", Amenities: lan),
+                new FloorPlan(4, 28, "SINGLE", 1, Block: "B1", Amenities: lan),
+                new FloorPlan(5, 22, "SINGLE", 1, Block: "B1", Amenities: lan),
+                new FloorPlan(6,  8, "SINGLE", 1, Block: "B1", Amenities: lan),
+                new FloorPlan(7,  4, "SINGLE", 1, Block: "B1", Amenities: lan),
+                // Block 2: 145 rooms
+                new FloorPlan(0, 17, "SINGLE", 1, Block: "B2", Amenities: lan),
+                new FloorPlan(1, 19, "SINGLE", 1, Block: "B2", Amenities: lan),
+                new FloorPlan(2, 23, "SINGLE", 1, Block: "B2", Amenities: lan),
+                new FloorPlan(3, 26, "SINGLE", 1, Block: "B2", Amenities: lan),
+                new FloorPlan(4, 28, "SINGLE", 1, Block: "B2", Amenities: lan),
+                new FloorPlan(5, 22, "SINGLE", 1, Block: "B2", Amenities: lan),
+                new FloorPlan(6,  7, "SINGLE", 1, Block: "B2", Amenities: lan),
+                new FloorPlan(7,  3, "SINGLE", 1, Block: "B2", Amenities: lan),
+                // Block 3: 141 rooms
+                new FloorPlan(0, 13, "SINGLE", 1, Block: "B3", Amenities: lan),
+                new FloorPlan(1, 17, "SINGLE", 1, Block: "B3", Amenities: lan),
+                new FloorPlan(2, 22, "SINGLE", 1, Block: "B3", Amenities: lan),
+                new FloorPlan(2,  4, "ATTACHED", 1, Block: "B3", Amenities: lan),
+                new FloorPlan(3, 27, "SINGLE", 1, Block: "B3", Amenities: lan),
+                new FloorPlan(4, 27, "SINGLE", 1, Block: "B3", Amenities: lan),
+                new FloorPlan(5, 22, "SINGLE", 1, Block: "B3", Amenities: lan),
+                new FloorPlan(6,  7, "SINGLE", 1, Block: "B3", Amenities: lan),
+                new FloorPlan(7,  2, "SINGLE", 1, Block: "B3", Amenities: lan),
             }, new[]
             {
-                new SpecialRoom("MBH1-WDN", "WARDEN", 0, 1, "Warden Room", true),
+                new SpecialRoom("MBH1-WDN", "WARDEN", 0, 1, "Warden Room", true, "B1"),
+                new SpecialRoom("MBH1-B1-CMN1", "SPECIAL", 0, 0, "Common Room 1", Block: "B1"),
+                new SpecialRoom("MBH1-B1-CMN2", "SPECIAL", 0, 0, "Common Room 2", Block: "B1"),
+                new SpecialRoom("MBH1-B3-CMN", "SPECIAL", 3, 0, "Common Room (B3)", Block: "B3"),
             }),
 
             // MBH-2: 7 blocks, 1602 rooms (all double)
@@ -1255,53 +1289,77 @@ public static class HostelDataSeedService
                 new FloorPlan(6, 16, "DOUBLE", 2, Block: "G", Amenities: mhb),
             }, new[]
             {
-                new SpecialRoom("MBH2-D-WDN", "WARDEN", 0, 1, "D Block Warden Room", true, "D"),
-                new SpecialRoom("MBH2-G-WDN", "WARDEN", 0, 1, "G Block Warden Room", true, "G"),
-                new SpecialRoom("MBH2-D-GST", "GUEST", 0, 2, "D Block Guest Room", Block: "D"),
+                new SpecialRoom("MBH2-D-WDN", "WARDEN", 1, 1, "D Block Warden Room", true, "D"),
+                new SpecialRoom("MBH2-G-WDN", "WARDEN", 1, 1, "G Block Warden Room", true, "G"),
+                new SpecialRoom("MBH2-D-GST1", "GUEST", 0, 2, "D Block Guest Room 1", Block: "D"),
+                new SpecialRoom("MBH2-D-GST2", "GUEST", 0, 2, "D Block Guest Room 2", Block: "D"),
+                new SpecialRoom("MBH2-G-SICK", "SPECIAL", 1, 0, "G Block Sick Room", Block: "G"),
+                new SpecialRoom("MBH2-D-DOC", "SPECIAL", 0, 0, "D Block Doctor Consulting Room", Block: "D"),
+                new SpecialRoom("MBH2-B-NURSE", "SPECIAL", 1, 0, "B Block Male Nurse Room", Block: "B"),
             }),
 
-            // LH: 4 blocks, 334 rooms
-            new HostelRoomPlan("LH", 334, new[]
+            // LH: 5 blocks, 345 rooms (B1:44, B2:74, B3:172, B4:48, REC:7)
+            new HostelRoomPlan("LH", 345, new[]
             {
-                // Block I
-                new FloorPlan(0, 11, "SINGLE", 1, Block: "Block-I", Amenities: std),
-                new FloorPlan(1, 14, "SINGLE", 1, Block: "Block-I", Amenities: std),
-                new FloorPlan(2, 14, "SINGLE", 1, Block: "Block-I", Amenities: std),
-                // Block II
-                new FloorPlan(0, 23, "SINGLE", 1, Block: "Block-II", Amenities: std),
-                new FloorPlan(1, 24, "SINGLE", 1, Block: "Block-II", Amenities: std),
-                new FloorPlan(2, 24, "SINGLE", 1, Block: "Block-II", Amenities: std),
-                // Block III
-                new FloorPlan(0, 15, "FOUR-SEATED", 4, Block: "Block-III", Amenities: std),
-                new FloorPlan(1, 20, "FOUR-SEATED", 4, Block: "Block-III", Amenities: std),
-                new FloorPlan(1, 27, "SINGLE", 1, Block: "Block-III", Amenities: std),
-                new FloorPlan(2, 20, "FOUR-SEATED", 4, Block: "Block-III", Amenities: std),
-                new FloorPlan(2, 28, "SINGLE", 1, Block: "Block-III", Amenities: std),
-                new FloorPlan(3, 15, "DOUBLE", 2, Block: "Block-III", Amenities: std),
-                new FloorPlan(3, 36, "SINGLE", 1, Block: "Block-III", Amenities: std),
-                new FloorPlan(3,  1, "TRIPLE", 3, Block: "Block-III", Amenities: std),
-                // Block IV
-                new FloorPlan(1, 8, "SINGLE", 1, Block: "Block-IV", Amenities: std),
-                new FloorPlan(2, 12, "SINGLE", 1, Block: "Block-IV", Amenities: std),
-                new FloorPlan(3, 12, "SINGLE", 1, Block: "Block-IV", Amenities: std),
+                // Block 1: Double + Four-Seated (44 rooms)
+                new FloorPlan(0,  3, "DOUBLE", 2, Block: "B1", Amenities: std),
+                new FloorPlan(0,  8, "FOUR-SEATED", 4, Block: "B1", Amenities: std),
+                new FloorPlan(1,  6, "DOUBLE", 2, Block: "B1", Amenities: std),
+                new FloorPlan(1,  1, "TRIPLE", 3, Block: "B1", Amenities: std),
+                new FloorPlan(1,  7, "FOUR-SEATED", 4, Block: "B1", Amenities: std),
+                new FloorPlan(2,  6, "DOUBLE", 2, Block: "B1", Amenities: std),
+                new FloorPlan(2,  8, "FOUR-SEATED", 4, Block: "B1", Amenities: std),
+                // Block 2: Single (74 rooms)
+                new FloorPlan(0, 23, "SINGLE", 1, Block: "B2", Amenities: std),
+                new FloorPlan(1, 24, "SINGLE", 1, Block: "B2", Amenities: std),
+                new FloorPlan(2, 25, "SINGLE", 1, Block: "B2", Amenities: std),
+                // Block 3: Single + mixed (172 rooms)
+                new FloorPlan(0, 15, "SINGLE", 1, Block: "B3", Amenities: std),
+                new FloorPlan(1, 47, "SINGLE", 1, Block: "B3", Amenities: std),
+                new FloorPlan(2, 48, "SINGLE", 1, Block: "B3", Amenities: std),
+                new FloorPlan(3, 52, "SINGLE", 1, Block: "B3", Amenities: std),
+                // Block 4: Four-Seated (48 rooms)
+                new FloorPlan(1,  8, "FOUR-SEATED", 4, Block: "B4", Amenities: std),
+                new FloorPlan(2, 12, "FOUR-SEATED", 4, Block: "B4", Amenities: std),
+                new FloorPlan(3, 12, "FOUR-SEATED", 4, Block: "B4", Amenities: std),
             }, new[]
             {
-                new SpecialRoom("LH-WDN", "WARDEN", 0, 1, "Warden Room", true),
-                new SpecialRoom("LH-GST1", "GUEST", 0, 2, "Guest Room 1"),
-                new SpecialRoom("LH-GST2", "GUEST", 0, 2, "Guest Room 2"),
-                new SpecialRoom("LH-GST3", "GUEST", 0, 2, "Guest Room 3"),
-                new SpecialRoom("LH-LIB", "SPECIAL", 0, 0, "Library"),
-                new SpecialRoom("LH-CMN", "SPECIAL", 0, 0, "Common Room"),
-                new SpecialRoom("LH-CMP", "SPECIAL", 0, 0, "Computer Room"),
+                new SpecialRoom("LH-B1-OFC", "SPECIAL", 0, 0, "Office Room (B1)", Block: "B1"),
+                new SpecialRoom("LH-B1-RT", "SPECIAL", 0, 0, "RT Room (B1)", Block: "B1"),
+                new SpecialRoom("LH-B1-CMN", "SPECIAL", 1, 0, "Common Room (B1)", Block: "B1"),
+                new SpecialRoom("LH-B1-TV", "SPECIAL", 1, 0, "TV Room (B1)", Block: "B1"),
+                new SpecialRoom("LH-B1-CMP", "SPECIAL", 2, 0, "Computer Room (B1)", Block: "B1"),
+                new SpecialRoom("LH-B2-SICK", "SPECIAL", 0, 0, "Sick Room (B2)", Block: "B2"),
+                new SpecialRoom("LH-B2-RT", "SPECIAL", 1, 0, "RT Room (B2)", Block: "B2"),
+                new SpecialRoom("LH-B3-DORM", "SPECIAL", 0, 8, "Dormitory (8-seated, B3)", Block: "B3"),
+                new SpecialRoom("LH-B3-CMP", "SPECIAL", 0, 0, "Computer Room (B3)", Block: "B3"),
+                new SpecialRoom("LH-B3-ELEC", "SPECIAL", 0, 0, "Electrical Room (B3)", Block: "B3"),
+                new SpecialRoom("LH-B3-SICK", "SPECIAL", 1, 0, "Sick Room (B3)", Block: "B3"),
+                new SpecialRoom("LH-B3-OFC", "SPECIAL", 1, 0, "Office Room (B3)", Block: "B3"),
+                new SpecialRoom("LH-B3-LIB", "SPECIAL", 2, 0, "Library (B3)", Block: "B3"),
+                new SpecialRoom("LH-B4-STR", "SPECIAL", 0, 0, "Store Room (B4)", Block: "B4"),
+                new SpecialRoom("LH-B4-LAUN", "SPECIAL", 0, 0, "Laundry (B4)", Block: "B4"),
+                new SpecialRoom("LH-WDN", "WARDEN", 1, 1, "Warden Room (B4)", true, "B4"),
+                new SpecialRoom("LH-B4-GST1", "GUEST", 1, 2, "Guest Room 1 (B4)", Block: "B4"),
+                new SpecialRoom("LH-B4-GST2", "GUEST", 1, 2, "Guest Room 2 (B4)", Block: "B4"),
+                new SpecialRoom("LH-B4-GST3", "GUEST", 1, 2, "Guest Room 3 (B4)", Block: "B4"),
+                new SpecialRoom("LH-B4-OFC", "SPECIAL", 1, 0, "Office Room (B4)", Block: "B4"),
+                new SpecialRoom("LH-B4-CONV", "SPECIAL", 1, 0, "Convener Office (B4)", Block: "B4"),
+                new SpecialRoom("LH-B4-STF", "SPECIAL", 1, 0, "Staff Room (B4)", Block: "B4"),
+                new SpecialRoom("LH-B4-SICK", "SPECIAL", 1, 0, "Sick Room (B4)", Block: "B4"),
+                new SpecialRoom("LH-REC-GYM", "SPECIAL", 0, 0, "GYM (Recreation)", Block: "REC"),
+                new SpecialRoom("LH-REC-TT", "SPECIAL", 1, 0, "Table Tennis (Recreation)", Block: "REC"),
+                new SpecialRoom("LH-REC-CARROM", "SPECIAL", 1, 0, "Carrom Board (Recreation)", Block: "REC"),
+                new SpecialRoom("LH-REC-CHESS", "SPECIAL", 1, 0, "Chess Room (Recreation)", Block: "REC"),
             }),
 
-            // MHL: 9 floors, 516 rooms (double)
+            // MHL: 9 floors, 516 rooms (494 student double + 22 special)
             new HostelRoomPlan("MHL", 516, new[]
             {
-                new FloorPlan(0, 37, "DOUBLE", 2, Amenities: std),
-                new FloorPlan(1, 58, "DOUBLE", 2, Amenities: std),
-                new FloorPlan(2, 60, "DOUBLE", 2, Amenities: std),
-                new FloorPlan(3, 65, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(0, 36, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(1, 54, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(2, 58, "DOUBLE", 2, Amenities: std),
+                new FloorPlan(3, 66, "DOUBLE", 2, Amenities: std),
                 new FloorPlan(4, 66, "DOUBLE", 2, Amenities: std),
                 new FloorPlan(5, 66, "DOUBLE", 2, Amenities: std),
                 new FloorPlan(6, 66, "DOUBLE", 2, Amenities: std),
@@ -1309,47 +1367,73 @@ public static class HostelDataSeedService
                 new FloorPlan(8, 16, "DOUBLE", 2, Amenities: std),
             }, new[]
             {
-                new SpecialRoom("MHL-SICK1", "SPECIAL", 0, 0, "Sick Room 1"),
-                new SpecialRoom("MHL-SICK2", "SPECIAL", 0, 0, "Sick Room 2"),
-                new SpecialRoom("MHL-SICK3", "SPECIAL", 0, 0, "Sick Room 3"),
-                new SpecialRoom("MHL-GST1", "GUEST", 0, 2, "Guest Room 1"),
-                new SpecialRoom("MHL-GST2", "GUEST", 0, 2, "Guest Room 2"),
-                new SpecialRoom("MHL-GST3", "GUEST", 0, 2, "Guest Room 3"),
-                new SpecialRoom("MHL-GST-AC", "GUEST-AC", 0, 2, "Guest Room AC"),
-                new SpecialRoom("MHL-CMP", "SPECIAL", 0, 0, "Computer Room"),
-                new SpecialRoom("MHL-CMN", "SPECIAL", 0, 0, "Common Room"),
+                // GF special (4): store + 3 office
+                new SpecialRoom("MHL-STR-GF", "SPECIAL", 0, 0, "Store Room (GF)"),
+                new SpecialRoom("MHL-OFC1", "SPECIAL", 0, 0, "Office Room 1"),
+                new SpecialRoom("MHL-OFC2", "SPECIAL", 0, 0, "Office Room 2"),
+                new SpecialRoom("MHL-OFC3", "SPECIAL", 0, 0, "Office Room 3"),
+                // 1F special (8): 3 sick + 1 store + 1 elec + 3 guest
+                new SpecialRoom("MHL-SICK1", "SPECIAL", 1, 2, "Sick Room 1"),
+                new SpecialRoom("MHL-SICK2", "SPECIAL", 1, 2, "Sick Room 2"),
+                new SpecialRoom("MHL-SICK3", "SPECIAL", 1, 2, "Sick Room 3"),
+                new SpecialRoom("MHL-STR-1F", "SPECIAL", 1, 0, "Store Room (1F)"),
+                new SpecialRoom("MHL-ELEC", "SPECIAL", 1, 0, "Electrical Room"),
+                new SpecialRoom("MHL-GST1", "GUEST", 1, 4, "Guest Room 1 (4-seated)"),
+                new SpecialRoom("MHL-GST2", "GUEST", 1, 4, "Guest Room 2 (4-seated)"),
+                new SpecialRoom("MHL-GST3", "GUEST", 1, 2, "Guest Room 3 (2-seated)"),
+                // 2F special (5): 4 guest + 1 store
+                new SpecialRoom("MHL-GST4", "GUEST", 2, 2, "Guest Room 4 (2-seated)"),
+                new SpecialRoom("MHL-GST5", "GUEST", 2, 2, "Guest Room 5 (2-seated)"),
+                new SpecialRoom("MHL-GST6", "GUEST", 2, 4, "Guest Room 6 (4-seated)"),
+                new SpecialRoom("MHL-GST7", "GUEST", 2, 4, "Guest Room 7 (4-seated)"),
+                new SpecialRoom("MHL-STR-2F", "SPECIAL", 2, 0, "Store Room (2F)"),
+                // 3F-7F: 1 store each (5 total)
+                new SpecialRoom("MHL-STR-3F", "SPECIAL", 3, 0, "Store Room (3F)"),
+                new SpecialRoom("MHL-STR-4F", "SPECIAL", 4, 0, "Store Room (4F)"),
+                new SpecialRoom("MHL-STR-5F", "SPECIAL", 5, 0, "Store Room (5F)"),
+                new SpecialRoom("MHL-STR-6F", "SPECIAL", 6, 0, "Store Room (6F)"),
+                new SpecialRoom("MHL-STR-7F", "SPECIAL", 7, 0, "Store Room (7F)"),
             }),
 
-            // MBA Hostel: 3 blocks + entrance, 225 rooms
-            new HostelRoomPlan("MBA-HOSTEL", 225, new[]
+            // MBA Hostel: 4 buildings (Entrance:19, A:64, B:64, C:72), 219 rooms
+            new HostelRoomPlan("MBA-HOSTEL", 219, new[]
             {
-                // Block A
-                new FloorPlan(0, 16, "DOUBLE", 2, Block: "A", Amenities: std),
+                // A Block: GF=laundry (0 rooms), F1-F3=double 16/floor, F4=single 16 (intl)
                 new FloorPlan(1, 16, "DOUBLE", 2, Block: "A", Amenities: std),
                 new FloorPlan(2, 16, "DOUBLE", 2, Block: "A", Amenities: std),
                 new FloorPlan(3, 16, "DOUBLE", 2, Block: "A", Amenities: std),
-                // Block B
+                new FloorPlan(4, 16, "SINGLE", 1, Block: "A", Amenities: std),
+                // B Block: 4 floors x 16 double
                 new FloorPlan(0, 16, "DOUBLE", 2, Block: "B", Amenities: std),
                 new FloorPlan(1, 16, "DOUBLE", 2, Block: "B", Amenities: std),
                 new FloorPlan(2, 16, "DOUBLE", 2, Block: "B", Amenities: std),
                 new FloorPlan(3, 16, "DOUBLE", 2, Block: "B", Amenities: std),
-                // Block C
-                new FloorPlan(0, 14, "DOUBLE", 2, Block: "C", Amenities: std),
-                new FloorPlan(0,  4, "ATTACHED", 2, Block: "C", Amenities: std),
-                new FloorPlan(1, 14, "DOUBLE", 2, Block: "C", Amenities: std),
-                new FloorPlan(1,  4, "ATTACHED", 2, Block: "C", Amenities: std),
+                // C Block: 4 floors x 18 double
+                new FloorPlan(0, 18, "DOUBLE", 2, Block: "C", Amenities: std),
+                new FloorPlan(1, 18, "DOUBLE", 2, Block: "C", Amenities: std),
                 new FloorPlan(2, 18, "DOUBLE", 2, Block: "C", Amenities: std),
                 new FloorPlan(3, 18, "DOUBLE", 2, Block: "C", Amenities: std),
-                // Entrance / International
-                new FloorPlan(0, 15, "ATTACHED-AC", 1, Block: "Intl", Amenities: std),
-                new FloorPlan(0,  1, "GUEST-AC", 2, Block: "Entrance", Amenities: std),
+                // Entrance Building: 1F guest rooms
+                new FloorPlan(1, 10, "GUEST", 2, Block: "ENT", Amenities: std),
             }, new[]
             {
-                new SpecialRoom("MBA-WDN", "WARDEN", 0, 1, "Warden Room", true),
-                new SpecialRoom("MBA-CMN", "SPECIAL", 0, 0, "Common Room"),
-                new SpecialRoom("MBA-STD", "SPECIAL", 0, 0, "Study Room"),
-                new SpecialRoom("MBA-REC", "SPECIAL", 0, 0, "Recreation Room"),
-                new SpecialRoom("MBA-MESS", "SPECIAL", 0, 0, "Mess"),
+                // Entrance GF
+                new SpecialRoom("MBA-MESS", "SPECIAL", 0, 0, "Mess", Block: "ENT"),
+                new SpecialRoom("MBA-STR-GF", "SPECIAL", 0, 0, "Store Room", Block: "ENT"),
+                // Entrance 1F
+                new SpecialRoom("MBA-WDN", "WARDEN", 1, 1, "Warden Room", true, "ENT"),
+                new SpecialRoom("MBA-OFC", "SPECIAL", 1, 0, "Office Room", Block: "ENT"),
+                new SpecialRoom("MBA-STF", "SPECIAL", 1, 0, "Staff Room", Block: "ENT"),
+                // Entrance 2F
+                new SpecialRoom("MBA-STD", "SPECIAL", 2, 0, "Study Room", Block: "ENT"),
+                new SpecialRoom("MBA-REC", "SPECIAL", 2, 0, "Recreation Room", Block: "ENT"),
+                new SpecialRoom("MBA-STR-2F", "SPECIAL", 2, 0, "Store Room (2F)", Block: "ENT"),
+                new SpecialRoom("MBA-CMN", "SPECIAL", 2, 0, "Common Room", Block: "ENT"),
+                // A Block
+                new SpecialRoom("MBA-A-LAUN", "SPECIAL", 0, 0, "Laundry/Drying Area", Block: "A"),
+                new SpecialRoom("MBA-A-SICK1", "SPECIAL", 1, 0, "Sick Room 1 (A)", Block: "A"),
+                new SpecialRoom("MBA-A-SICK2", "SPECIAL", 1, 0, "Sick Room 2 (A)", Block: "A"),
+                new SpecialRoom("MBA-A-KITCHEN", "SPECIAL", 4, 0, "Kitchen (International)", Block: "A"),
             }),
         };
     }
