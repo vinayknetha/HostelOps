@@ -807,7 +807,7 @@ const RoomsPage: React.FC = () => {
           roomTypeId: r.roomTypeId || r.roomtypeid,
           roomTypeName: r.roomType?.typeName || r.roomType?.name || r.RoomType?.Name || r.roomTypeName || r.roomtypename || 'Standard',
           floorNumber: r.floorNumber || r.floornumber || r.floor || 1,
-          capacity: r.bedCount || r.bedcount || 2,
+          capacity: Number(r.bedCount || r.bedcount) || 2,
           status: r.status || r.Status || 'Available',
           amenities: r.amenities ? (Array.isArray(r.amenities) ? r.amenities : r.amenities.split(',').map((a: string) => a.trim())) : ['WiFi', 'AC'],
           basePrice: parseFloat(r.dailyRate ?? r.roomType?.basePrice) || 0,

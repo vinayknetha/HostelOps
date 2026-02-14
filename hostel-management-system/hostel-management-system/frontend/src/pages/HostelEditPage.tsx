@@ -140,10 +140,10 @@ const HostelEditPage: React.FC = () => {
       // Calculate room statistics from rooms data
       const rooms = Array.isArray(roomsData) ? roomsData : [];
       const totalRooms = rooms.length;
-      const totalBeds = rooms.reduce((sum: number, r: any) => sum + (r.bedCount || r.capacity || 0), 0);
-      const singleRooms = rooms.filter((r: any) => (r.bedCount || r.capacity || 0) === 1).length;
-      const doubleRooms = rooms.filter((r: any) => (r.bedCount || r.capacity || 0) === 2).length;
-      const tripleRooms = rooms.filter((r: any) => (r.bedCount || r.capacity || 0) >= 3).length;
+      const totalBeds = rooms.reduce((sum: number, r: any) => sum + (Number(r.bedCount || r.capacity) || 0), 0);
+      const singleRooms = rooms.filter((r: any) => (Number(r.bedCount || r.capacity) || 0) === 1).length;
+      const doubleRooms = rooms.filter((r: any) => (Number(r.bedCount || r.capacity) || 0) === 2).length;
+      const tripleRooms = rooms.filter((r: any) => (Number(r.bedCount || r.capacity) || 0) >= 3).length;
       const uniqueFloors = [...new Set(rooms.map((r: any) => r.floor || r.floorNumber || 0))];
       const numberOfFloors = uniqueFloors.length; // Use actual count of unique floors
       
@@ -178,7 +178,8 @@ const HostelEditPage: React.FC = () => {
           isActive: b.isActive ?? true,
           floors: (b.floors || []).map((f: any) => ({
             id: f.id, buildingId: f.buildingId, floorNumber: f.floorNumber,
-            floorName: f.floorName, displayOrder: f.displayOrder ?? 0, isActive: f.isActive ?? true,
+            floorName: f.floorName, roomCount: f.roomCount ?? 0, bedCount: f.bedCount ?? 0,
+            displayOrder: f.displayOrder ?? 0, isActive: f.isActive ?? true,
           })),
         })),
         buildingCount: hostelData.buildingCount || (Array.isArray(buildingsData) ? buildingsData.length : 0),
@@ -188,6 +189,8 @@ const HostelEditPage: React.FC = () => {
           buildingId: f.buildingId,
           floorNumber: f.floorNumber,
           floorName: f.floorName,
+          roomCount: f.roomCount ?? 0,
+          bedCount: f.bedCount ?? 0,
           displayOrder: f.displayOrder ?? 0,
           isActive: f.isActive ?? true,
         })),

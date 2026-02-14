@@ -341,7 +341,7 @@ const HostelsPage: React.FC = () => {
             totalBeds: Number(h.totalBeds || h.totalbeds) || 0,
             singleRooms: 0,
             doubleRooms: 0,
-            tripleRooms: h.totalRooms || h.totalrooms || 0,
+            tripleRooms: Number(h.totalRooms || h.totalrooms) || 0,
             buildings: [],
             buildingCount: h.buildingCount || 0,
             floors: [],
