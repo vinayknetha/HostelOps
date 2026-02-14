@@ -291,11 +291,6 @@ const HostelDetailPage: React.FC = () => {
                         <p className="text-sm text-neutral-500">{building.buildingCode || hostel.hostelCode}</p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 text-xs">
-                      <Badge variant="info" size="sm">{building.totalRooms} Rooms</Badge>
-                      <Badge variant="neutral" size="sm">{building.totalBeds} Beds</Badge>
-                      <Badge variant="success" size="sm">{floorCount} Floors</Badge>
-                    </div>
                   </div>
 
                   <div className="relative pl-4 space-y-2">
@@ -335,6 +330,21 @@ const HostelDetailPage: React.FC = () => {
                       </div>
                     );
                     })}
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-3 mt-4 pt-3 border-t border-neutral-200 dark:border-neutral-700">
+                    <div className="text-center">
+                      <p className="text-lg font-bold text-neutral-900 dark:text-white">{floorCount}</p>
+                      <p className="text-xs text-neutral-500">Floors</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-lg font-bold text-neutral-900 dark:text-white">{building.totalRooms}</p>
+                      <p className="text-xs text-neutral-500">Rooms</p>
+                    </div>
+                    <div className="text-center">
+                      <p className="text-lg font-bold text-neutral-900 dark:text-white">{building.totalBeds}</p>
+                      <p className="text-xs text-neutral-500">Beds</p>
+                    </div>
                   </div>
                 </CardContent>
               </Card>
@@ -547,7 +557,7 @@ const BuildingsAndFloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) =>
                   <p className="text-sm text-neutral-400 text-center py-4">No floors configured for this building</p>
                 ) : (
                   <div className="space-y-2">
-                    {floors.map((floor: any) => (
+                    {[...floors].sort((a: any, b: any) => b.floorNumber - a.floorNumber).map((floor: any) => (
                       <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
                         <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
                           <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>

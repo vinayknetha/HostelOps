@@ -628,7 +628,7 @@ export const _FloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
 
   return (
     <div className="space-y-2">
-      {floors.map((floor) => (
+      {[...floors].sort((a, b) => b.floorNumber - a.floorNumber).map((floor) => (
         <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
           <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
             <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>

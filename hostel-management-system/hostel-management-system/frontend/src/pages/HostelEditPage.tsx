@@ -99,10 +99,9 @@ const HostelEditPage: React.FC = () => {
     if (!id) return;
     setIsLoading(true);
     try {
-      const [hostelRes, galleryRes, roomsRes, noticesRes, floorsRes, buildingsRes] = await Promise.all([
+      const [hostelRes, galleryRes, noticesRes, floorsRes, buildingsRes] = await Promise.all([
         authFetch(`/api/v1/hostels/${id}`),
         authFetch(`/api/v1/hostels/${id}/gallery`),
-        authFetch(`/api/v1/rooms?hostelId=${id}&pageSize=100`),
         authFetch(`/api/v1/hostels/${id}/notices`),
         authFetch(`/api/v1/hostels/${id}/floors`),
         authFetch(`/api/v1/hostels/${id}/buildings-with-floors`),
@@ -115,8 +114,6 @@ const HostelEditPage: React.FC = () => {
       const galleryData = galleryJson?.data || galleryJson || [];
       console.log('Gallery API response:', galleryJson);
       console.log('Gallery data extracted:', galleryData);
-      const roomsJson = roomsRes.ok ? await roomsRes.json() : null;
-      const roomsData = roomsJson?.data || [];
       const noticesJson = noticesRes.ok ? await noticesRes.json() : null;
       const noticesData = noticesJson?.data || noticesJson || [];
       const floorsJson = floorsRes.ok ? await floorsRes.json() : null;
@@ -137,15 +134,15 @@ const HostelEditPage: React.FC = () => {
         category: img.category || 'Exterior',
       }));
 
-      // Calculate room statistics from rooms data
-      const rooms = Array.isArray(roomsData) ? roomsData : [];
-      const totalRooms = rooms.length;
-      const totalBeds = rooms.reduce((sum: number, r: any) => sum + (Number(r.bedCount || r.capacity) || 0), 0);
-      const singleRooms = rooms.filter((r: any) => (Number(r.bedCount || r.capacity) || 0) === 1).length;
-      const doubleRooms = rooms.filter((r: any) => (Number(r.bedCount || r.capacity) || 0) === 2).length;
-      const tripleRooms = rooms.filter((r: any) => (Number(r.bedCount || r.capacity) || 0) >= 3).length;
-      const uniqueFloors = [...new Set(rooms.map((r: any) => r.floor || r.floorNumber || 0))];
-      const numberOfFloors = uniqueFloors.length; // Use actual count of unique floors
+      // Use hostel-level totals (from hostels table) as source of truth
+      // The rooms table may not have all individual room records seeded
+      const hostelTotalRooms = Number(hostelData.totalRooms || hostelData.totalrooms) || 0;
+      const hostelTotalBeds = Number(hostelData.totalBeds || hostelData.totalbeds) || 0;
+
+      // Compute floor count from buildings-with-floors data
+      const buildingsFloors = (Array.isArray(buildingsData) ? buildingsData : []);
+      const allFloors = buildingsFloors.flatMap((b: any) => b.floors || []);
+      const numberOfFloors = allFloors.length || (Array.isArray(floorsData) ? floorsData : []).length;
       
       // Map API response (camelCase) to component state
       setHostel({
@@ -164,11 +161,11 @@ const HostelEditPage: React.FC = () => {
         numberOfFloors: numberOfFloors,
         yearEstablished: hostelData.yearEstablished || null,
         address: hostelData.address || '',
-        totalRooms: totalRooms,
-        totalBeds: totalBeds,
-        singleRooms: singleRooms,
-        doubleRooms: doubleRooms,
-        tripleRooms: tripleRooms,
+        totalRooms: hostelTotalRooms,
+        totalBeds: hostelTotalBeds,
+        singleRooms: 0,
+        doubleRooms: 0,
+        tripleRooms: 0,
         buildings: (Array.isArray(buildingsData) ? buildingsData : []).map((b: any) => ({
           id: b.id, hostelId: b.hostelId, buildingName: b.buildingName,
           buildingCode: b.buildingCode, description: b.description,
@@ -717,7 +714,9 @@ const BuildingsFloorsEditTab: React.FC<TabProps> = ({ hostel, updateField }) => 
                 </div>
               ) : (
                 <div className="space-y-2">
-                  {floors.map((floor, fi) => (
+                  {[...floors].sort((a, b) => (b.floorNumber) - (a.floorNumber)).map((floor, _fi) => {
+                    const fi = floors.indexOf(floor);
+                    return (
                     <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
                       <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
                         <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>
@@ -733,7 +732,8 @@ const BuildingsFloorsEditTab: React.FC<TabProps> = ({ hostel, updateField }) => 
                         <Icons.Trash2 className="w-4 h-4" />
                       </button>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
