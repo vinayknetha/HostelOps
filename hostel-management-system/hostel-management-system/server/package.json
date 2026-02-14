@@ -7,7 +7,11 @@
     "start": "tsx index.ts",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:coverage": "vitest run --coverage"
+    "test:coverage": "vitest run --coverage",
+    "db:migrate": "tsx migrate.ts",
+    "db:migrate:status": "tsx migrate.ts --status",
+    "db:migrate:dry-run": "tsx migrate.ts --dry-run",
+    "db:migrate:create": "tsx create-migration.ts"
   },
   "dependencies": {
     "@google-cloud/storage": "^7.0.0",

@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
+import fs from 'fs';
+import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { Pool } from 'pg';
 import { registerObjectStorageRoutes } from './replit_integrations/object_storage';
@@ -335,8 +337,74 @@ async function migrateExistingHostelsToBuildings() {
   }
 }
 
+// Run pending SQL migrations from server/migrations/
+async function runPendingMigrations() {
+  const migrationsDir = path.join(__dirname, 'migrations');
+  const migrationPattern = /^\d{3}_.*\.sql$/;
+
+  try {
+    // Ensure tracking table exists
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        id SERIAL PRIMARY KEY,
+        version VARCHAR(255) NOT NULL UNIQUE,
+        filename VARCHAR(255) NOT NULL,
+        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        checksum VARCHAR(64)
+      );
+    `);
+
+    if (!fs.existsSync(migrationsDir)) return;
+
+    const files = fs.readdirSync(migrationsDir)
+      .filter(f => migrationPattern.test(f))
+      .sort();
+
+    if (files.length === 0) return;
+
+    const applied = await pool.query('SELECT version FROM schema_migrations');
+    const appliedSet = new Set(applied.rows.map((r: any) => r.version));
+
+    const pending = files.filter(f => !appliedSet.has(f.replace(/\.sql$/, '')));
+    if (pending.length === 0) return;
+
+    console.log(`[migrate] ${pending.length} pending migration(s)...`);
+
+    for (const file of pending) {
+      const filePath = path.join(migrationsDir, file);
+      const sql = fs.readFileSync(filePath, 'utf-8');
+      const checksum = crypto.createHash('sha256').update(sql).digest('hex');
+      const version = file.replace(/\.sql$/, '');
+
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query(sql);
+        await client.query(
+          'INSERT INTO schema_migrations (version, filename, checksum) VALUES ($1, $2, $3)',
+          [version, file, checksum]
+        );
+        await client.query('COMMIT');
+        console.log(`[migrate] Applied: ${file}`);
+      } catch (error) {
+        await client.query('ROLLBACK');
+        console.error(`[migrate] FAILED: ${file}`, error);
+        return; // Stop on first failure but don't crash the server
+      } finally {
+        client.release();
+      }
+    }
+
+    console.log('[migrate] All migrations applied.');
+  } catch (error) {
+    console.error('[migrate] Error running migrations:', error);
+  }
+}
+
 // Run schema sync on startup
-ensureSchema().then(() => migrateExistingHostelsToBuildings());
+ensureSchema()
+  .then(() => migrateExistingHostelsToBuildings())
+  .then(() => runPendingMigrations());
 
 // Debug endpoint to check table schema - development only
 if (process.env.NODE_ENV === 'development') {
