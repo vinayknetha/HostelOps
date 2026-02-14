@@ -73,12 +73,13 @@ const HostelDetailPage: React.FC = () => {
             id: b.id, hostelId: b.hostelId, buildingName: b.buildingName,
             buildingCode: b.buildingCode, description: b.description,
             buildingType: b.buildingType, yearEstablished: b.yearEstablished,
-            totalRooms: b.totalRooms || b.totalrooms || 0, totalBeds: b.totalBeds || b.totalbeds || 0,
+            totalRooms: Number(b.totalRooms || b.totalrooms) || 0, totalBeds: Number(b.totalBeds || b.totalbeds) || 0,
             floorCount: b.floorCount || 0, displayOrder: b.displayOrder ?? 0,
             isActive: b.isActive ?? true,
             floors: (b.floors || []).map((f: any) => ({
               id: f.id, buildingId: f.buildingId, floorNumber: f.floorNumber,
-              floorName: f.floorName, displayOrder: f.displayOrder ?? 0, isActive: f.isActive ?? true,
+              floorName: f.floorName, roomCount: Number(f.roomCount) || 0, bedCount: Number(f.bedCount) || 0,
+              displayOrder: f.displayOrder ?? 0, isActive: f.isActive ?? true,
             })),
           }));
         }
@@ -99,11 +100,11 @@ const HostelDetailPage: React.FC = () => {
           numberOfFloors: floorsCount,
           yearEstablished: 1965,
           address: h.address || 'NIT Campus, Kozhikode - 673601',
-          totalRooms: h.totalRooms || h.totalrooms || 0,
-          totalBeds: h.totalBeds || h.totalbeds || 0,
+          totalRooms: Number(h.totalRooms || h.totalrooms) || 0,
+          totalBeds: Number(h.totalBeds || h.totalbeds) || 0,
           singleRooms: 0,
           doubleRooms: 0,
-          tripleRooms: h.totalRooms || h.totalrooms || 0,
+          tripleRooms: 0,
           buildings: buildingsArr,
           buildingCount: h.buildingCount || buildingsArr.length,
           floors: floorsArr,
@@ -262,19 +263,8 @@ const HostelDetailPage: React.FC = () => {
             } as HostelBuilding,
           ];
 
-          const distributeCounts = (total: number, count: number) => {
-            const safeCount = Math.max(1, count);
-            const base = Math.floor(total / safeCount);
-            const remainder = total % safeCount;
-            return Array.from({ length: safeCount }, (_, i) => base + (i < remainder ? 1 : 0));
-          };
-
           return buildingList.map((building) => {
             const floorCount = building.floors.length || building.floorCount || hostel.numberOfFloors || 1;
-            const floorRooms = distributeCounts(building.totalRooms || 0, floorCount);
-            const singleRooms = distributeCounts(hostel.singleRooms || 0, floorCount);
-            const doubleRooms = distributeCounts(hostel.doubleRooms || 0, floorCount);
-            const tripleRooms = distributeCounts(hostel.tripleRooms || 0, floorCount);
 
             const floors = building.floors.length > 0
               ? [...building.floors].sort((a, b) => (b.displayOrder ?? b.floorNumber) - (a.displayOrder ?? a.floorNumber))
@@ -282,6 +272,8 @@ const HostelDetailPage: React.FC = () => {
                   id: `${building.id}-floor-${i}`,
                   floorNumber: i,
                   floorName: i === 0 ? 'Ground Floor' : `Floor ${i}`,
+                  roomCount: 0,
+                  bedCount: 0,
                   displayOrder: i,
                   isActive: true,
                 })).sort((a, b) => (b.displayOrder ?? b.floorNumber) - (a.displayOrder ?? a.floorNumber));
@@ -308,7 +300,7 @@ const HostelDetailPage: React.FC = () => {
 
                   <div className="relative pl-4 space-y-2">
                     <div className="absolute left-1 top-0 bottom-0 w-1 rounded-full bg-neutral-200 dark:bg-neutral-700" />
-                    {floors.map((floor, index) => {
+                    {floors.map((floor) => {
                       const floorNumber = floor.floorNumber ?? 0;
                       const lowerName = (floor.floorName || '').toLowerCase();
                       const isGround = floorNumber === 0 || lowerName.includes('ground');
@@ -331,19 +323,14 @@ const HostelDetailPage: React.FC = () => {
                               <p className="text-xs text-neutral-500">{floorLevel}</p>
                             </div>
                           </div>
-                          <span className="text-base font-bold text-neutral-900 dark:text-white">{floorRooms[index] ?? 0} Rooms</span>
-                        </div>
-
-                        <div className="flex flex-wrap gap-1 text-[11px]">
-                          <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
-                            Single: {singleRooms[index] ?? 0}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-green-50 text-green-700 dark:bg-green-900/30 dark:text-green-300">
-                            Double: {doubleRooms[index] ?? 0}
-                          </span>
-                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
-                            Triple: {tripleRooms[index] ?? 0}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            {(floor.roomCount ?? 0) > 0 && (
+                              <span className="text-sm font-bold text-neutral-900 dark:text-white">{floor.roomCount} Rooms</span>
+                            )}
+                            {(floor.bedCount ?? 0) > 0 && (
+                              <span className="text-xs text-neutral-500">{floor.bedCount} Beds</span>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );

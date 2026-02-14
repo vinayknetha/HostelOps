@@ -30,8 +30,8 @@ export interface HostelFloor {
   buildingId?: string;
   floorNumber: number;
   floorName: string;
-  roomCount: number;
-  bedCount: number;
+  roomCount?: number;
+  bedCount?: number;
   displayOrder: number;
   isActive: boolean;
 }
