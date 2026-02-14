@@ -2,6 +2,7 @@
 -- NITC Hostel Management System - Complete Database Schema
 -- PostgreSQL (Neon) - Production Schema
 -- All tables match the live Neon database
+-- Source of truth: server/migrations/001_initial_schema.sql
 -- =====================================================
 
 -- =====================================================
@@ -15,6 +16,8 @@ CREATE TABLE IF NOT EXISTS tenants (
     subdomain VARCHAR(100) UNIQUE,
     logourl VARCHAR(500),
     primarycolor VARCHAR(20),
+    secondarycolor TEXT,
+    domain TEXT,
     contactemail VARCHAR(200),
     contactphone VARCHAR(20),
     address VARCHAR(500),
@@ -125,16 +128,28 @@ CREATE TABLE IF NOT EXISTS hostels (
     UNIQUE (tenantid, hostelcode)
 );
 
--- Add hostelid FK back to users (circular reference, deferred)
-DO $$ BEGIN
-    IF NOT EXISTS (
-        SELECT 1 FROM information_schema.table_constraints
-        WHERE constraint_name = 'fk_users_hostel' AND table_name = 'users'
-    ) THEN
-        ALTER TABLE users ADD CONSTRAINT fk_users_hostel
-            FOREIGN KEY (hostelid) REFERENCES hostels(hostelid) ON DELETE SET NULL;
-    END IF;
-END $$;
+-- Circular FK: users.hostelid -> hostels.hostelid (added after both tables exist)
+-- ALTER TABLE users ADD CONSTRAINT fk_users_hostel
+--     FOREIGN KEY (hostelid) REFERENCES hostels(hostelid) ON DELETE SET NULL;
+
+CREATE TABLE IF NOT EXISTS buildings (
+    buildingid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+    hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+    buildingname VARCHAR(200) NOT NULL,
+    buildingcode VARCHAR(50) NOT NULL,
+    description TEXT,
+    buildingtype VARCHAR(50) DEFAULT 'RCC Concrete',
+    yearestablished INTEGER,
+    totalrooms INTEGER DEFAULT 0,
+    totalbeds INTEGER DEFAULT 0,
+    displayorder INTEGER DEFAULT 0,
+    isactive BOOLEAN DEFAULT TRUE,
+    createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    roomtypeinfo TEXT,
+    UNIQUE(hostelid, buildingcode)
+);
 
 CREATE TABLE IF NOT EXISTS roomtypes (
     roomtypeid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -155,6 +170,7 @@ CREATE TABLE IF NOT EXISTS rooms (
     tenantid UUID NOT NULL REFERENCES tenants(tenantid),
     hostelid UUID NOT NULL REFERENCES hostels(hostelid),
     roomtypeid UUID NOT NULL REFERENCES roomtypes(roomtypeid),
+    buildingid UUID REFERENCES buildings(buildingid) ON DELETE SET NULL,
     roomnumber VARCHAR(20) NOT NULL,
     floornumber INTEGER,
     blockname VARCHAR(50),
@@ -534,7 +550,6 @@ CREATE TABLE IF NOT EXISTS impersonationsessions (
 
 -- =====================================================
 -- SECTION 10: HOSTEL EXTENDED TABLES
--- (amenities, gallery, notices, floors, wardens, approvers)
 -- =====================================================
 
 CREATE TABLE IF NOT EXISTS amenities (
@@ -602,9 +617,12 @@ CREATE TABLE IF NOT EXISTS hostelfloors (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     tenantid UUID NOT NULL REFERENCES tenants(tenantid),
     hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+    buildingid UUID REFERENCES buildings(buildingid) ON DELETE CASCADE,
     floornumber INTEGER NOT NULL DEFAULT 0,
     floorname VARCHAR(100) NOT NULL DEFAULT '',
     displayorder INTEGER NOT NULL DEFAULT 0,
+    roomcount INTEGER DEFAULT 0,
+    bedcount INTEGER DEFAULT 0,
     isactive BOOLEAN DEFAULT TRUE,
     createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -632,9 +650,27 @@ CREATE TABLE IF NOT EXISTS hostelapprovers (
 );
 
 -- =====================================================
--- SECTION 11: INDEXES
+-- SECTION 11: MIGRATION TRACKING
 -- =====================================================
 
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    id SERIAL PRIMARY KEY,
+    version VARCHAR(255) NOT NULL UNIQUE,
+    filename VARCHAR(255) NOT NULL,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    checksum VARCHAR(64)
+);
+
+CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
+    "MigrationId" VARCHAR(150) NOT NULL PRIMARY KEY,
+    "ProductVersion" VARCHAR(32) NOT NULL
+);
+
+-- =====================================================
+-- SECTION 12: INDEXES
+-- =====================================================
+
+-- Core table indexes
 CREATE INDEX IF NOT EXISTS ix_users_tenantid ON users(tenantid);
 CREATE INDEX IF NOT EXISTS ix_users_email ON users(email);
 CREATE INDEX IF NOT EXISTS ix_bookings_tenantid ON bookings(tenantid);
@@ -657,6 +693,8 @@ CREATE INDEX IF NOT EXISTS ix_auditlogs_tenantid ON auditlogs(tenantid);
 CREATE INDEX IF NOT EXISTS ix_auditlogs_userid ON auditlogs(userid);
 CREATE INDEX IF NOT EXISTS ix_auditlogs_timestamp ON auditlogs(timestamp);
 CREATE INDEX IF NOT EXISTS ix_auditlogs_entitytype_entityid ON auditlogs(entitytype, entityid);
+
+-- Extended table indexes
 CREATE INDEX IF NOT EXISTS idx_amenities_category ON amenities(category);
 CREATE INDEX IF NOT EXISTS idx_amenities_code ON amenities(code);
 CREATE INDEX IF NOT EXISTS idx_hostelamenities_hostelid ON hostelamenities(hostelid);
@@ -664,13 +702,6 @@ CREATE INDEX IF NOT EXISTS idx_hostelgallery_hostelid ON hostelgallery(hostelid)
 CREATE INDEX IF NOT EXISTS idx_hostelgallery_isprimary ON hostelgallery(isprimary);
 CREATE INDEX IF NOT EXISTS idx_hostelnotices_hostelid ON hostelnotices(hostelid);
 CREATE INDEX IF NOT EXISTS idx_hostelnotices_publishdate ON hostelnotices(publishdate DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_hostelfloors_hostel_floor ON hostelfloors(hostelid, floornumber);
-
--- =====================================================
--- EF Core Migrations History (tracks applied migrations)
--- =====================================================
-
-CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" (
-    "MigrationId" VARCHAR(150) NOT NULL PRIMARY KEY,
-    "ProductVersion" VARCHAR(32) NOT NULL
-);
+CREATE INDEX IF NOT EXISTS idx_buildings_hostelid ON buildings(hostelid);
+CREATE INDEX IF NOT EXISTS idx_hostelfloors_buildingid ON hostelfloors(buildingid);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_hostelfloors_building_floor ON hostelfloors(buildingid, floornumber) WHERE buildingid IS NOT NULL;
