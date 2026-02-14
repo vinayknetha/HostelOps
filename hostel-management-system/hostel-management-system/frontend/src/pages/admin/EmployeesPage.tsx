@@ -68,7 +68,6 @@ const EmployeesPage: React.FC = () => {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
-  const [hostelCampusMap, setHostelCampusMap] = useState<Record<string, string>>({});
   const hostelCampusMapRef = useRef<Record<string, string>>({});
   const [mappingLoaded, setMappingLoaded] = useState(false);
 
@@ -115,7 +114,6 @@ const EmployeesPage: React.FC = () => {
       });
       
       hostelCampusMapRef.current = mapping;
-      setHostelCampusMap(mapping);
     } catch (error) {
       console.error('Failed to load hostel mappings:', error);
     }
