@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Card, CardContent, Button, SearchInput,
   PageHeader, Spinner, EmptyState, Pagination, cn, Icons
 } from '../components/ui';
 import { RoomDto } from '../services/api';
+import { HostelBuilding, HostelFloor } from '../types/hostel';
 import { useAuthStore } from '../store';
 import { authFetch } from '../utils/authFetch';
 import toast from 'react-hot-toast';
@@ -46,6 +48,9 @@ const RoomStatusBadge: React.FC<{ status: string }> = ({ status }) => {
   );
 };
 
+const formatFloor = (floorNumber: number) =>
+  floorNumber === 0 ? 'Ground Floor' : `Floor ${floorNumber}`;
+
 const formatCurrency = (amount: number) => {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
@@ -70,18 +75,18 @@ const RoomCard: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onCl
           </div>
           <RoomStatusBadge status={room.status} />
         </div>
-        
+
         <div className="flex items-center gap-4 text-sm text-neutral-600 dark:text-neutral-400 mb-3">
           <span className="flex items-center gap-1">
             <Icons.Building2 className="w-4 h-4" />
-            Floor {room.floorNumber}
+            {formatFloor(room.floorNumber)}
           </span>
           <span className="flex items-center gap-1">
             <Icons.Users className="w-4 h-4" />
             {room.capacity} {room.capacity === 1 ? 'Guest' : 'Guests'}
           </span>
         </div>
-        
+
         <div className="flex flex-wrap gap-1 mb-3">
           {room.amenities?.slice(0, 4).map((amenity) => (
             <span key={amenity} className="px-2 py-0.5 bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 text-xs rounded">
@@ -94,7 +99,7 @@ const RoomCard: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onCl
             </span>
           )}
         </div>
-        
+
         <div className="flex items-center justify-between pt-3 border-t border-neutral-200 dark:border-neutral-700">
           <span className="text-lg font-bold text-primary-600">{formatCurrency(room.basePrice)}</span>
           <span className="text-xs text-neutral-500">per night</span>
@@ -121,7 +126,7 @@ const RoomDetailsModal: React.FC<{
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [loadingAmenities, setLoadingAmenities] = useState(false);
-  
+
   // Editable fields
   const [editFloor, setEditFloor] = useState<number>(0);
   const [editCapacity, setEditCapacity] = useState<number>(1);
@@ -157,7 +162,7 @@ const RoomDetailsModal: React.FC<{
   };
 
   const toggleAmenity = (amenityName: string) => {
-    setSelectedAmenities(prev => 
+    setSelectedAmenities(prev =>
       prev.includes(amenityName)
         ? prev.filter(a => a !== amenityName)
         : [...prev, amenityName]
@@ -178,16 +183,16 @@ const RoomDetailsModal: React.FC<{
           description: editDescription || null
         }),
       });
-      
+
       // Update amenities
       const amenitiesResponse = await authFetch(`/api/v1/rooms/${room.id}/amenities`, {
         method: 'PUT',
         body: JSON.stringify({ amenities: selectedAmenities }),
       });
-      
+
       const roomData = await roomResponse.json();
       const amenitiesData = await amenitiesResponse.json();
-      
+
       if (roomData.success && amenitiesData.success) {
         toast.success('Room updated successfully');
         setIsEditing(false);
@@ -234,7 +239,7 @@ const RoomDetailsModal: React.FC<{
             </div>
             <div className="flex items-center gap-2">
               {!isEditing ? (
-                <button 
+                <button
                   onClick={() => setIsEditing(true)}
                   className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors text-primary-600"
                   title="Edit Room"
@@ -243,14 +248,14 @@ const RoomDetailsModal: React.FC<{
                 </button>
               ) : (
                 <>
-                  <button 
+                  <button
                     onClick={handleCancelEdit}
                     className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors text-neutral-500"
                     title="Cancel"
                   >
                     <Icons.X className="w-5 h-5" />
                   </button>
-                  <button 
+                  <button
                     onClick={handleSaveRoom}
                     disabled={saving}
                     className="p-2 hover:bg-primary-100 dark:hover:bg-primary-900/30 rounded-lg transition-colors text-primary-600"
@@ -266,7 +271,7 @@ const RoomDetailsModal: React.FC<{
             </div>
           </div>
         </div>
-        
+
         <div className="p-6 space-y-6">
           <div className="flex items-center justify-between">
             <RoomStatusBadge status={room.status} />
@@ -286,7 +291,7 @@ const RoomDetailsModal: React.FC<{
               <span className="text-2xl font-bold text-primary-600">{formatCurrency(room.basePrice)}<span className="text-sm font-normal text-neutral-500">/night</span></span>
             )}
           </div>
-          
+
           <div className="grid grid-cols-2 gap-4">
             <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
               <p className="text-xs text-neutral-500 mb-1">Floor</p>
@@ -299,7 +304,7 @@ const RoomDetailsModal: React.FC<{
                   min={0}
                 />
               ) : (
-                <p className="font-semibold">{room.floorNumber}</p>
+                <p className="font-semibold">{formatFloor(room.floorNumber)}</p>
               )}
             </div>
             <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
@@ -331,10 +336,10 @@ const RoomDetailsModal: React.FC<{
               />
             </div>
           )}
-          
+
           <div>
             <h4 className="font-medium mb-3">Amenities</h4>
-            
+
             {isEditing ? (
               <div className="space-y-2">
                 {loadingAmenities ? (
@@ -379,7 +384,7 @@ const RoomDetailsModal: React.FC<{
               </div>
             )}
           </div>
-          
+
           {!isEditing && (
             <div className="flex gap-3 pt-4">
               {room.status === 'Available' && (
@@ -422,7 +427,7 @@ const RoomDetailsModal: React.FC<{
 
 const StatCard: React.FC<{ title: string; value: number; total: number; color: string }> = ({ title, value, total, color }) => {
   const percentage = total > 0 ? (value / total) * 100 : 0;
-  
+
   return (
     <div className="p-4 bg-white dark:bg-neutral-800 rounded-xl border border-neutral-200 dark:border-neutral-700">
       <div className="flex items-center justify-between mb-2">
@@ -436,72 +441,270 @@ const StatCard: React.FC<{ title: string; value: number; total: number; color: s
   );
 };
 
-const HostelCard: React.FC<{ 
-  hostel: Hostel; 
+const statusColors: Record<string, { bg: string; border: string; text: string }> = {
+  Available: { bg: 'bg-emerald-50 dark:bg-emerald-900/20', border: 'border-emerald-300 dark:border-emerald-700', text: 'text-emerald-700 dark:text-emerald-400' },
+  Occupied: { bg: 'bg-blue-50 dark:bg-blue-900/20', border: 'border-blue-300 dark:border-blue-700', text: 'text-blue-700 dark:text-blue-400' },
+  Maintenance: { bg: 'bg-amber-50 dark:bg-amber-900/20', border: 'border-amber-300 dark:border-amber-700', text: 'text-amber-700 dark:text-amber-400' },
+  Blocked: { bg: 'bg-red-50 dark:bg-red-900/20', border: 'border-red-300 dark:border-red-700', text: 'text-red-700 dark:text-red-400' },
+  Reserved: { bg: 'bg-purple-50 dark:bg-purple-900/20', border: 'border-purple-300 dark:border-purple-700', text: 'text-purple-700 dark:text-purple-400' },
+};
+
+const RoomIcon: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onClick }) => {
+  const colors = statusColors[room.status] || statusColors.Available;
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        'w-[72px] h-[72px] rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition-all hover:scale-105 hover:shadow-md',
+        colors.bg, colors.border
+      )}
+      title={`${room.roomNumber} - ${room.status}`}
+    >
+      <span className={cn('text-sm font-bold leading-none', colors.text)}>{room.roomNumber}</span>
+      <span className="text-[10px] text-neutral-500 leading-none">{room.capacity} Bed</span>
+    </button>
+  );
+};
+
+const RoomIconGrid: React.FC<{ rooms: RoomDto[]; onRoomClick: (room: RoomDto) => void }> = ({ rooms, onRoomClick }) => (
+  <div>
+    <div className="flex flex-wrap gap-2 mb-4">
+      {Object.entries(statusColors).map(([status, colors]) => (
+        <div key={status} className="flex items-center gap-1.5">
+          <div className={cn('w-3 h-3 rounded border', colors.bg, colors.border)} />
+          <span className="text-xs text-neutral-600 dark:text-neutral-400">{status}</span>
+        </div>
+      ))}
+    </div>
+    <div className="flex flex-wrap gap-2">
+      {rooms.map((room) => (
+        <RoomIcon key={room.id} room={room} onClick={() => onRoomClick(room)} />
+      ))}
+    </div>
+  </div>
+);
+
+const HostelCard: React.FC<{
+  hostel: Hostel;
   roomCount: { total: number; available: number; occupied: number; maintenance: number };
   onClick: () => void;
 }> = ({ hostel, roomCount, onClick }) => {
-  const typeColors: Record<string, string> = {
-    Boys: 'from-blue-500 to-indigo-600',
-    Girls: 'from-pink-500 to-rose-600',
-    Guest: 'from-amber-500 to-orange-600',
+  const getGenderColor = (gender: string) => {
+    switch (gender) {
+      case 'Boys': return 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-400';
+      case 'Girls': return 'bg-pink-100 text-pink-800 dark:bg-pink-900/30 dark:text-pink-400';
+      case 'Guest': return 'bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-400';
+      default: return 'bg-neutral-100 text-neutral-800 dark:bg-neutral-900/30 dark:text-neutral-400';
+    }
   };
 
   return (
     <motion.div
       variants={itemVariants}
-      whileHover={{ y: -4, scale: 1.02 }}
-      className="bg-white dark:bg-neutral-800 rounded-2xl border border-neutral-200 dark:border-neutral-700 overflow-hidden cursor-pointer shadow-sm hover:shadow-lg transition-all"
-      onClick={onClick}
+      whileHover={{ y: -4 }}
+      transition={{ duration: 0.2 }}
     >
-      <div className={`h-3 bg-gradient-to-r ${typeColors[hostel.hosteltype] || 'from-slate-500 to-slate-600'}`} />
-      <div className="p-5">
-        <div className="flex items-start justify-between mb-4">
-          <div>
-            <h3 className="text-lg font-bold text-neutral-900 dark:text-white">{hostel.hostelname}</h3>
+      <div
+        className="bg-white dark:bg-neutral-800 rounded-2xl border border-neutral-200 dark:border-neutral-700 overflow-hidden cursor-pointer shadow-sm hover:shadow-lg transition-all h-full"
+        onClick={onClick}
+      >
+        <div className="h-32 bg-gradient-to-br from-primary-500 to-primary-700 relative">
+          <div className="absolute inset-0 flex items-center justify-center">
+            <h2 className="text-3xl font-bold text-white/90 text-center px-4">{hostel.hostelname}</h2>
+          </div>
+          <div className="absolute inset-0 bg-black/20" />
+          <div className="absolute bottom-3 left-4 right-4 flex items-end justify-between">
+            <span className={`px-2 py-1 rounded-full text-xs font-medium ${getGenderColor(hostel.hosteltype)}`}>
+              {hostel.hosteltype}
+            </span>
+          </div>
+        </div>
+
+        <div className="p-5">
+          <div className="mb-3">
+            <h3 className="font-semibold text-lg text-neutral-900 dark:text-white">{hostel.hostelname}</h3>
             <p className="text-sm text-neutral-500">{hostel.hostelcode}</p>
           </div>
-          <span className={cn(
-            'px-3 py-1 rounded-full text-xs font-medium',
-            hostel.hosteltype === 'Boys' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' :
-            hostel.hosteltype === 'Girls' ? 'bg-pink-100 text-pink-700 dark:bg-pink-900/30 dark:text-pink-400' :
-            'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'
-          )}>
-            {hostel.hosteltype}
-          </span>
-        </div>
-        
-        <div className="grid grid-cols-4 gap-2 mb-4">
-          <div className="text-center p-2 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
-            <p className="text-lg font-bold text-neutral-900 dark:text-white">{roomCount.total}</p>
-            <p className="text-xs text-neutral-500">Total</p>
+
+          {hostel.description && (
+            <p className="text-sm text-neutral-600 dark:text-neutral-400 mb-4 line-clamp-2">
+              {hostel.description}
+            </p>
+          )}
+
+          <div className="grid grid-cols-3 gap-2 mb-4">
+            <div className="text-center p-2 bg-neutral-50 dark:bg-neutral-800 rounded-lg">
+              <p className="text-lg font-bold text-neutral-900 dark:text-white">{roomCount.total}</p>
+              <p className="text-xs text-neutral-500">Rooms</p>
+            </div>
+            <div className="text-center p-2 bg-success-50 dark:bg-success-900/20 rounded-lg">
+              <p className="text-lg font-bold text-success-600">{roomCount.available}</p>
+              <p className="text-xs text-success-600">Available</p>
+            </div>
+            <div className="text-center p-2 bg-info-50 dark:bg-info-900/20 rounded-lg">
+              <p className="text-lg font-bold text-info-600">{roomCount.occupied}</p>
+              <p className="text-xs text-info-600">Occupied</p>
+            </div>
           </div>
-          <div className="text-center p-2 bg-success-50 dark:bg-success-900/20 rounded-lg">
-            <p className="text-lg font-bold text-success-600">{roomCount.available}</p>
-            <p className="text-xs text-success-600">Available</p>
-          </div>
-          <div className="text-center p-2 bg-info-50 dark:bg-info-900/20 rounded-lg">
-            <p className="text-lg font-bold text-info-600">{roomCount.occupied}</p>
-            <p className="text-xs text-info-600">Occupied</p>
-          </div>
-          <div className="text-center p-2 bg-warning-50 dark:bg-warning-900/20 rounded-lg">
-            <p className="text-lg font-bold text-warning-600">{roomCount.maintenance}</p>
-            <p className="text-xs text-warning-600">Other</p>
-          </div>
-        </div>
-        
-        <div className="flex items-center justify-between pt-3 border-t border-neutral-200 dark:border-neutral-700">
-          <div className="flex items-center gap-2 text-sm text-neutral-500">
-            <Icons.Building2 className="w-4 h-4" />
-            {hostel.totalrooms} Total Capacity
-          </div>
-          <div className="flex items-center gap-1 text-primary-600 text-sm font-medium">
-            View Rooms
-            <Icons.ChevronRight className="w-4 h-4" />
+
+          <div className="flex items-center justify-between pt-3 border-t border-neutral-200 dark:border-neutral-700">
+            <div className="flex items-center gap-2 text-sm text-neutral-500">
+              <Icons.Building2 className="w-4 h-4" />
+              {hostel.totalrooms} Total Capacity
+            </div>
+            <div className="flex items-center gap-1 text-primary-600 text-sm font-medium">
+              View Buildings
+              <Icons.ChevronRight className="w-4 h-4" />
+            </div>
           </div>
         </div>
       </div>
     </motion.div>
+  );
+};
+
+// ── BuildingCard ────────────────────────────────────────
+const BuildingCard: React.FC<{
+  building: HostelBuilding;
+  hostelCode: string;
+  onFloorClick: (building: HostelBuilding, floor: HostelFloor) => void;
+}> = ({ building, hostelCode, onFloorClick }) => {
+  const floors = building.floors
+    ? [...building.floors].sort((a, b) => (b.displayOrder ?? b.floorNumber) - (a.displayOrder ?? a.floorNumber))
+    : [];
+  const floorCount = floors.length || building.floorCount || 0;
+
+  return (
+    <motion.div variants={itemVariants} whileHover={{ y: -2 }} transition={{ duration: 0.2 }}>
+      <Card className="overflow-hidden h-full">
+        {/* Hero banner */}
+        <div className="h-24 bg-gradient-to-br from-teal-500 to-teal-700 relative">
+          <div className="absolute inset-0 flex items-center justify-center">
+            <h3 className="text-xl font-bold text-white/90 text-center px-4">{building.buildingName}</h3>
+          </div>
+          <div className="absolute inset-0 bg-black/10" />
+          <div className="absolute bottom-2 left-3">
+            <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-white/20 text-white backdrop-blur-sm">
+              {building.buildingCode || hostelCode}
+            </span>
+          </div>
+        </div>
+
+        <CardContent className="p-4">
+          {/* Stats row */}
+          <div className="grid grid-cols-3 gap-3 mb-4">
+            <div className="text-center">
+              <p className="text-lg font-bold text-neutral-900 dark:text-white">{floorCount}</p>
+              <p className="text-xs text-neutral-500">Floors</p>
+            </div>
+            <div className="text-center">
+              <p className="text-lg font-bold text-neutral-900 dark:text-white">{building.totalRooms}</p>
+              <p className="text-xs text-neutral-500">Rooms</p>
+            </div>
+            <div className="text-center">
+              <p className="text-lg font-bold text-neutral-900 dark:text-white">{building.totalBeds}</p>
+              <p className="text-xs text-neutral-500">Beds</p>
+            </div>
+          </div>
+
+          {/* Floor timeline */}
+          {floors.length > 0 && (
+            <div className="relative pl-4 space-y-2">
+              <div className="absolute left-1 top-0 bottom-0 w-1 rounded-full bg-neutral-200 dark:bg-neutral-700" />
+              {floors.map((floor) => {
+                const floorNumber = floor.floorNumber ?? 0;
+                const lowerName = (floor.floorName || '').toLowerCase();
+                const isGround = floorNumber === 0 || lowerName.includes('ground');
+                const floorTitle = floor.floorName || (isGround ? 'Ground Floor' : `Floor ${floorNumber}`);
+
+                return (
+                  <div
+                    key={floor.id}
+                    className="relative rounded-lg border border-neutral-200 dark:border-neutral-700 p-3 bg-white dark:bg-neutral-800 cursor-pointer hover:border-teal-400 hover:bg-teal-50/50 dark:hover:bg-teal-900/10 transition-colors group"
+                    onClick={() => onFloorClick(building, floor)}
+                  >
+                    <div className="absolute -left-3 top-4 w-5 h-5 rounded-full bg-white dark:bg-neutral-800 border-2 border-teal-500" />
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-teal-100 dark:bg-teal-900/30 flex items-center justify-center">
+                          <Icons.Layers className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-neutral-900 dark:text-white">{floorTitle}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {(floor.roomCount ?? 0) > 0 && (
+                          <span className="text-sm font-bold text-neutral-900 dark:text-white">{floor.roomCount} Rooms</span>
+                        )}
+                        {(floor.bedCount ?? 0) > 0 && (
+                          <span className="text-xs text-neutral-500">{floor.bedCount} Beds</span>
+                        )}
+                        <Icons.ChevronRight className="w-4 h-4 text-neutral-400 opacity-0 group-hover:opacity-100 transition-opacity" />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {floors.length === 0 && (
+            <p className="text-sm text-neutral-500 text-center py-4">No floors configured</p>
+          )}
+        </CardContent>
+      </Card>
+    </motion.div>
+  );
+};
+
+// ── DrillBreadcrumb ────────────────────────────────────────
+const DrillBreadcrumb: React.FC<{
+  hostel?: Hostel | null;
+  building?: HostelBuilding | null;
+  floor?: HostelFloor | null;
+  onHostelsClick: () => void;
+  onBuildingsClick: () => void;
+}> = ({ hostel, building, floor, onHostelsClick, onBuildingsClick }) => {
+  return (
+    <nav className="flex items-center gap-1.5 text-sm flex-wrap">
+      <button
+        onClick={onHostelsClick}
+        className="text-primary-600 hover:text-primary-700 font-medium hover:underline"
+      >
+        Room Management
+      </button>
+      {hostel && (
+        <>
+          <Icons.ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
+          <button
+            onClick={onBuildingsClick}
+            className={cn(
+              'font-medium',
+              building ? 'text-primary-600 hover:text-primary-700 hover:underline' : 'text-neutral-900 dark:text-white'
+            )}
+          >
+            {hostel.hostelname}
+          </button>
+        </>
+      )}
+      {building && (
+        <>
+          <Icons.ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
+          <span className={cn('font-medium', floor ? 'text-neutral-900 dark:text-white' : 'text-neutral-900 dark:text-white')}>
+            {building.buildingName}
+          </span>
+        </>
+      )}
+      {floor && (
+        <>
+          <Icons.ChevronRight className="w-3.5 h-3.5 text-neutral-400" />
+          <span className="font-medium text-neutral-900 dark:text-white">
+            {floor.floorName || formatFloor(floor.floorNumber)}
+          </span>
+        </>
+      )}
+    </nav>
   );
 };
 
@@ -699,21 +902,50 @@ interface RoomStats {
 
 const RoomsPage: React.FC = () => {
   const { user, hasAnyRole } = useAuthStore();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+
+  // Read query params once on mount via initializers (avoids effect timing issues)
+  const qpHostelId = searchParams.get('hostelId');
+  const qpFloorNumber = searchParams.get('floorNumber');
+  const qpBuildingId = searchParams.get('buildingId');
+  const qpHostelName = searchParams.get('hostelName');
+  const qpView = searchParams.get('view');
+
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [rooms, setRooms] = useState<RoomDto[]>([]);
   const [roomStats, setRoomStats] = useState<RoomStats[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [selectedHostel, setSelectedHostel] = useState<Hostel | null>(null);
+  const [selectedHostel, setSelectedHostel] = useState<Hostel | null>(() => {
+    // If arriving via query params, create a synthetic hostel immediately
+    if (qpHostelId) {
+      return {
+        hostelid: qpHostelId,
+        hostelcode: '',
+        hostelname: qpHostelName || '',
+        hosteltype: '',
+        totalrooms: 0,
+      };
+    }
+    return null;
+  });
   const [selectedRoom, setSelectedRoom] = useState<RoomDto | null>(null);
   const [showAddRoom, setShowAddRoom] = useState(false);
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'list' | 'icons'>(qpView === 'icons' ? 'icons' : 'grid');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [floorFilter, setFloorFilter] = useState<string>('all');
   const [capacityFilter, setCapacityFilter] = useState<string>('all');
   const [hostelTypeFilter, setHostelTypeFilter] = useState<string>('all');
   const [currentPage, setCurrentPage] = useState(1);
+  const [cameFromHostel] = useState(() => !!qpHostelId);
   const pageSize = 12;
+
+  // Building drill-down state
+  const [buildings, setBuildings] = useState<HostelBuilding[]>([]);
+  const [buildingsLoading, setBuildingsLoading] = useState(false);
+  const [roomsLoading, setRoomsLoading] = useState(false);
+  const [selectedBuilding, setSelectedBuilding] = useState<HostelBuilding | null>(null);
+  const [selectedFloor, setSelectedFloor] = useState<HostelFloor | null>(null);
 
   const isWarden = hasAnyRole(['WARDEN', 'CARETAKER']);
   const userHostelId = isWarden ? user?.hostelId : null;
@@ -722,11 +954,42 @@ const RoomsPage: React.FC = () => {
     loadData();
   }, [userHostelId]);
 
+  // When hostel is selected, load buildings AND all rooms for the hostel
   useEffect(() => {
     if (selectedHostel) {
+      loadBuildingsForHostel(selectedHostel.hostelid);
       loadRoomsForHostel(selectedHostel.hostelid);
+    } else {
+      setBuildings([]);
+      setSelectedBuilding(null);
+      setSelectedFloor(null);
+      setRooms([]);
     }
   }, [selectedHostel]);
+
+  // Auto-drill from URL query params once buildings load
+  useEffect(() => {
+    if (buildings.length > 0 && qpBuildingId) {
+      const building = buildings.find(b => b.id === qpBuildingId);
+      if (building && !selectedBuilding) {
+        setSelectedBuilding(building);
+        if (qpFloorNumber !== null && qpFloorNumber !== undefined) {
+          const floorNum = Number(qpFloorNumber);
+          const floor = building.floors?.find(f => f.floorNumber === floorNum);
+          if (floor) {
+            setSelectedFloor(floor);
+          }
+        }
+      }
+    }
+  }, [buildings, qpBuildingId, qpFloorNumber]);
+
+  // Ensure rooms are loaded when building+floor are selected (safety for back-navigation)
+  useEffect(() => {
+    if (selectedHostel && selectedBuilding && selectedFloor && rooms.length === 0 && !roomsLoading) {
+      loadRoomsForHostel(selectedHostel.hostelid);
+    }
+  }, [selectedBuilding, selectedFloor]);
 
   // Keep selectedRoom in sync with rooms array after reload
   useEffect(() => {
@@ -745,10 +1008,8 @@ const RoomsPage: React.FC = () => {
 
       if (hostelsRes.ok) {
         const hostelsResponse = await hostelsRes.json();
-        // API returns { success, data: [...] } with pagination
         const hostelsData = hostelsResponse.data?.items || hostelsResponse.data || [];
 
-        // Map API properties to expected interface - handle both camelCase and PascalCase
         const mappedHostels: Hostel[] = hostelsData.map((h: any) => ({
           hostelid: h.id || h.Id || h.hostelid,
           hostelcode: h.code || h.Code || h.hostelCode || h.hostelcode || '',
@@ -766,16 +1027,21 @@ const RoomsPage: React.FC = () => {
           }
         } else {
           setHostels(mappedHostels);
+          if (qpHostelId) {
+            const realHostel = mappedHostels.find(h => h.hostelid === qpHostelId);
+            if (realHostel) {
+              setSelectedHostel(realHostel);
+            }
+          }
         }
 
-        // Generate stats from hostels data (since /rooms/stats endpoint doesn't exist)
         const stats: RoomStats[] = mappedHostels.map((h: Hostel) => ({
           hostelid: h.hostelid,
           hostelname: h.hostelname,
           total: h.totalrooms,
-          available: Math.floor(h.totalrooms * 0.6), // Mock: 60% available
-          occupied: Math.floor(h.totalrooms * 0.35), // Mock: 35% occupied
-          other: Math.floor(h.totalrooms * 0.05), // Mock: 5% maintenance/other
+          available: Math.floor(h.totalrooms * 0.6),
+          occupied: Math.floor(h.totalrooms * 0.35),
+          other: Math.floor(h.totalrooms * 0.05),
         }));
 
         if (userHostelId) {
@@ -791,12 +1057,31 @@ const RoomsPage: React.FC = () => {
     }
   };
 
-  const loadRoomsForHostel = async (hostelId: string) => {
+  const loadBuildingsForHostel = async (hostelId: string) => {
+    setBuildingsLoading(true);
     try {
-      const res = await authFetch(`/api/v1/rooms?hostelId=${hostelId}&pageSize=100`);
+      const res = await authFetch(`/api/v1/hostels/${hostelId}/buildings-with-floors`);
       if (res.ok) {
         const response = await res.json();
-        // API returns { success, data: { items: [...] } } or { items: [...] }
+        const data: HostelBuilding[] = response.data || [];
+        setBuildings(data);
+      }
+    } catch (error) {
+      console.error('Failed to load buildings:', error);
+    } finally {
+      setBuildingsLoading(false);
+    }
+  };
+
+  const loadRoomsForHostel = async (hostelId: string) => {
+    setRoomsLoading(true);
+    try {
+      const res = await authFetch(`/api/v1/rooms?hostelId=${hostelId}&pageSize=500`);
+      if (!res.ok) {
+        console.error('Rooms API failed:', res.status, res.statusText);
+      }
+      if (res.ok) {
+        const response = await res.json();
         const data = response.data?.items || response.items || response.data || [];
 
         const mappedRooms: RoomDto[] = data.map((r: any) => ({
@@ -806,16 +1091,22 @@ const RoomsPage: React.FC = () => {
           hostelName: r.hostelName || r.hostelname || r.hostel?.name || r.Hostel?.Name || '',
           roomTypeId: r.roomTypeId || r.roomtypeid,
           roomTypeName: r.roomType?.typeName || r.roomType?.name || r.RoomType?.Name || r.roomTypeName || r.roomtypename || 'Standard',
-          floorNumber: Number(r.floorNumber || r.floornumber || r.floor) || 1,
+          floorNumber: Number(r.floorNumber ?? r.floornumber ?? r.floor ?? 0),
           capacity: Number(r.bedCount || r.bedcount) || 2,
           status: r.status || r.Status || 'Available',
-          amenities: r.amenities ? (Array.isArray(r.amenities) ? r.amenities : r.amenities.split(',').map((a: string) => a.trim())) : ['WiFi', 'AC'],
+          amenities: r.amenities
+            ? (Array.isArray(r.amenities)
+              ? r.amenities
+              : typeof r.amenities === 'string' && r.amenities.startsWith('[')
+                ? JSON.parse(r.amenities)
+                : r.amenities.split(',').map((a: string) => a.trim()))
+            : [],
           basePrice: parseFloat(r.dailyRate ?? r.roomType?.basePrice) || 0,
           isActive: r.isActive ?? r.isactive ?? true,
         }));
         setRooms(mappedRooms);
 
-        // Update roomStats with real data from actual rooms
+        // Update roomStats with real data
         setRoomStats(prev => {
           const realStat: RoomStats = {
             hostelid: hostelId,
@@ -836,6 +1127,8 @@ const RoomsPage: React.FC = () => {
       }
     } catch (error) {
       console.error('Failed to load rooms:', error);
+    } finally {
+      setRoomsLoading(false);
     }
   };
 
@@ -858,31 +1151,28 @@ const RoomsPage: React.FC = () => {
     };
   };
 
-  const availableFloors = useMemo(() => {
-    const floors = [...new Set(rooms.map(r => r.floorNumber))].sort((a, b) => a - b);
-    return floors;
-  }, [rooms]);
-
   const availableCapacities = useMemo(() => {
     const caps = [...new Set(rooms.map(r => r.capacity))].sort((a, b) => a - b);
     return caps;
   }, [rooms]);
 
   const filteredRooms = useMemo(() => {
-    if (!selectedHostel) return [];
+    if (!selectedHostel || !selectedBuilding || !selectedFloor) return [];
+    const targetFloor = Number(selectedFloor.floorNumber);
     return rooms.filter((room) => {
+      // Filter by selected floor number (Number() guards against string vs number mismatch)
+      if (Number(room.floorNumber) !== targetFloor) return false;
       const matchesSearch = (room.roomNumber || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (room.roomTypeName || '').toLowerCase().includes(searchQuery.toLowerCase());
       const matchesStatus = statusFilter === 'all' || room.status === statusFilter;
-      const matchesFloor = floorFilter === 'all' || room.floorNumber === parseInt(floorFilter);
       const matchesCapacity = capacityFilter === 'all' || room.capacity === parseInt(capacityFilter);
-      return matchesSearch && matchesStatus && matchesFloor && matchesCapacity;
+      return matchesSearch && matchesStatus && matchesCapacity;
     });
-  }, [rooms, selectedHostel, searchQuery, statusFilter, floorFilter, capacityFilter]);
+  }, [rooms, selectedHostel, selectedBuilding, selectedFloor, searchQuery, statusFilter, capacityFilter]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, statusFilter, floorFilter, capacityFilter, selectedHostel]);
+  }, [searchQuery, statusFilter, capacityFilter, selectedHostel, selectedBuilding, selectedFloor]);
 
   const paginatedRooms = useMemo(() => {
     const start = (currentPage - 1) * pageSize;
@@ -891,18 +1181,54 @@ const RoomsPage: React.FC = () => {
 
   const totalPages = Math.ceil(filteredRooms.length / pageSize);
 
+  // Stats are computed from floor-filtered rooms when at rooms level
+  const floorRooms = useMemo(() => {
+    if (!selectedFloor) return rooms;
+    const targetFloor = Number(selectedFloor.floorNumber);
+    return rooms.filter(r => Number(r.floorNumber) === targetFloor);
+  }, [rooms, selectedFloor]);
+
   const stats = useMemo(() => {
-    // When a hostel is selected, rooms are already filtered for that hostel via the API call
-    // So just count from all rooms in state
-    const hostelRooms = rooms;
     return {
-      total: hostelRooms.length,
-      available: hostelRooms.filter(r => r.status === 'Available').length,
-      occupied: hostelRooms.filter(r => r.status === 'Occupied').length,
-      maintenance: hostelRooms.filter(r => r.status === 'Maintenance').length,
-      blocked: hostelRooms.filter(r => r.status === 'Blocked').length,
+      total: floorRooms.length,
+      available: floorRooms.filter(r => r.status === 'Available').length,
+      occupied: floorRooms.filter(r => r.status === 'Occupied').length,
+      maintenance: floorRooms.filter(r => r.status === 'Maintenance').length,
+      blocked: floorRooms.filter(r => r.status === 'Blocked').length,
     };
-  }, [rooms]);
+  }, [floorRooms]);
+
+  // Navigation helpers
+  const goToHostels = () => {
+    setSelectedHostel(null);
+    setSelectedBuilding(null);
+    setSelectedFloor(null);
+    setRooms([]);
+    setSearchQuery('');
+    setStatusFilter('all');
+    setCapacityFilter('all');
+    setCurrentPage(1);
+  };
+
+  const goToBuildings = () => {
+    setSelectedBuilding(null);
+    setSelectedFloor(null);
+    // Don't clear rooms — they persist at the hostel level and are reused when user picks another floor
+    setSearchQuery('');
+    setStatusFilter('all');
+    setCapacityFilter('all');
+    setCurrentPage(1);
+  };
+
+  const handleFloorClick = (building: HostelBuilding, floor: HostelFloor) => {
+    setSelectedBuilding(building);
+    setSelectedFloor(floor);
+    setViewMode('icons');
+    // Safety: if rooms haven't loaded yet, reload them
+    if (selectedHostel && rooms.length === 0) {
+      loadRoomsForHostel(selectedHostel.hostelid);
+    }
+  };
 
   if (isLoading) {
     return (
@@ -912,28 +1238,28 @@ const RoomsPage: React.FC = () => {
     );
   }
 
-  if (selectedHostel) {
+  // ═══════════════════════════════════════════════
+  // LEVEL 3: Rooms view (hostel + building + floor selected)
+  // ═══════════════════════════════════════════════
+  if (selectedHostel && selectedBuilding && selectedFloor) {
+    const floorLabel = selectedFloor.floorName || `Floor ${selectedFloor.floorNumber}`;
+
     return (
       <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-6">
         <PageHeader
           title={
             <div className="flex items-center gap-3">
-              <button 
-                onClick={() => {
-                  setSelectedHostel(null);
-                  setSearchQuery('');
-                  setStatusFilter('all');
-                  setFloorFilter('all');
-                  setCapacityFilter('all');
-                  setCurrentPage(1);
-                }}
+              <button
+                onClick={goToBuildings}
                 className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors"
               >
                 <Icons.ArrowLeft className="w-5 h-5" />
               </button>
               <div>
                 <span className="text-neutral-900 dark:text-white">{selectedHostel.hostelname}</span>
-                <p className="text-sm font-normal text-neutral-500">{selectedHostel.hostelcode} • {selectedHostel.hosteltype}</p>
+                <p className="text-sm font-normal text-neutral-500">
+                  {selectedBuilding.buildingName} &bull; {floorLabel}
+                </p>
               </div>
             </div>
           }
@@ -948,6 +1274,16 @@ const RoomsPage: React.FC = () => {
             </div>
           }
         />
+
+        <motion.div variants={itemVariants}>
+          <DrillBreadcrumb
+            hostel={selectedHostel}
+            building={selectedBuilding}
+            floor={selectedFloor}
+            onHostelsClick={goToHostels}
+            onBuildingsClick={goToBuildings}
+          />
+        </motion.div>
 
         <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <StatCard title="Available" value={stats.available} total={stats.total} color="bg-success-500" />
@@ -981,17 +1317,6 @@ const RoomsPage: React.FC = () => {
                   </select>
 
                   <select
-                    value={floorFilter}
-                    onChange={(e) => setFloorFilter(e.target.value)}
-                    className="input h-10 flex-[2]"
-                  >
-                    <option value="all">All Floors</option>
-                    {availableFloors.map((floor) => (
-                      <option key={floor} value={floor}>Floor {floor}</option>
-                    ))}
-                  </select>
-
-                  <select
                     value={capacityFilter}
                     onChange={(e) => setCapacityFilter(e.target.value)}
                     className="input h-10 flex-[2]"
@@ -1009,6 +1334,7 @@ const RoomsPage: React.FC = () => {
                         'p-2.5 transition-colors',
                         viewMode === 'grid' ? 'bg-primary-600 text-white' : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
                       )}
+                      title="Card view"
                     >
                       <Icons.LayoutGrid className="w-4 h-4" />
                     </button>
@@ -1018,8 +1344,19 @@ const RoomsPage: React.FC = () => {
                         'p-2.5 transition-colors',
                         viewMode === 'list' ? 'bg-primary-600 text-white' : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
                       )}
+                      title="List view"
                     >
                       <Icons.List className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => setViewMode('icons')}
+                      className={cn(
+                        'p-2.5 transition-colors',
+                        viewMode === 'icons' ? 'bg-primary-600 text-white' : 'hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                      )}
+                      title="Icon grid view"
+                    >
+                      <Icons.Grid3X3 className="w-4 h-4" />
                     </button>
                   </div>
               </div>
@@ -1027,7 +1364,11 @@ const RoomsPage: React.FC = () => {
           </Card>
         </motion.div>
 
-        {filteredRooms.length === 0 ? (
+        {roomsLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <Spinner size="lg" />
+          </div>
+        ) : filteredRooms.length === 0 ? (
           <EmptyState
             icon={<Icons.DoorOpen className="w-full h-full" />}
             title="No rooms found"
@@ -1038,6 +1379,14 @@ const RoomsPage: React.FC = () => {
               </Button>
             }
           />
+        ) : viewMode === 'icons' ? (
+          <motion.div variants={itemVariants}>
+            <Card>
+              <CardContent className="p-4">
+                <RoomIconGrid rooms={filteredRooms} onRoomClick={(room) => setSelectedRoom(room)} />
+              </CardContent>
+            </Card>
+          </motion.div>
         ) : viewMode === 'grid' ? (
           <motion.div variants={containerVariants} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {paginatedRooms.map((room) => (
@@ -1067,7 +1416,7 @@ const RoomsPage: React.FC = () => {
                           <p className="font-medium text-neutral-900 dark:text-white">{room.roomNumber}</p>
                           <p className="text-xs text-neutral-500">{room.roomTypeName}</p>
                         </td>
-                        <td className="px-4 py-3 text-neutral-600 dark:text-neutral-300">Floor {room.floorNumber}</td>
+                        <td className="px-4 py-3 text-neutral-600 dark:text-neutral-300">{formatFloor(room.floorNumber)}</td>
                         <td className="px-4 py-3 text-neutral-600 dark:text-neutral-300">{room.capacity} Guest{room.capacity > 1 ? 's' : ''}</td>
                         <td className="px-4 py-3">
                           <div className="flex flex-wrap gap-1">
@@ -1093,7 +1442,7 @@ const RoomsPage: React.FC = () => {
           </motion.div>
         )}
 
-        {totalPages > 1 && (
+        {totalPages > 1 && viewMode !== 'icons' && (
           <motion.div variants={itemVariants} className="flex justify-center">
             <Pagination
               currentPage={currentPage}
@@ -1117,13 +1466,79 @@ const RoomsPage: React.FC = () => {
           <AddRoomModal
             hostel={selectedHostel}
             onClose={() => setShowAddRoom(false)}
-            onCreated={() => loadRoomsForHostel(selectedHostel.hostelid)}
+            onCreated={() => selectedHostel && loadRoomsForHostel(selectedHostel.hostelid)}
           />
         )}
       </motion.div>
     );
   }
 
+  // ═══════════════════════════════════════════════
+  // LEVEL 2: Buildings view (hostel selected, no floor)
+  // ═══════════════════════════════════════════════
+  if (selectedHostel) {
+    return (
+      <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-6">
+        <PageHeader
+          title={
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => {
+                  if (cameFromHostel && qpHostelId) {
+                    navigate(`/hostels/${qpHostelId}`);
+                  } else {
+                    goToHostels();
+                  }
+                }}
+                className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors"
+              >
+                <Icons.ArrowLeft className="w-5 h-5" />
+              </button>
+              <div>
+                <span className="text-neutral-900 dark:text-white">{selectedHostel.hostelname}</span>
+                <p className="text-sm font-normal text-neutral-500">{selectedHostel.hostelcode} &bull; Select a building and floor</p>
+              </div>
+            </div>
+          }
+        />
+
+        <motion.div variants={itemVariants}>
+          <DrillBreadcrumb
+            hostel={selectedHostel}
+            onHostelsClick={goToHostels}
+            onBuildingsClick={goToBuildings}
+          />
+        </motion.div>
+
+        {buildingsLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <Spinner size="lg" />
+          </div>
+        ) : buildings.length === 0 ? (
+          <EmptyState
+            icon={<Icons.Building2 className="w-full h-full" />}
+            title="No buildings found"
+            description="This hostel doesn't have any buildings configured yet"
+          />
+        ) : (
+          <motion.div variants={containerVariants} className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {buildings.map((building) => (
+              <BuildingCard
+                key={building.id}
+                building={building}
+                hostelCode={selectedHostel.hostelcode}
+                onFloorClick={handleFloorClick}
+              />
+            ))}
+          </motion.div>
+        )}
+      </motion.div>
+    );
+  }
+
+  // ═══════════════════════════════════════════════
+  // LEVEL 1: Hostels selection (default)
+  // ═══════════════════════════════════════════════
   return (
     <motion.div variants={containerVariants} initial="hidden" animate="visible" className="space-y-6">
       <PageHeader
@@ -1152,7 +1567,7 @@ const RoomsPage: React.FC = () => {
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
-              
+
               <div className="flex gap-3">
                 <select
                   value={hostelTypeFilter}

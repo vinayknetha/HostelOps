@@ -305,7 +305,17 @@ const HostelDetailPage: React.FC = () => {
                       return (
                         <div
                           key={floor.id}
-                          className="relative rounded-lg border border-neutral-200 dark:border-neutral-700 p-3 bg-white dark:bg-neutral-800"
+                          className="relative rounded-lg border border-neutral-200 dark:border-neutral-700 p-3 bg-white dark:bg-neutral-800 cursor-pointer hover:border-blue-400 hover:bg-blue-50/50 dark:hover:bg-blue-900/10 transition-colors group"
+                          onClick={() => {
+                            const params = new URLSearchParams({
+                              hostelId: String(hostel.hostelId),
+                              floorNumber: String(floorNumber),
+                              buildingId: String(building.id),
+                              hostelName: hostel.hostelName,
+                              view: 'icons',
+                            });
+                            navigate(`/rooms?${params.toString()}`);
+                          }}
                         >
                           <div className="absolute -left-3 top-6 w-5 h-5 rounded-full bg-white dark:bg-neutral-800 border-2 border-blue-500" />
                           <div className="flex items-center justify-between mb-1">
@@ -325,6 +335,7 @@ const HostelDetailPage: React.FC = () => {
                             {(floor.bedCount ?? 0) > 0 && (
                               <span className="text-xs text-neutral-500">{floor.bedCount} Beds</span>
                             )}
+                            <Icons.ChevronRight className="w-4 h-4 text-neutral-400 opacity-0 group-hover:opacity-100 transition-opacity" />
                           </div>
                         </div>
                       </div>
@@ -397,7 +408,7 @@ const HostelDetailPage: React.FC = () => {
             })()}
             {activeTab === 'overview' && <OverviewTab hostel={hostel} />}
             {activeTab === 'approvers' && <ApproversTab hostelId={hostel.hostelId} />}
-            {activeTab === 'buildings' && <BuildingsAndFloorsTab hostelId={hostel.hostelId} />}
+            {activeTab === 'buildings' && <BuildingsAndFloorsTab hostelId={hostel.hostelId} hostelName={hostel.hostelName} />}
             {activeTab === 'contacts' && <ContactsTab contacts={hostel.contacts} />}
             {activeTab === 'amenities' && <AmenitiesTab amenities={hostel.amenities} />}
             {activeTab === 'gallery' && <GalleryTab hostelId={hostel.hostelId} />}
@@ -476,7 +487,8 @@ const OverviewTab: React.FC<{ hostel: HostelDetails }> = ({ hostel }) => (
 );
 
 // Buildings & Floors Tab
-const BuildingsAndFloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
+const BuildingsAndFloorsTab: React.FC<{ hostelId?: string; hostelName?: string }> = ({ hostelId, hostelName }) => {
+  const navigate = useNavigate();
   const [buildings, setBuildings] = useState<HostelBuilding[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
@@ -558,7 +570,20 @@ const BuildingsAndFloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) =>
                 ) : (
                   <div className="space-y-2">
                     {[...floors].sort((a: any, b: any) => b.floorNumber - a.floorNumber).map((floor: any) => (
-                      <div key={floor.id} className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl">
+                      <div
+                        key={floor.id}
+                        className="flex items-center gap-3 p-3 bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 rounded-xl cursor-pointer hover:border-primary-400 hover:bg-primary-50/50 dark:hover:bg-primary-900/10 transition-colors group"
+                        onClick={() => {
+                          const params = new URLSearchParams({
+                            hostelId: String(hostelId),
+                            floorNumber: String(floor.floorNumber),
+                            buildingId: String(building.id),
+                            hostelName: hostelName || '',
+                            view: 'icons',
+                          });
+                          navigate(`/rooms?${params.toString()}`);
+                        }}
+                      >
                         <div className="w-10 h-10 rounded-lg bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
                           <span className="text-sm font-bold text-primary-700 dark:text-primary-400">{floor.floorNumber}</span>
                         </div>
@@ -571,6 +596,7 @@ const BuildingsAndFloorsTab: React.FC<{ hostelId?: string }> = ({ hostelId }) =>
                         {floor.roomCount > 0 && (
                           <span className="text-sm text-neutral-500 whitespace-nowrap">{floor.roomCount} rooms</span>
                         )}
+                        <Icons.ChevronRight className="w-4 h-4 text-neutral-400 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0" />
                       </div>
                     ))}
                   </div>

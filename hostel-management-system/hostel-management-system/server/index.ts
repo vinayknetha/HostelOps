@@ -411,6 +411,7 @@ app.post('/api/parse-excel', upload.single('file'), (req, res) => {
 
 // Campus enum: DB stores integer, frontend expects string
 const CAMPUS_MAP: Record<number, string> = { 1: 'Central', 2: 'West', 3: 'WestLadies' };
+const HOSTEL_TYPE_MAP: Record<number, string> = { 1: 'Boys', 2: 'Girls', 3: 'Guest', 4: 'Mixed' };
 
 app.get('/api/hostels', async (req, res) => {
   try {
@@ -427,13 +428,13 @@ app.get('/api/hostels', async (req, res) => {
           FROM hostelfloors f
           JOIN buildings b ON f.buildingid = b.buildingid
           WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
-        ), 0) AS totalrooms,
+        ), 0) AS floor_totalrooms,
         COALESCE((
           SELECT SUM(f.bedcount)
           FROM hostelfloors f
           JOIN buildings b ON f.buildingid = b.buildingid
           WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
-        ), 0) AS totalbeds
+        ), 0) AS floor_totalbeds
       FROM hostels h
       LEFT JOIN users w ON h.wardenid = w.userid
       LEFT JOIN users c ON h.caretakerid = c.userid
@@ -472,15 +473,15 @@ app.get('/api/hostels', async (req, res) => {
       tenantId: h.tenantid,
       name: h.hostelname,
       code: h.hostelcode,
-      type: h.hosteltype,
+      type: h.hosteltype != null ? (HOSTEL_TYPE_MAP[h.hosteltype] || String(h.hosteltype)) : 'Guest',
       campus: h.campus != null ? (CAMPUS_MAP[h.campus] || String(h.campus)) : undefined,
       description: h.description,
       address: h.address,
       imageUrl: h.imageurl,
       contactPhone: h.contactphone,
       contactEmail: h.contactemail,
-      totalRooms: h.totalrooms || 0,
-      totalBeds: h.totalbeds || 0,
+      totalRooms: Number(h.floor_totalrooms) || Number(h.totalrooms) || 0,
+      totalBeds: Number(h.floor_totalbeds) || Number(h.totalbeds) || 0,
       isActive: h.isactive,
       wardenId: h.wardenid,
       caretakerId: h.caretakerid,
@@ -512,13 +513,13 @@ app.get('/api/hostels/:id', async (req, res) => {
           FROM hostelfloors f
           JOIN buildings b ON f.buildingid = b.buildingid
           WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
-        ), 0) AS totalrooms,
+        ), 0) AS floor_totalrooms,
         COALESCE((
           SELECT SUM(f.bedcount)
           FROM hostelfloors f
           JOIN buildings b ON f.buildingid = b.buildingid
           WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
-        ), 0) AS totalbeds
+        ), 0) AS floor_totalbeds
       FROM hostels h
       LEFT JOIN users w ON h.wardenid = w.userid
       LEFT JOIN users c ON h.caretakerid = c.userid
@@ -540,10 +541,12 @@ app.get('/api/hostels/:id', async (req, res) => {
 
     res.json({
       id: h.hostelid, tenantId: h.tenantid, name: h.hostelname, code: h.hostelcode,
-      type: h.hosteltype, campus: h.campus != null ? (CAMPUS_MAP[h.campus] || String(h.campus)) : undefined,
+      type: h.hosteltype != null ? (HOSTEL_TYPE_MAP[h.hosteltype] || String(h.hosteltype)) : 'Guest',
+      campus: h.campus != null ? (CAMPUS_MAP[h.campus] || String(h.campus)) : undefined,
       description: h.description, address: h.address, imageUrl: h.imageurl,
       contactPhone: h.contactphone, contactEmail: h.contactemail,
-      totalRooms: h.totalrooms || 0, totalBeds: h.totalbeds || 0, isActive: h.isactive,
+      totalRooms: Number(h.floor_totalrooms) || Number(h.totalrooms) || 0,
+      totalBeds: Number(h.floor_totalbeds) || Number(h.totalbeds) || 0, isActive: h.isactive,
       buildingCount: parseInt(h.buildingcount) || 0,
       wardenId: h.wardenid, caretakerId: h.caretakerid, convenerId: h.convener_id,
       warden: h.w_id ? { id: h.w_id, email: h.w_email, fullName: `${h.w_first || ''} ${h.w_last || ''}`.trim() } : undefined,
@@ -738,23 +741,31 @@ app.get(['/api/room-types', '/api/rooms/types'], async (req, res) => {
 
 app.get('/api/rooms', async (req, res) => {
   try {
-    const { hostelId } = req.query;
+    const { hostelId, floorNumber, buildingId } = req.query;
     let query = `
       SELECT r.*, h.hostelname, h.hostelcode, rt.typename as roomtypename, rt.defaulttariff
-      FROM rooms r 
+      FROM rooms r
       LEFT JOIN hostels h ON r.hostelid = h.hostelid
       LEFT JOIN roomtypes rt ON r.roomtypeid = rt.roomtypeid
       WHERE r.isactive = true
     `;
     const params: string[] = [];
-    
+
     if (hostelId) {
       params.push(hostelId as string);
       query += ` AND r.hostelid = $${params.length}`;
     }
-    
+    if (buildingId) {
+      params.push(buildingId as string);
+      query += ` AND r.buildingid = $${params.length}`;
+    }
+    if (floorNumber !== undefined && floorNumber !== '') {
+      params.push(floorNumber as string);
+      query += ` AND r.floornumber = $${params.length}`;
+    }
+
     query += ' ORDER BY r.roomnumber';
-    
+
     const result = await pool.query(query, params);
     const rooms = result.rows.map((r: any) => ({
       id: r.roomid, hostelId: r.hostelid, roomTypeId: r.roomtypeid,
@@ -763,6 +774,7 @@ app.get('/api/rooms', async (req, res) => {
       amenities: r.amenities, notes: r.notes, isReservedForWarden: r.isreservedforwarden,
       isActive: r.isactive, dailyRate: r.dailyrate, createdAt: r.createdat,
       hostelName: r.hostelname, hostelCode: r.hostelcode, roomTypeName: r.roomtypename, defaultTariff: r.defaulttariff,
+      buildingId: r.buildingid,
     }));
     res.json({ success: true, data: rooms, pagination: { totalItems: rooms.length, currentPage: 1, pageSize: rooms.length, totalPages: 1 } });
   } catch (error) {
