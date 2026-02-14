@@ -1,2 +1,0 @@
-const r=async(e,o={})=>{const t=localStorage.getItem("accessToken"),a={"Content-Type":"application/json",...o.headers||{}};t&&(a.Authorization=`Bearer ${t}`);const n=await fetch(e,{...o,headers:a});return n.status===401&&!e.includes("/auth/login")&&(localStorage.removeItem("accessToken"),localStorage.removeItem("refreshToken"),localStorage.removeItem("auth-storage"),window.location.href="/login"),n};export{r as a};
-//# sourceMappingURL=authFetch-CuaYTkxv.js.map

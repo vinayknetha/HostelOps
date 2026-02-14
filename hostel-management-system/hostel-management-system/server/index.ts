@@ -800,7 +800,14 @@ app.get('/api/users/available-approvers', async (req, res) => {
 app.get(['/api/room-types', '/api/rooms/types'], async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM roomtypes WHERE isactive = true ORDER BY defaulttariff');
-    res.json(result.rows);
+    const mapped = result.rows.map((r: any) => ({
+      id: r.roomtypeid,
+      code: r.typecode,
+      name: r.typename,
+      maxOccupancy: r.maxoccupancy,
+      basePrice: parseFloat(r.defaulttariff) || 0,
+    }));
+    res.json({ success: true, data: mapped });
   } catch (error) {
     console.error('Error fetching room types:', error);
     res.status(500).json({ error: 'Failed to fetch room types' });
@@ -2877,31 +2884,48 @@ app.get('/api/rooms/:id', async (req, res) => {
 app.post('/api/rooms', async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
-    const { hostelId, roomTypeId, roomNumber, floor, block, description, bedCount, dailyRate, status, notes } = req.body;
+    const { hostelId, roomTypeId, roomNumber, floor, block, bedCount, dailyRate, status, notes, buildingId } = req.body;
     const result = await pool.query(
-      `INSERT INTO rooms (roomid, tenantid, hostelid, roomtypeid, roomnumber, floor, block, description, bedcount, currentoccupancy, dailyrate, status, notes, isactive, createdat)
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $10, $11, true, NOW()) RETURNING *`,
-      [tenantId, hostelId, roomTypeId, roomNumber, floor, block, description, bedCount || 1, dailyRate, status || 'Available', notes]
+      `INSERT INTO rooms (roomid, tenantid, hostelid, roomtypeid, roomnumber, floornumber, blockname, bedcount, currentoccupancy, dailyrate, status, notes, isactive, createdat, buildingid)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 0, $8, $9, $10, true, NOW(), $11) RETURNING *`,
+      [tenantId, hostelId, roomTypeId, roomNumber, floor, block, bedCount || 1, dailyRate, status || 'Available', notes, buildingId || null]
     );
     const r = result.rows[0];
     res.status(201).json({ success: true, data: {
-      id: r.roomid, hostelId: r.hostelid, roomNumber: r.roomnumber, floor: r.floor,
+      id: r.roomid, hostelId: r.hostelid, roomNumber: r.roomnumber, floor: r.floornumber,
       bedCount: r.bedcount, dailyRate: r.dailyrate, status: r.status, isActive: r.isactive,
     }});
-  } catch (error) { console.error('Error creating room:', error); res.status(500).json({ success: false, message: 'Failed to create room' }); }
+  } catch (error: any) {
+    console.error('Error creating room:', error);
+    if (error.code === '23505') {
+      return res.status(409).json({ success: false, message: `Room "${req.body.roomNumber}" already exists in this hostel` });
+    }
+    res.status(500).json({ success: false, message: 'Failed to create room' });
+  }
 });
 
 app.put('/api/rooms/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { roomNumber, floor, block, description, imageUrl, bedCount, dailyRate, status, notes, roomTypeId, isActive } = req.body;
+    const { roomNumber, floor, block, bedCount, dailyRate, status, notes, roomTypeId, isActive } = req.body;
     const sets: string[] = []; const params: any[] = []; let idx = 1;
     if (roomNumber !== undefined) { sets.push(`roomnumber = $${idx++}`); params.push(roomNumber); }
-    if (floor !== undefined) { sets.push(`floor = $${idx++}`); params.push(floor); }
-    if (block !== undefined) { sets.push(`block = $${idx++}`); params.push(block); }
-    if (description !== undefined) { sets.push(`description = $${idx++}`); params.push(description); }
-    if (imageUrl !== undefined) { sets.push(`imageurl = $${idx++}`); params.push(imageUrl); }
-    if (bedCount !== undefined) { sets.push(`bedcount = $${idx++}`); params.push(bedCount); }
+    if (floor !== undefined) { sets.push(`floornumber = $${idx++}`); params.push(floor); }
+    if (block !== undefined) { sets.push(`blockname = $${idx++}`); params.push(block); }
+    if (bedCount !== undefined) {
+      sets.push(`bedcount = $${idx++}`); params.push(bedCount);
+      // Auto-update room type to match new bed count if roomTypeId not explicitly provided
+      if (roomTypeId === undefined) {
+        const typeMap: Record<number, string> = { 1: 'SINGLE', 2: 'DOUBLE', 3: 'TRIPLE', 4: 'QUAD' };
+        const code = typeMap[bedCount];
+        if (code) {
+          const typeResult = await pool.query('SELECT roomtypeid FROM roomtypes WHERE typecode = $1 AND isactive = true LIMIT 1', [code]);
+          if (typeResult.rows.length > 0) {
+            sets.push(`roomtypeid = $${idx++}`); params.push(typeResult.rows[0].roomtypeid);
+          }
+        }
+      }
+    }
     if (dailyRate !== undefined) { sets.push(`dailyrate = $${idx++}`); params.push(dailyRate); }
     if (status !== undefined) { sets.push(`status = $${idx++}`); params.push(status); }
     if (notes !== undefined) { sets.push(`notes = $${idx++}`); params.push(notes); }
@@ -2913,7 +2937,7 @@ app.put('/api/rooms/:id', async (req, res) => {
     if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Room not found' });
     const r = result.rows[0];
     res.json({ success: true, data: {
-      id: r.roomid, hostelId: r.hostelid, roomNumber: r.roomnumber, floor: r.floor,
+      id: r.roomid, hostelId: r.hostelid, roomNumber: r.roomnumber, floor: r.floornumber,
       bedCount: r.bedcount, dailyRate: r.dailyrate, status: r.status, isActive: r.isactive,
     }});
   } catch (error) { console.error('Error updating room:', error); res.status(500).json({ success: false, message: 'Failed to update room' }); }
@@ -2925,6 +2949,21 @@ app.put('/api/rooms/:id/amenities', async (req, res) => {
     await pool.query('UPDATE rooms SET amenities = $1, updatedat = NOW() WHERE roomid = $2', [JSON.stringify(amenities), req.params.id]);
     res.json({ success: true, data: { message: 'Room amenities updated' } });
   } catch (error) { console.error('Error updating room amenities:', error); res.status(500).json({ success: false, message: 'Failed to update room amenities' }); }
+});
+
+app.delete('/api/rooms/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const result = await pool.query('DELETE FROM rooms WHERE roomid = $1 RETURNING roomnumber', [id]);
+    if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Room not found' });
+    res.json({ success: true, message: `Room ${result.rows[0].roomnumber} deleted` });
+  } catch (error: any) {
+    console.error('Error deleting room:', error);
+    if (error.code === '23503') {
+      return res.status(409).json({ success: false, message: 'Cannot delete room — it has active bookings or allocations' });
+    }
+    res.status(500).json({ success: false, message: 'Failed to delete room' });
+  }
 });
 
 // rooms/available moved before rooms/:id to avoid Express route conflict

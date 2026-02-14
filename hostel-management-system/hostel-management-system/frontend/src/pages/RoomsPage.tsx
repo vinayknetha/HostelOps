@@ -125,6 +125,8 @@ const RoomDetailsModal: React.FC<{
   const [availableAmenities, setAvailableAmenities] = useState<RoomAmenity[]>([]);
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [loadingAmenities, setLoadingAmenities] = useState(false);
 
   // Editable fields
@@ -220,6 +222,27 @@ const RoomDetailsModal: React.FC<{
     }
   };
 
+  const handleDeleteRoom = async () => {
+    if (!room) return;
+    setDeleting(true);
+    try {
+      const res = await authFetch(`/api/v1/rooms/${room.id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        toast.success(`Room ${room.roomNumber} deleted`);
+        onClose();
+        onUpdate?.();
+      } else {
+        toast.error(data.message || 'Failed to delete room');
+      }
+    } catch {
+      toast.error('Failed to delete room');
+    } finally {
+      setDeleting(false);
+      setShowDeleteConfirm(false);
+    }
+  };
+
   if (!room) return null;
 
   return (
@@ -239,6 +262,7 @@ const RoomDetailsModal: React.FC<{
             </div>
             <div className="flex items-center gap-2">
               {!isEditing ? (
+                <>
                 <button
                   onClick={() => setIsEditing(true)}
                   className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors text-primary-600"
@@ -246,6 +270,14 @@ const RoomDetailsModal: React.FC<{
                 >
                   <Icons.Pencil className="w-5 h-5" />
                 </button>
+                <button
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors text-red-500"
+                  title="Delete Room"
+                >
+                  <Icons.Trash2 className="w-5 h-5" />
+                </button>
+                </>
               ) : (
                 <>
                   <button
@@ -421,6 +453,41 @@ const RoomDetailsModal: React.FC<{
           )}
         </div>
       </motion.div>
+
+      {/* Delete Confirmation Dialog */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50" onClick={() => setShowDeleteConfirm(false)}>
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-sm w-full p-6"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-3 mb-4">
+              <div className="p-2 bg-red-100 dark:bg-red-900/30 rounded-full">
+                <Icons.Trash2 className="w-5 h-5 text-red-600" />
+              </div>
+              <h3 className="text-lg font-bold text-neutral-900 dark:text-white">Delete Room</h3>
+            </div>
+            <p className="text-neutral-600 dark:text-neutral-400 mb-6">
+              Are you sure you want to delete room <strong>{room.roomNumber}</strong>? This action cannot be undone.
+            </p>
+            <div className="flex gap-3">
+              <Button variant="outline" className="flex-1" onClick={() => setShowDeleteConfirm(false)} disabled={deleting}>
+                Cancel
+              </Button>
+              <button
+                onClick={handleDeleteRoom}
+                disabled={deleting}
+                className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+              >
+                {deleting ? <Icons.Loader2 className="w-4 h-4 animate-spin" /> : <Icons.Trash2 className="w-4 h-4" />}
+                {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
     </div>
   );
 };
@@ -716,34 +783,73 @@ interface RoomType {
   basePrice: number;
 }
 
+const generateRoomNumber = (
+  hostelCode: string,
+  buildingCode: string,
+  floorNumber: number,
+  existingRooms: RoomDto[],
+  buildingId: string,
+): string => {
+  const cleanHostelCode = hostelCode.replace(/-/g, '');
+  const prefix = `${cleanHostelCode}-${buildingCode}-${floorNumber}-`;
+
+  // Find rooms on the same building + floor
+  const floorRooms = existingRooms.filter(
+    r => r.buildingId === buildingId && Number(r.floorNumber) === floorNumber
+  );
+
+  // Extract the highest sequence number from matching room numbers
+  let maxSeq = 0;
+  for (const r of floorRooms) {
+    const rn = r.roomNumber || '';
+    if (rn.startsWith(prefix)) {
+      const seqStr = rn.slice(prefix.length);
+      const seq = parseInt(seqStr, 10);
+      if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
+    }
+  }
+
+  // If no matching prefix found, just use count of rooms on this floor
+  if (maxSeq === 0 && floorRooms.length > 0) {
+    maxSeq = floorRooms.length;
+  }
+
+  return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+};
+
 const AddRoomModal: React.FC<{
   hostel: Hostel;
+  building: HostelBuilding;
+  floor: HostelFloor;
+  existingRooms: RoomDto[];
   onClose: () => void;
   onCreated: () => void;
-}> = ({ hostel, onClose, onCreated }) => {
+}> = ({ hostel, building, floor, existingRooms, onClose, onCreated }) => {
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({
-    roomNumber: '',
+  const [form, setForm] = useState(() => ({
+    roomNumber: generateRoomNumber(
+      hostel.hostelcode, building.buildingCode, floor.floorNumber, existingRooms, building.id
+    ),
     roomTypeId: '',
-    floor: 1,
+    floor: floor.floorNumber,
     bedCount: 1,
     dailyRate: 0,
-    block: '',
-  });
+    block: building.buildingName,
+  }));
 
   useEffect(() => {
     authFetch('/api/v1/rooms/types')
       .then(r => r.json())
       .then(data => {
-        const types = data?.data || [];
+        const types = Array.isArray(data) ? data : (data?.data || []);
         setRoomTypes(types);
         if (types.length > 0) {
           setForm(f => ({ ...f, roomTypeId: types[0].id, bedCount: types[0].maxOccupancy, dailyRate: types[0].basePrice || 0 }));
         }
       })
-      .catch(() => {})
+      .catch(() => toast.error('Failed to load room types'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -763,6 +869,7 @@ const AddRoomModal: React.FC<{
         method: 'POST',
         body: JSON.stringify({
           hostelId: hostel.hostelid,
+          buildingId: building.id,
           roomTypeId: form.roomTypeId,
           roomNumber: form.roomNumber.trim(),
           floor: form.floor,
@@ -787,6 +894,8 @@ const AddRoomModal: React.FC<{
     }
   };
 
+  const floorLabel = floor.floorName || (floor.floorNumber === 0 ? 'Ground Floor' : `Floor ${floor.floorNumber}`);
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
       <motion.div
@@ -799,7 +908,7 @@ const AddRoomModal: React.FC<{
         <div className="p-6 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Add Room</h2>
-            <p className="text-sm text-neutral-500">{hostel.hostelname}</p>
+            <p className="text-sm text-neutral-500">{hostel.hostelname} &bull; {building.buildingName} &bull; {floorLabel}</p>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg">
             <Icons.X className="w-5 h-5" />
@@ -810,13 +919,28 @@ const AddRoomModal: React.FC<{
             <div className="flex justify-center py-8"><Spinner size="lg" /></div>
           ) : (
             <>
+              {/* Read-only Building & Floor */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Building</label>
+                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
+                    {building.buildingName} ({building.buildingCode})
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Floor</label>
+                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
+                    {floorLabel}
+                  </div>
+                </div>
+              </div>
               <div>
                 <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Room Number *</label>
                 <input
                   type="text"
                   value={form.roomNumber}
                   onChange={e => setForm(f => ({ ...f, roomNumber: e.target.value }))}
-                  placeholder="e.g., 101, A-201"
+                  placeholder="e.g., MBH1-A-8-001"
                   className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
                   autoFocus
                 />
@@ -828,22 +952,13 @@ const AddRoomModal: React.FC<{
                   onChange={e => handleTypeChange(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
                 >
+                  {roomTypes.length === 0 && <option value="">No room types available</option>}
                   {roomTypes.map(rt => (
                     <option key={rt.id} value={rt.id}>{rt.name} (max {rt.maxOccupancy})</option>
                   ))}
                 </select>
               </div>
-              <div className="grid grid-cols-3 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Floor</label>
-                  <input
-                    type="number"
-                    value={form.floor}
-                    onChange={e => setForm(f => ({ ...f, floor: parseInt(e.target.value) || 0 }))}
-                    min={0}
-                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                  />
-                </div>
+              <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Bed Count</label>
                   <input
@@ -866,16 +981,6 @@ const AddRoomModal: React.FC<{
                     className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
                   />
                 </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Block</label>
-                <input
-                  type="text"
-                  value={form.block}
-                  onChange={e => setForm(f => ({ ...f, block: e.target.value }))}
-                  placeholder="e.g., A, B, Main"
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                />
               </div>
               <div className="flex gap-3 pt-2">
                 <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
@@ -1103,6 +1208,7 @@ const RoomsPage: React.FC = () => {
             : [],
           basePrice: parseFloat(r.dailyRate ?? r.roomType?.basePrice) || 0,
           isActive: r.isActive ?? r.isactive ?? true,
+          buildingId: r.buildingId || r.buildingid || undefined,
         }));
         setRooms(mappedRooms);
 
@@ -1462,9 +1568,12 @@ const RoomsPage: React.FC = () => {
           )}
         </AnimatePresence>
 
-        {showAddRoom && selectedHostel && (
+        {showAddRoom && selectedHostel && selectedBuilding && selectedFloor && (
           <AddRoomModal
             hostel={selectedHostel}
+            building={selectedBuilding}
+            floor={selectedFloor}
+            existingRooms={rooms}
             onClose={() => setShowAddRoom(false)}
             onCreated={() => selectedHostel && loadRoomsForHostel(selectedHostel.hostelid)}
           />

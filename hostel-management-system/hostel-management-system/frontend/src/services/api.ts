@@ -130,6 +130,7 @@ export interface RoomDto {
   amenities?: string[];
   basePrice: number;
   isActive: boolean;
+  buildingId?: string;
 }
 
 export interface RoomTypeDto {
