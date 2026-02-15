@@ -846,7 +846,7 @@ app.get('/api/rooms', async (req, res) => {
       id: r.roomid, hostelId: r.hostelid, roomTypeId: r.roomtypeid,
       roomNumber: r.roomnumber, floorNumber: r.floornumber, blockName: r.blockname,
       bedCount: r.bedcount, currentOccupancy: r.currentoccupancy, status: r.status,
-      amenities: r.amenities, notes: r.notes, isReservedForWarden: r.isreservedforwarden,
+      amenities: r.amenities, notes: r.notes, description: r.notes, isReservedForWarden: r.isreservedforwarden,
       isActive: r.isactive, dailyRate: r.dailyrate, createdAt: r.createdat,
       hostelName: r.hostelname, hostelCode: r.hostelcode, roomTypeName: r.roomtypename, defaultTariff: r.defaulttariff,
       buildingId: r.buildingid,
@@ -2873,7 +2873,7 @@ app.get('/api/rooms/:id', async (req, res) => {
       id: r.roomid, hostelId: r.hostelid, hostelName: r.hostelname,
       roomTypeId: r.roomtypeid, roomTypeName: r.typename,
       roomNumber: r.roomnumber, floor: r.floor, block: r.block,
-      description: r.description, imageUrl: r.imageurl,
+      description: r.notes, imageUrl: r.imageurl,
       bedCount: r.bedcount, currentOccupancy: r.currentoccupancy,
       dailyRate: r.dailyrate || r.defaulttariff, status: r.status,
       amenities: r.amenities, notes: r.notes, isActive: r.isactive,
@@ -2884,11 +2884,11 @@ app.get('/api/rooms/:id', async (req, res) => {
 app.post('/api/rooms', async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
-    const { hostelId, roomTypeId, roomNumber, floor, block, bedCount, dailyRate, status, notes, buildingId } = req.body;
+    const { hostelId, roomTypeId, roomNumber, floor, block, bedCount, dailyRate, status, notes, description, buildingId } = req.body;
     const result = await pool.query(
       `INSERT INTO rooms (roomid, tenantid, hostelid, roomtypeid, roomnumber, floornumber, blockname, bedcount, currentoccupancy, dailyrate, status, notes, isactive, createdat, buildingid)
        VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 0, $8, $9, $10, true, NOW(), $11) RETURNING *`,
-      [tenantId, hostelId, roomTypeId, roomNumber, floor, block, bedCount || 1, dailyRate, status || 'Available', notes, buildingId || null]
+      [tenantId, hostelId, roomTypeId, roomNumber, floor, block, bedCount || 1, dailyRate, status || 'Available', description || notes || null, buildingId || null]
     );
     const r = result.rows[0];
     res.status(201).json({ success: true, data: {
@@ -2907,7 +2907,7 @@ app.post('/api/rooms', async (req, res) => {
 app.put('/api/rooms/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { roomNumber, floor, block, bedCount, dailyRate, status, notes, roomTypeId, isActive, buildingId } = req.body;
+    const { roomNumber, floor, block, bedCount, dailyRate, status, notes, description, roomTypeId, isActive, buildingId } = req.body;
     const sets: string[] = []; const params: any[] = []; let idx = 1;
     if (roomNumber !== undefined) { sets.push(`roomnumber = $${idx++}`); params.push(roomNumber); }
     if (floor !== undefined) { sets.push(`floornumber = $${idx++}`); params.push(floor); }
@@ -2929,7 +2929,8 @@ app.put('/api/rooms/:id', async (req, res) => {
     }
     if (dailyRate !== undefined) { sets.push(`dailyrate = $${idx++}`); params.push(dailyRate); }
     if (status !== undefined) { sets.push(`status = $${idx++}`); params.push(status); }
-    if (notes !== undefined) { sets.push(`notes = $${idx++}`); params.push(notes); }
+    if (description !== undefined) { sets.push(`notes = $${idx++}`); params.push(description); }
+    else if (notes !== undefined) { sets.push(`notes = $${idx++}`); params.push(notes); }
     if (roomTypeId !== undefined) { sets.push(`roomtypeid = $${idx++}`); params.push(roomTypeId); }
     if (isActive !== undefined) { sets.push(`isactive = $${idx++}`); params.push(isActive); }
     if (sets.length === 0) return res.status(400).json({ success: false, message: 'No fields to update' });

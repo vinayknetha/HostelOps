@@ -1085,6 +1085,7 @@ const RoomsPage: React.FC = () => {
                 ? JSON.parse(r.amenities)
                 : r.amenities.split(',').map((a: string) => a.trim()))
             : [],
+          description: r.description || r.notes || '',
           basePrice: parseFloat(r.dailyRate ?? r.roomType?.basePrice) || 0,
           isActive: r.isActive ?? r.isactive ?? true,
           buildingId: r.buildingId || r.buildingid || undefined,
