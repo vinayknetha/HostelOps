@@ -116,50 +116,83 @@ interface RoomAmenity {
   icon: string | null;
 }
 
-const RoomDetailsModal: React.FC<{
-  room: RoomDto | null;
+const RoomModal: React.FC<{
+  mode: 'create' | 'edit';
+  hostel: Hostel;
+  building: HostelBuilding;
+  floor: HostelFloor;
+  existingRooms: RoomDto[];
+  room?: RoomDto | null;
   onClose: () => void;
-  onUpdate?: () => void;
-}> = ({ room, onClose, onUpdate }) => {
-  const [isEditing, setIsEditing] = useState(false);
+  onSaved: () => void;
+}> = ({ mode, hostel, building, floor, existingRooms, room, onClose, onSaved }) => {
+  const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
   const [availableAmenities, setAvailableAmenities] = useState<RoomAmenity[]>([]);
   const [selectedAmenities, setSelectedAmenities] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
-  const [loadingAmenities, setLoadingAmenities] = useState(false);
 
-  // Editable fields
-  const [editFloor, setEditFloor] = useState<number>(0);
-  const [editCapacity, setEditCapacity] = useState<number>(1);
-  const [editDescription, setEditDescription] = useState<string>('');
-  const [editRate, setEditRate] = useState<number>(0);
+  const isCreate = mode === 'create';
 
-  // Fetch room amenities from API
+  const [form, setForm] = useState(() => ({
+    roomNumber: isCreate
+      ? generateRoomNumber(hostel.hostelcode, building.buildingCode, floor.floorNumber, existingRooms, building.id)
+      : room?.roomNumber || '',
+    roomTypeId: '',
+    bedCount: room?.capacity || 1,
+    dailyRate: room?.basePrice || 0,
+    status: room?.status || 'Available',
+    description: room?.description || '',
+  }));
+
   useEffect(() => {
-    if (room) {
-      fetchRoomAmenities();
-      // Initialize all editable fields from room data
-      setSelectedAmenities(room.amenities || []);
-      setEditFloor(room.floorNumber || 0);
-      setEditCapacity(room.capacity || 1);
-      setEditDescription(room.description || '');
-      setEditRate(room.basePrice || 0);
-    }
-  }, [room]);
+    const load = async () => {
+      try {
+        const [typesRes, amenitiesRes] = await Promise.all([
+          authFetch('/api/v1/rooms/types'),
+          authFetch('/api/v1/amenities/category/Room'),
+        ]);
+        const typesData = await typesRes.json();
+        const amenitiesData = await amenitiesRes.json();
 
-  const fetchRoomAmenities = async () => {
-    setLoadingAmenities(true);
-    try {
-      const response = await authFetch('/api/v1/amenities/category/Room');
-      const data = await response.json();
-      if (data.success) {
-        setAvailableAmenities(data.data);
+        const types: RoomType[] = Array.isArray(typesData) ? typesData : (typesData?.data || []);
+        setRoomTypes(types);
+
+        if (amenitiesData.success) {
+          setAvailableAmenities(amenitiesData.data);
+        }
+
+        if (isCreate && types.length > 0) {
+          setForm(f => ({ ...f, roomTypeId: types[0].id, bedCount: types[0].maxOccupancy, dailyRate: types[0].basePrice || 0 }));
+        }
+
+        if (!isCreate && room) {
+          setSelectedAmenities(room.amenities || []);
+          const matchingType = types.find((t) => t.name === room.roomTypeName);
+          if (matchingType) {
+            setForm(f => ({ ...f, roomTypeId: matchingType.id }));
+          } else if (types.length > 0) {
+            setForm(f => ({ ...f, roomTypeId: types[0].id }));
+          }
+        }
+      } catch (error) {
+        console.error('Failed to load data:', error);
+        toast.error('Failed to load room data');
+      } finally {
+        setLoading(false);
       }
-    } catch (error) {
-      console.error('Failed to fetch amenities:', error);
-    } finally {
-      setLoadingAmenities(false);
+    };
+    load();
+  }, []);
+
+  const handleTypeChange = (typeId: string) => {
+    const rt = roomTypes.find(t => t.id === typeId);
+    if (isCreate) {
+      setForm(f => ({ ...f, roomTypeId: typeId, bedCount: rt?.maxOccupancy || f.bedCount, dailyRate: rt?.basePrice || f.dailyRate }));
+    } else {
+      setForm(f => ({ ...f, roomTypeId: typeId }));
     }
   };
 
@@ -171,58 +204,83 @@ const RoomDetailsModal: React.FC<{
     );
   };
 
-  const handleSaveRoom = async () => {
-    if (!room) return;
+  const handleSubmit = async () => {
+    if (!form.roomTypeId) {
+      toast.error('Room type is required');
+      return;
+    }
+    if (isCreate && !form.roomNumber.trim()) {
+      toast.error('Room number is required');
+      return;
+    }
     setSaving(true);
     try {
-      // Update room details
-      const roomResponse = await authFetch(`/api/v1/rooms/${room.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          floor: editFloor,
-          bedCount: editCapacity,
-          dailyRate: editRate || null,
-          description: editDescription || null
-        }),
-      });
-
-      // Update amenities
-      const amenitiesResponse = await authFetch(`/api/v1/rooms/${room.id}/amenities`, {
-        method: 'PUT',
-        body: JSON.stringify({ amenities: selectedAmenities }),
-      });
-
-      const roomData = await roomResponse.json();
-      const amenitiesData = await amenitiesResponse.json();
-
-      if (roomData.success && amenitiesData.success) {
-        toast.success('Room updated successfully');
-        setIsEditing(false);
-        onUpdate?.();
+      if (isCreate) {
+        const res = await authFetch('/api/v1/rooms', {
+          method: 'POST',
+          body: JSON.stringify({
+            hostelId: hostel.hostelid,
+            buildingId: building.id,
+            roomTypeId: form.roomTypeId,
+            roomNumber: form.roomNumber.trim(),
+            floor: floor.floorNumber,
+            block: building.buildingName || null,
+            bedCount: form.bedCount,
+            dailyRate: form.dailyRate || null,
+            description: form.description || null,
+            isReservedForWarden: false,
+          }),
+        });
+        const data = await res.json();
+        if (data.success) {
+          if (selectedAmenities.length > 0 && data.data?.id) {
+            await authFetch(`/api/v1/rooms/${data.data.id}/amenities`, {
+              method: 'PUT',
+              body: JSON.stringify({ amenities: selectedAmenities }),
+            });
+          }
+          toast.success(`Room ${form.roomNumber} created`);
+          onSaved();
+          onClose();
+        } else {
+          toast.error(data.message || 'Failed to create room');
+        }
       } else {
-        toast.error(roomData.message || amenitiesData.message || 'Failed to update room');
+        const [roomRes, amenitiesRes] = await Promise.all([
+          authFetch(`/api/v1/rooms/${room!.id}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              floor: floor.floorNumber,
+              bedCount: form.bedCount,
+              dailyRate: form.dailyRate || null,
+              status: form.status,
+              description: form.description || null,
+            }),
+          }),
+          authFetch(`/api/v1/rooms/${room!.id}/amenities`, {
+            method: 'PUT',
+            body: JSON.stringify({ amenities: selectedAmenities }),
+          }),
+        ]);
+        const roomData = await roomRes.json();
+        const amenitiesData = await amenitiesRes.json();
+        if (roomData.success && amenitiesData.success) {
+          toast.success('Room updated successfully');
+          onSaved();
+          onClose();
+        } else {
+          toast.error(roomData.message || amenitiesData.message || 'Failed to update room');
+        }
       }
     } catch (error) {
       console.error('Failed to save room:', error);
-      toast.error('Failed to update room');
+      toast.error(isCreate ? 'Failed to create room' : 'Failed to update room');
     } finally {
       setSaving(false);
     }
   };
 
-  const handleCancelEdit = () => {
-    setIsEditing(false);
-    // Reset all fields to original values
-    if (room) {
-      setSelectedAmenities(room.amenities || []);
-      setEditFloor(room.floorNumber || 0);
-      setEditCapacity(room.capacity || 1);
-      setEditDescription(room.description || '');
-      setEditRate(room.basePrice || 0);
-    }
-  };
-
-  const handleDeleteRoom = async () => {
+  const handleDelete = async () => {
     if (!room) return;
     setDeleting(true);
     try {
@@ -230,8 +288,8 @@ const RoomDetailsModal: React.FC<{
       const data = await res.json();
       if (data.success) {
         toast.success(`Room ${room.roomNumber} deleted`);
+        onSaved();
         onClose();
-        onUpdate?.();
       } else {
         toast.error(data.message || 'Failed to delete room');
       }
@@ -243,7 +301,7 @@ const RoomDetailsModal: React.FC<{
     }
   };
 
-  if (!room) return null;
+  const floorLabel = floor.floorName || (floor.floorNumber === 0 ? 'Ground Floor' : `Floor ${floor.floorNumber}`);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
@@ -254,208 +312,191 @@ const RoomDetailsModal: React.FC<{
         className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-lg w-full max-h-[90vh] overflow-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="p-6 border-b border-neutral-200 dark:border-neutral-700">
-          <div className="flex items-start justify-between">
-            <div>
-              <h2 className="text-xl font-bold text-neutral-900 dark:text-neutral-100">{room.roomNumber}</h2>
-              <p className="text-neutral-500">{room.roomTypeName} • {room.hostelName}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              {!isEditing ? (
-                <>
-                <button
-                  onClick={() => setIsEditing(true)}
-                  className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors text-primary-600"
-                  title="Edit Room"
-                >
-                  <Icons.Pencil className="w-5 h-5" />
-                </button>
-                <button
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="p-2 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors text-red-500"
-                  title="Delete Room"
-                >
-                  <Icons.Trash2 className="w-5 h-5" />
-                </button>
-                </>
-              ) : (
-                <>
-                  <button
-                    onClick={handleCancelEdit}
-                    className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors text-neutral-500"
-                    title="Cancel"
-                  >
-                    <Icons.X className="w-5 h-5" />
-                  </button>
-                  <button
-                    onClick={handleSaveRoom}
-                    disabled={saving}
-                    className="p-2 hover:bg-primary-100 dark:hover:bg-primary-900/30 rounded-lg transition-colors text-primary-600"
-                    title="Save"
-                  >
-                    {saving ? <Icons.Loader2 className="w-5 h-5 animate-spin" /> : <Icons.Check className="w-5 h-5" />}
-                  </button>
-                </>
-              )}
-              <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg transition-colors">
-                <Icons.X className="w-5 h-5" />
-              </button>
-            </div>
+        {/* Header */}
+        <div className="p-6 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-bold text-neutral-900 dark:text-white">
+              {isCreate ? 'Add Room' : 'Edit Room'}
+            </h2>
+            <p className="text-sm text-neutral-500">
+              {hostel.hostelname} &bull; {building.buildingName} &bull; {floorLabel}
+            </p>
           </div>
+          <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg">
+            <Icons.X className="w-5 h-5" />
+          </button>
         </div>
 
-        <div className="p-6 space-y-6">
-          <div className="flex items-center justify-between">
-            <RoomStatusBadge status={room.status} />
-            {isEditing ? (
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-neutral-500">Rate/Night:</span>
-                <input
-                  type="number"
-                  value={editRate}
-                  onChange={(e) => setEditRate(parseFloat(e.target.value) || 0)}
-                  min={0}
-                  step={50}
-                  className="w-28 font-semibold bg-white dark:bg-neutral-600 border border-neutral-300 dark:border-neutral-500 rounded px-2 py-1 text-primary-600 text-right"
-                />
-              </div>
-            ) : (
-              <span className="text-2xl font-bold text-primary-600">{formatCurrency(room.basePrice)}<span className="text-sm font-normal text-neutral-500">/night</span></span>
-            )}
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
-              <p className="text-xs text-neutral-500 mb-1">Floor</p>
-              {isEditing ? (
-                <input
-                  type="number"
-                  value={editFloor}
-                  onChange={(e) => setEditFloor(parseInt(e.target.value) || 0)}
-                  className="w-full font-semibold bg-white dark:bg-neutral-600 border border-neutral-300 dark:border-neutral-500 rounded px-2 py-1 text-neutral-900 dark:text-white"
-                  min={0}
-                />
-              ) : (
-                <p className="font-semibold">{formatFloor(room.floorNumber)}</p>
-              )}
-            </div>
-            <div className="p-3 bg-neutral-50 dark:bg-neutral-700/50 rounded-lg">
-              <p className="text-xs text-neutral-500 mb-1">Capacity</p>
-              {isEditing ? (
-                <input
-                  type="number"
-                  value={editCapacity}
-                  onChange={(e) => setEditCapacity(parseInt(e.target.value) || 1)}
-                  className="w-full font-semibold bg-white dark:bg-neutral-600 border border-neutral-300 dark:border-neutral-500 rounded px-2 py-1 text-neutral-900 dark:text-white"
-                  min={1}
-                  max={10}
-                />
-              ) : (
-                <p className="font-semibold">{room.capacity} {room.capacity === 1 ? 'Guest' : 'Guests'}</p>
-              )}
-            </div>
-          </div>
-
-          {isEditing && (
-            <div>
-              <p className="text-xs text-neutral-500 mb-1">Description</p>
-              <textarea
-                value={editDescription}
-                onChange={(e) => setEditDescription(e.target.value)}
-                placeholder="Room description (optional)"
-                className="w-full bg-white dark:bg-neutral-600 border border-neutral-300 dark:border-neutral-500 rounded-lg px-3 py-2 text-neutral-900 dark:text-white text-sm"
-                rows={2}
-              />
-            </div>
-          )}
-
-          <div>
-            <h4 className="font-medium mb-3">Amenities</h4>
-
-            {isEditing ? (
-              <div className="space-y-2">
-                {loadingAmenities ? (
-                  <div className="flex items-center justify-center py-4">
-                    <Icons.Loader2 className="w-5 h-5 animate-spin text-neutral-400" />
+        {/* Body */}
+        <div className="p-6 space-y-4">
+          {loading ? (
+            <div className="flex justify-center py-8"><Spinner size="lg" /></div>
+          ) : (
+            <>
+              {/* Building & Floor (read-only) */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Building</label>
+                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
+                    {building.buildingName} ({building.buildingCode})
                   </div>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Floor</label>
+                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
+                    {floorLabel}
+                  </div>
+                </div>
+              </div>
+
+              {/* Room Number */}
+              <div>
+                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
+                  Room Number {isCreate && '*'}
+                </label>
+                {isCreate ? (
+                  <input
+                    type="text"
+                    value={form.roomNumber}
+                    onChange={e => setForm(f => ({ ...f, roomNumber: e.target.value }))}
+                    placeholder="e.g., MBH1-A-8-001"
+                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
+                    autoFocus
+                  />
                 ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {availableAmenities.map((amenity) => {
-                      const isSelected = selectedAmenities.includes(amenity.name);
-                      return (
-                        <button
-                          key={amenity.id}
-                          onClick={() => toggleAmenity(amenity.name)}
-                          className={cn(
-                            'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all',
-                            isSelected
-                              ? 'bg-primary-600 text-white'
-                              : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-600'
-                          )}
-                        >
-                          {isSelected && <Icons.Check className="w-3.5 h-3.5" />}
-                          {amenity.name}
-                        </button>
-                      );
-                    })}
+                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
+                    {form.roomNumber}
                   </div>
                 )}
               </div>
-            ) : (
-              <div className="flex flex-wrap gap-2">
-                {selectedAmenities.length > 0 ? (
-                  selectedAmenities.map((amenity) => (
-                    <span key={amenity} className="inline-flex items-center gap-1 px-3 py-1 bg-primary-50 dark:bg-primary-900/20 text-primary-700 dark:text-primary-300 text-sm rounded-full">
-                      <Icons.Check className="w-3 h-3" />
-                      {amenity}
-                    </span>
-                  ))
-                ) : (
-                  <p className="text-sm text-neutral-500">No amenities assigned</p>
-                )}
+
+              {/* Room Type */}
+              <div>
+                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Room Type *</label>
+                <select
+                  value={form.roomTypeId}
+                  onChange={e => handleTypeChange(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
+                >
+                  {roomTypes.length === 0 && <option value="">No room types available</option>}
+                  {roomTypes.map(rt => (
+                    <option key={rt.id} value={rt.id}>{rt.name} (max {rt.maxOccupancy})</option>
+                  ))}
+                </select>
               </div>
-            )}
-          </div>
 
-          {!isEditing && (
-            <div className="flex gap-3 pt-4">
-              {room.status === 'Available' && (
-                <Button variant="primary" className="flex-1">
-                  <Icons.CalendarPlus className="w-4 h-4 mr-2" />
-                  Book Now
-                </Button>
-              )}
-              {room.status === 'Available' && (
-                <Button variant="outline">
-                  <Icons.Ban className="w-4 h-4 mr-2" />
-                  Block
-                </Button>
-              )}
-              {room.status === 'Blocked' && (
-                <Button variant="primary" className="flex-1">
-                  <Icons.Check className="w-4 h-4 mr-2" />
-                  Unblock
-                </Button>
-              )}
-            </div>
-          )}
+              {/* Bed Count & Rate */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Bed Count</label>
+                  <input
+                    type="number"
+                    value={form.bedCount}
+                    onChange={e => setForm(f => ({ ...f, bedCount: parseInt(e.target.value) || 1 }))}
+                    min={1}
+                    max={10}
+                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Rate/Night</label>
+                  <input
+                    type="number"
+                    value={form.dailyRate}
+                    onChange={e => setForm(f => ({ ...f, dailyRate: parseFloat(e.target.value) || 0 }))}
+                    min={0}
+                    step={50}
+                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
+                  />
+                </div>
+              </div>
 
-          {isEditing && (
-            <div className="flex gap-3 pt-4">
-              <Button variant="outline" className="flex-1" onClick={handleCancelEdit}>
-                Cancel
-              </Button>
-              <Button variant="primary" className="flex-1" onClick={handleSaveRoom} disabled={saving}>
-                {saving ? <Icons.Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Icons.Check className="w-4 h-4 mr-2" />}
-                Save Changes
-              </Button>
-            </div>
+              {/* Status (edit only) */}
+              {!isCreate && (
+                <div>
+                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Status</label>
+                  <select
+                    value={form.status}
+                    onChange={e => setForm(f => ({ ...f, status: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
+                  >
+                    <option value="Available">Available</option>
+                    <option value="Occupied">Occupied</option>
+                    <option value="Maintenance">Maintenance</option>
+                    <option value="Blocked">Blocked</option>
+                    <option value="Reserved">Reserved</option>
+                  </select>
+                </div>
+              )}
+
+              {/* Description */}
+              <div>
+                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Description</label>
+                <textarea
+                  value={form.description}
+                  onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+                  placeholder="Room description (optional)"
+                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
+                  rows={2}
+                />
+              </div>
+
+              {/* Amenities */}
+              <div>
+                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">Amenities</label>
+                <div className="flex flex-wrap gap-2">
+                  {availableAmenities.map((amenity) => {
+                    const isSelected = selectedAmenities.includes(amenity.name);
+                    return (
+                      <button
+                        key={amenity.id}
+                        type="button"
+                        onClick={() => toggleAmenity(amenity.name)}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all',
+                          isSelected
+                            ? 'bg-primary-600 text-white'
+                            : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-600'
+                        )}
+                      >
+                        {isSelected && <Icons.Check className="w-3.5 h-3.5" />}
+                        {amenity.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="flex items-center gap-3 pt-2">
+                {!isCreate && (
+                  <button
+                    type="button"
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="px-4 py-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg font-medium transition-colors text-sm flex items-center gap-1.5"
+                  >
+                    <Icons.Trash2 className="w-4 h-4" />
+                    Delete
+                  </button>
+                )}
+                <div className="flex-1" />
+                <Button variant="outline" onClick={onClose}>Cancel</Button>
+                <Button variant="primary" onClick={handleSubmit} disabled={saving}>
+                  {saving
+                    ? <><Icons.Loader2 className="w-4 h-4 mr-2 animate-spin" /> {isCreate ? 'Creating...' : 'Saving...'}</>
+                    : isCreate
+                      ? <><Icons.Plus className="w-4 h-4 mr-2" /> Create Room</>
+                      : <><Icons.Check className="w-4 h-4 mr-2" /> Save Changes</>
+                  }
+                </Button>
+              </div>
+            </>
           )}
         </div>
       </motion.div>
 
-      {/* Delete Confirmation Dialog */}
-      {showDeleteConfirm && (
+      {/* Delete Confirmation */}
+      {showDeleteConfirm && room && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50" onClick={() => setShowDeleteConfirm(false)}>
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
@@ -477,7 +518,7 @@ const RoomDetailsModal: React.FC<{
                 Cancel
               </Button>
               <button
-                onClick={handleDeleteRoom}
+                onClick={handleDelete}
                 disabled={deleting}
                 className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
@@ -798,18 +839,16 @@ const generateRoomNumber = (
     r => r.buildingId === buildingId && Number(r.floorNumber) === floorNumber
   );
 
-  // Extract the highest sequence number from matching room numbers
+  // Room number format: 3-digit seq e.g. 001, 022
   let maxSeq = 0;
   for (const r of floorRooms) {
     const rn = r.roomNumber || '';
     if (rn.startsWith(prefix)) {
-      const seqStr = rn.slice(prefix.length);
-      const seq = parseInt(seqStr, 10);
+      const seq = parseInt(rn.slice(prefix.length), 10);
       if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
     }
   }
 
-  // If no matching prefix found, just use count of rooms on this floor
   if (maxSeq === 0 && floorRooms.length > 0) {
     maxSeq = floorRooms.length;
   }
@@ -817,184 +856,6 @@ const generateRoomNumber = (
   return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
 };
 
-const AddRoomModal: React.FC<{
-  hostel: Hostel;
-  building: HostelBuilding;
-  floor: HostelFloor;
-  existingRooms: RoomDto[];
-  onClose: () => void;
-  onCreated: () => void;
-}> = ({ hostel, building, floor, existingRooms, onClose, onCreated }) => {
-  const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState(() => ({
-    roomNumber: generateRoomNumber(
-      hostel.hostelcode, building.buildingCode, floor.floorNumber, existingRooms, building.id
-    ),
-    roomTypeId: '',
-    floor: floor.floorNumber,
-    bedCount: 1,
-    dailyRate: 0,
-    block: building.buildingName,
-  }));
-
-  useEffect(() => {
-    authFetch('/api/v1/rooms/types')
-      .then(r => r.json())
-      .then(data => {
-        const types = Array.isArray(data) ? data : (data?.data || []);
-        setRoomTypes(types);
-        if (types.length > 0) {
-          setForm(f => ({ ...f, roomTypeId: types[0].id, bedCount: types[0].maxOccupancy, dailyRate: types[0].basePrice || 0 }));
-        }
-      })
-      .catch(() => toast.error('Failed to load room types'))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const handleTypeChange = (typeId: string) => {
-    const rt = roomTypes.find(t => t.id === typeId);
-    setForm(f => ({ ...f, roomTypeId: typeId, bedCount: rt?.maxOccupancy || 1, dailyRate: rt?.basePrice || 0 }));
-  };
-
-  const handleSubmit = async () => {
-    if (!form.roomNumber.trim() || !form.roomTypeId) {
-      toast.error('Room number and type are required');
-      return;
-    }
-    setSaving(true);
-    try {
-      const res = await authFetch('/api/v1/rooms', {
-        method: 'POST',
-        body: JSON.stringify({
-          hostelId: hostel.hostelid,
-          buildingId: building.id,
-          roomTypeId: form.roomTypeId,
-          roomNumber: form.roomNumber.trim(),
-          floor: form.floor,
-          block: form.block || null,
-          bedCount: form.bedCount,
-          dailyRate: form.dailyRate || null,
-          isReservedForWarden: false,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        toast.success(`Room ${form.roomNumber} created`);
-        onCreated();
-        onClose();
-      } else {
-        toast.error(data.message || 'Failed to create room');
-      }
-    } catch {
-      toast.error('Failed to create room');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const floorLabel = floor.floorName || (floor.floorNumber === 0 ? 'Ground Floor' : `Floor ${floor.floorNumber}`);
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="bg-white dark:bg-neutral-800 rounded-2xl shadow-xl max-w-md w-full"
-        onClick={e => e.stopPropagation()}
-      >
-        <div className="p-6 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-bold text-neutral-900 dark:text-white">Add Room</h2>
-            <p className="text-sm text-neutral-500">{hostel.hostelname} &bull; {building.buildingName} &bull; {floorLabel}</p>
-          </div>
-          <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg">
-            <Icons.X className="w-5 h-5" />
-          </button>
-        </div>
-        <div className="p-6 space-y-4">
-          {loading ? (
-            <div className="flex justify-center py-8"><Spinner size="lg" /></div>
-          ) : (
-            <>
-              {/* Read-only Building & Floor */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Building</label>
-                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
-                    {building.buildingName} ({building.buildingCode})
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Floor</label>
-                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
-                    {floorLabel}
-                  </div>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Room Number *</label>
-                <input
-                  type="text"
-                  value={form.roomNumber}
-                  onChange={e => setForm(f => ({ ...f, roomNumber: e.target.value }))}
-                  placeholder="e.g., MBH1-A-8-001"
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                  autoFocus
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Room Type *</label>
-                <select
-                  value={form.roomTypeId}
-                  onChange={e => handleTypeChange(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                >
-                  {roomTypes.length === 0 && <option value="">No room types available</option>}
-                  {roomTypes.map(rt => (
-                    <option key={rt.id} value={rt.id}>{rt.name} (max {rt.maxOccupancy})</option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Bed Count</label>
-                  <input
-                    type="number"
-                    value={form.bedCount}
-                    onChange={e => setForm(f => ({ ...f, bedCount: parseInt(e.target.value) || 1 }))}
-                    min={1}
-                    max={10}
-                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Rate/Night</label>
-                  <input
-                    type="number"
-                    value={form.dailyRate}
-                    onChange={e => setForm(f => ({ ...f, dailyRate: parseFloat(e.target.value) || 0 }))}
-                    min={0}
-                    step={50}
-                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                  />
-                </div>
-              </div>
-              <div className="flex gap-3 pt-2">
-                <Button variant="outline" className="flex-1" onClick={onClose}>Cancel</Button>
-                <Button variant="primary" className="flex-1" onClick={handleSubmit} disabled={saving}>
-                  {saving ? <><Icons.Loader2 className="w-4 h-4 mr-2 animate-spin" /> Creating...</> : <><Icons.Plus className="w-4 h-4 mr-2" /> Create Room</>}
-                </Button>
-              </div>
-            </>
-          )}
-        </div>
-      </motion.div>
-    </div>
-  );
-};
 
 interface RoomStats {
   hostelid: string;
@@ -1304,6 +1165,38 @@ const RoomsPage: React.FC = () => {
     };
   }, [floorRooms]);
 
+  // Helpers to resolve building/floor for a room in edit mode
+  const getRoomBuilding = (r: RoomDto): HostelBuilding => {
+    const found = buildings.find(b => b.id === r.buildingId);
+    if (found) return found;
+    // Fallback placeholder
+    return {
+      id: r.buildingId || '',
+      buildingName: 'Building',
+      buildingCode: '',
+      totalRooms: 0,
+      totalBeds: 0,
+      floorCount: 0,
+      displayOrder: 0,
+      isActive: true,
+      floors: [],
+    };
+  };
+
+  const getRoomFloor = (r: RoomDto): HostelFloor => {
+    const bld = buildings.find(b => b.id === r.buildingId);
+    const found = bld?.floors?.find(f => f.floorNumber === Number(r.floorNumber));
+    if (found) return found;
+    // Fallback placeholder
+    return {
+      id: '',
+      floorNumber: r.floorNumber,
+      floorName: r.floorNumber === 0 ? 'Ground Floor' : `Floor ${r.floorNumber}`,
+      displayOrder: r.floorNumber,
+      isActive: true,
+    };
+  };
+
   // Navigation helpers
   const goToHostels = () => {
     setSelectedHostel(null);
@@ -1559,23 +1452,29 @@ const RoomsPage: React.FC = () => {
         )}
 
         <AnimatePresence>
-          {selectedRoom && (
-            <RoomDetailsModal
+          {selectedRoom && selectedHostel && (
+            <RoomModal
+              mode="edit"
+              hostel={selectedHostel}
+              building={getRoomBuilding(selectedRoom)}
+              floor={getRoomFloor(selectedRoom)}
+              existingRooms={rooms}
               room={selectedRoom}
               onClose={() => setSelectedRoom(null)}
-              onUpdate={() => selectedHostel && loadRoomsForHostel(selectedHostel.hostelid)}
+              onSaved={() => loadRoomsForHostel(selectedHostel.hostelid)}
             />
           )}
         </AnimatePresence>
 
         {showAddRoom && selectedHostel && selectedBuilding && selectedFloor && (
-          <AddRoomModal
+          <RoomModal
+            mode="create"
             hostel={selectedHostel}
             building={selectedBuilding}
             floor={selectedFloor}
             existingRooms={rooms}
             onClose={() => setShowAddRoom(false)}
-            onCreated={() => selectedHostel && loadRoomsForHostel(selectedHostel.hostelid)}
+            onSaved={() => loadRoomsForHostel(selectedHostel.hostelid)}
           />
         )}
       </motion.div>
