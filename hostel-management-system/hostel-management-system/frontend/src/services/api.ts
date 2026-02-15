@@ -131,6 +131,7 @@ export interface RoomDto {
   basePrice: number;
   isActive: boolean;
   buildingId?: string;
+  roomCategory?: 'Bookable' | 'Facility';
 }
 
 export interface RoomTypeDto {

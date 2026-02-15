@@ -297,6 +297,9 @@ async function ensureSchema() {
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='buildings' AND column_name='roomtypeinfo') THEN
           ALTER TABLE buildings ADD COLUMN roomtypeinfo TEXT;
         END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='rooms' AND column_name='roomcategory') THEN
+          ALTER TABLE rooms ADD COLUMN roomcategory VARCHAR(20) DEFAULT 'Bookable';
+        END IF;
       END $$;
     `);
 
@@ -415,9 +418,36 @@ async function runPendingMigrations() {
   }
 }
 
+// Seed facility room types (Warden Room, Common Bath Room, etc.)
+async function seedFacilityRoomTypes() {
+  try {
+    const tenantResult = await pool.query('SELECT tenantid FROM tenants LIMIT 1');
+    if (tenantResult.rows.length === 0) return;
+    const tenantId = tenantResult.rows[0].tenantid;
+    const facilityTypes = [
+      { code: 'WARDEN_ROOM', name: 'Warden Room', maxOcc: 1, tariff: 0 },
+      { code: 'COMMON_BATH', name: 'Common Bath Room', maxOcc: 0, tariff: 0 },
+      { code: 'COMMON_AREA', name: 'Common Area', maxOcc: 50, tariff: 0 },
+      { code: 'TV_ROOM', name: 'TV Room', maxOcc: 30, tariff: 0 },
+    ];
+    for (const ft of facilityTypes) {
+      await pool.query(
+        `INSERT INTO roomtypes (roomtypeid, tenantid, typename, typecode, description, defaulttariff, maxoccupancy, isactive, createdat)
+         SELECT gen_random_uuid(), $1, $2, $3::VARCHAR, $4, $5, $6, true, NOW()
+         WHERE NOT EXISTS (SELECT 1 FROM roomtypes WHERE typecode = $3::VARCHAR)`,
+        [tenantId, ft.name, ft.code, `${ft.name} (facility space)`, ft.tariff, ft.maxOcc]
+      );
+    }
+    console.log('[Seed] Facility room types verified');
+  } catch (error) {
+    console.error('[Seed] Error seeding facility room types:', error);
+  }
+}
+
 // Run schema sync on startup
 ensureSchema()
   .then(() => migrateExistingHostelsToBuildings())
+  .then(() => seedFacilityRoomTypes())
   .then(() => runPendingMigrations());
 
 // Debug endpoint to check table schema - development only
@@ -829,12 +859,14 @@ async function getActivityUser(req: any): Promise<{ userId: string | null; name:
 app.get(['/api/room-types', '/api/rooms/types'], async (req, res) => {
   try {
     const result = await pool.query('SELECT * FROM roomtypes WHERE isactive = true ORDER BY defaulttariff');
+    const FACILITY_CODES = ['WARDEN_ROOM', 'COMMON_BATH', 'COMMON_AREA', 'TV_ROOM'];
     const mapped = result.rows.map((r: any) => ({
       id: r.roomtypeid,
       code: r.typecode,
       name: r.typename,
       maxOccupancy: r.maxoccupancy,
       basePrice: parseFloat(r.defaulttariff) || 0,
+      isFacilityType: FACILITY_CODES.includes(r.typecode),
     }));
     res.json({ success: true, data: mapped });
   } catch (error) {
@@ -879,6 +911,7 @@ app.get('/api/rooms', async (req, res) => {
       isActive: r.isactive, dailyRate: r.dailyrate, createdAt: r.createdat,
       hostelName: r.hostelname, hostelCode: r.hostelcode, roomTypeName: r.roomtypename, defaultTariff: r.defaulttariff,
       buildingId: r.buildingid,
+      roomCategory: r.roomcategory || 'Bookable',
     }));
     res.json({ success: true, data: rooms, pagination: { totalItems: rooms.length, currentPage: 1, pageSize: rooms.length, totalPages: 1 } });
   } catch (error) {
@@ -890,7 +923,7 @@ app.get('/api/rooms', async (req, res) => {
 app.get('/api/rooms/stats', async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT 
+      SELECT
         h.hostelid,
         h.hostelname,
         COUNT(*) as total,
@@ -899,7 +932,7 @@ app.get('/api/rooms/stats', async (req, res) => {
         COUNT(*) FILTER (WHERE r.status IN ('Maintenance', 'Blocked')) as other
       FROM rooms r
       JOIN hostels h ON r.hostelid = h.hostelid
-      WHERE r.isactive = true
+      WHERE r.isactive = true AND COALESCE(r.roomcategory, 'Bookable') != 'Facility'
       GROUP BY h.hostelid, h.hostelname
       ORDER BY h.hostelname
     `);
@@ -2906,6 +2939,7 @@ app.get('/api/rooms/:id', async (req, res) => {
       bedCount: r.bedcount, currentOccupancy: r.currentoccupancy,
       dailyRate: r.dailyrate || r.defaulttariff, status: r.status,
       amenities: r.amenities, notes: r.notes, isActive: r.isactive,
+      roomCategory: r.roomcategory || 'Bookable',
     }});
   } catch (error) { console.error('Error fetching room:', error); res.status(500).json({ success: false, message: 'Failed to fetch room' }); }
 });
@@ -2913,11 +2947,12 @@ app.get('/api/rooms/:id', async (req, res) => {
 app.post('/api/rooms', async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
-    const { hostelId, roomTypeId, roomNumber, floor, block, bedCount, dailyRate, status, notes, description, buildingId } = req.body;
+    const { hostelId, roomTypeId, roomNumber, floor, block, bedCount, dailyRate, status, notes, description, buildingId, roomCategory } = req.body;
+    const isFacility = roomCategory === 'Facility';
     const result = await pool.query(
-      `INSERT INTO rooms (roomid, tenantid, hostelid, roomtypeid, roomnumber, floornumber, blockname, bedcount, currentoccupancy, dailyrate, status, notes, isactive, createdat, buildingid)
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 0, $8, $9, $10, true, NOW(), $11) RETURNING *`,
-      [tenantId, hostelId, roomTypeId, roomNumber, floor, block, bedCount || 1, dailyRate, status || 'Available', description || notes || null, buildingId || null]
+      `INSERT INTO rooms (roomid, tenantid, hostelid, roomtypeid, roomnumber, floornumber, blockname, bedcount, currentoccupancy, dailyrate, status, notes, isactive, createdat, buildingid, roomcategory)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 0, $8, $9, $10, true, NOW(), $11, $12) RETURNING *`,
+      [tenantId, hostelId, roomTypeId, roomNumber, floor, block, bedCount || 1, isFacility ? 0 : dailyRate, status || 'Available', description || notes || null, buildingId || null, roomCategory || 'Bookable']
     );
     const r = result.rows[0];
     // Log room creation activity
@@ -2943,7 +2978,7 @@ app.post('/api/rooms', async (req, res) => {
 app.put('/api/rooms/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { roomNumber, floor, block, bedCount, dailyRate, status, notes, description, roomTypeId, isActive, buildingId } = req.body;
+    const { roomNumber, floor, block, bedCount, dailyRate, status, notes, description, roomTypeId, isActive, buildingId, roomCategory } = req.body;
     // Fetch old values for activity logging
     const oldResult = await pool.query('SELECT roomnumber, floornumber, blockname, bedcount, dailyrate, status, notes, isactive FROM rooms WHERE roomid = $1', [id]);
     const old = oldResult.rows[0];
@@ -2972,6 +3007,7 @@ app.put('/api/rooms/:id', async (req, res) => {
     else if (notes !== undefined) { sets.push(`notes = $${idx++}`); params.push(notes); }
     if (roomTypeId !== undefined) { sets.push(`roomtypeid = $${idx++}`); params.push(roomTypeId); }
     if (isActive !== undefined) { sets.push(`isactive = $${idx++}`); params.push(isActive); }
+    if (roomCategory !== undefined) { sets.push(`roomcategory = $${idx++}`); params.push(roomCategory); }
     if (sets.length === 0) return res.status(400).json({ success: false, message: 'No fields to update' });
     sets.push(`updatedat = NOW()`); params.push(id);
     const result = await pool.query(`UPDATE rooms SET ${sets.join(', ')} WHERE roomid = $${idx} RETURNING *`, params);
@@ -3079,7 +3115,7 @@ app.post('/api/rooms/availability/check', async (req, res) => {
   try {
     const { hostelId, checkInDate, checkOutDate, numberOfBeds } = req.body;
     let query = `SELECT r.roomid, r.roomnumber, r.floornumber, r.bedcount, r.currentoccupancy, r.dailyrate, r.status
-       FROM rooms r WHERE r.isactive = true AND r.status = 'Available'`;
+       FROM rooms r WHERE r.isactive = true AND r.status = 'Available' AND COALESCE(r.roomcategory, 'Bookable') != 'Facility'`;
     const params: any[] = [];
     if (hostelId) { params.push(hostelId); query += ` AND r.hostelid = $${params.length}`; }
     if (numberOfBeds) { params.push(numberOfBeds); query += ` AND (r.bedcount - r.currentoccupancy) >= $${params.length}`; }

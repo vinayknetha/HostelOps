@@ -36,6 +36,7 @@ const statusConfig: Record<string, { color: string; bgColor: string; label: stri
   Maintenance: { color: 'text-warning-600', bgColor: 'bg-warning-100 dark:bg-warning-900/30', label: 'Maintenance' },
   Blocked: { color: 'text-error-600', bgColor: 'bg-error-100 dark:bg-error-900/30', label: 'Blocked' },
   Reserved: { color: 'text-primary-600', bgColor: 'bg-primary-100 dark:bg-primary-900/30', label: 'Reserved' },
+  Facility: { color: 'text-violet-600', bgColor: 'bg-violet-100 dark:bg-violet-900/30', label: 'Facility' },
 };
 
 const RoomStatusBadge: React.FC<{ status: string }> = ({ status }) => {
@@ -60,6 +61,7 @@ const formatCurrency = (amount: number) => {
 };
 
 const RoomCard: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onClick }) => {
+  const isFacility = room.roomCategory === 'Facility';
   return (
     <motion.div
       variants={itemVariants}
@@ -73,7 +75,7 @@ const RoomCard: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onCl
             <h3 className="font-semibold text-neutral-900 dark:text-neutral-100">{room.roomNumber}</h3>
             <p className="text-sm text-neutral-500">{room.roomTypeName}</p>
           </div>
-          <RoomStatusBadge status={room.status} />
+          {isFacility ? <RoomStatusBadge status="Facility" /> : <RoomStatusBadge status={room.status} />}
         </div>
 
         <div className="flex items-center gap-4 text-sm text-neutral-600 dark:text-neutral-400 mb-3">
@@ -83,7 +85,7 @@ const RoomCard: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onCl
           </span>
           <span className="flex items-center gap-1">
             <Icons.Users className="w-4 h-4" />
-            {room.capacity} {room.capacity === 1 ? 'Guest' : 'Guests'}
+            {isFacility ? `Capacity: ${room.capacity}` : `${room.capacity} ${room.capacity === 1 ? 'Guest' : 'Guests'}`}
           </span>
         </div>
 
@@ -100,10 +102,12 @@ const RoomCard: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onCl
           )}
         </div>
 
-        <div className="flex items-center justify-between pt-3 border-t border-neutral-200 dark:border-neutral-700">
-          <span className="text-lg font-bold text-primary-600">{formatCurrency(room.basePrice)}</span>
-          <span className="text-xs text-neutral-500">per night</span>
-        </div>
+        {!isFacility && (
+          <div className="flex items-center justify-between pt-3 border-t border-neutral-200 dark:border-neutral-700">
+            <span className="text-lg font-bold text-primary-600">{formatCurrency(room.basePrice)}</span>
+            <span className="text-xs text-neutral-500">per night</span>
+          </div>
+        )}
       </div>
     </motion.div>
   );
@@ -140,8 +144,10 @@ const RoomModal: React.FC<{
   const [bookingsLoading, setBookingsLoading] = useState(false);
   const [activity, setActivity] = useState<any[]>([]);
   const [activityLoading, setActivityLoading] = useState(false);
+  const [roomCategory, setRoomCategory] = useState<'Bookable' | 'Facility'>(room?.roomCategory || 'Bookable');
 
   const isCreate = mode === 'create' || isDuplicating;
+  const isFacility = roomCategory === 'Facility';
 
   const [form, setForm] = useState(() => ({
     roomNumber: isCreate
@@ -172,7 +178,9 @@ const RoomModal: React.FC<{
         }
 
         if (isCreate && types.length > 0) {
-          setForm(f => ({ ...f, roomTypeId: types[0].id, bedCount: types[0].maxOccupancy, dailyRate: types[0].basePrice || 0 }));
+          const bookableTypes = types.filter(t => !t.isFacilityType);
+          const firstType = bookableTypes.length > 0 ? bookableTypes[0] : types[0];
+          setForm(f => ({ ...f, roomTypeId: firstType.id, bedCount: firstType.maxOccupancy, dailyRate: firstType.basePrice || 0 }));
         }
 
         if (!isCreate && room) {
@@ -255,9 +263,10 @@ const RoomModal: React.FC<{
             floor: floor.floorNumber,
             block: building.buildingName || null,
             bedCount: form.bedCount,
-            dailyRate: form.dailyRate || null,
+            dailyRate: isFacility ? 0 : (form.dailyRate || null),
             description: form.description || null,
             isReservedForWarden: false,
+            roomCategory,
           }),
         });
         const data = await res.json();
@@ -268,7 +277,7 @@ const RoomModal: React.FC<{
               body: JSON.stringify({ amenities: selectedAmenities }),
             });
           }
-          toast.success(`Room ${form.roomNumber} created`);
+          toast.success(`${isFacility ? 'Facility' : 'Room'} ${form.roomNumber} created`);
           onSaved();
           onClose();
         } else {
@@ -281,9 +290,10 @@ const RoomModal: React.FC<{
             body: JSON.stringify({
               floor: floor.floorNumber,
               bedCount: form.bedCount,
-              dailyRate: form.dailyRate || null,
+              dailyRate: isFacility ? 0 : (form.dailyRate || null),
               status: form.status,
               description: form.description || null,
+              roomCategory,
             }),
           }),
           authFetch(`/api/v1/rooms/${room!.id}/amenities`, {
@@ -352,7 +362,7 @@ const RoomModal: React.FC<{
         <div className="px-5 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
             <h2 className="text-base font-bold text-neutral-900 dark:text-white">
-              {isDuplicating ? 'Duplicate Room' : isCreate ? 'Add Room' : isEditing ? 'Edit Room' : room?.roomNumber || 'Room'}
+              {isDuplicating ? `Duplicate ${isFacility ? 'Facility' : 'Room'}` : isCreate ? `Add ${isFacility ? 'Facility' : 'Room'}` : isEditing ? `Edit ${isFacility ? 'Facility' : 'Room'}` : room?.roomNumber || (isFacility ? 'Facility' : 'Room')}
             </h2>
             <p className="text-xs text-neutral-500">
               {hostel.hostelname} &rsaquo; {building.buildingName} &rsaquo; {floorLabel}
@@ -407,8 +417,8 @@ const RoomModal: React.FC<{
                   {/* Tab bar */}
                   <div className="flex border-b border-neutral-200 dark:border-neutral-700 -mx-5 px-5 -mt-1">
                     {([
-                      { id: 'info' as const, label: 'Room Info', icon: Icons.Info },
-                      { id: 'bookings' as const, label: 'Booking History', icon: Icons.CalendarDays },
+                      { id: 'info' as const, label: isFacility ? 'Facility Info' : 'Room Info', icon: Icons.Info },
+                      ...(!isFacility ? [{ id: 'bookings' as const, label: 'Booking History', icon: Icons.CalendarDays }] : []),
                       { id: 'activity' as const, label: 'Activity', icon: Icons.Activity },
                     ]).map(tab => (
                       <button key={tab.id} onClick={() => setActiveTab(tab.id)}
@@ -435,15 +445,17 @@ const RoomModal: React.FC<{
                       </div>
 
                       {/* Info row */}
-                      <div className="grid grid-cols-2 gap-3">
+                      <div className={cn('grid gap-3', isFacility ? 'grid-cols-1' : 'grid-cols-2')}>
                         <div className="px-3 py-2 rounded-lg bg-neutral-50 dark:bg-neutral-900">
-                          <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Bed Count</div>
+                          <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">{isFacility ? 'Capacity' : 'Bed Count'}</div>
                           <div className="text-sm font-semibold text-neutral-900 dark:text-white">{form.bedCount}</div>
                         </div>
-                        <div className="px-3 py-2 rounded-lg bg-neutral-50 dark:bg-neutral-900">
-                          <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Rate/Night</div>
-                          <div className="text-sm font-semibold text-neutral-900 dark:text-white">{formatCurrency(form.dailyRate)}</div>
-                        </div>
+                        {!isFacility && (
+                          <div className="px-3 py-2 rounded-lg bg-neutral-50 dark:bg-neutral-900">
+                            <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Rate/Night</div>
+                            <div className="text-sm font-semibold text-neutral-900 dark:text-white">{formatCurrency(form.dailyRate)}</div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Description */}
@@ -573,18 +585,59 @@ const RoomModal: React.FC<{
                 </>
               ) : (
                 <>
+                  {/* Category toggle (create only) */}
+                  {isCreate && (
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Category</label>
+                      <div className="flex border border-neutral-300 dark:border-neutral-600 rounded-lg overflow-hidden">
+                        {(['Bookable', 'Facility'] as const).map(cat => (
+                          <button
+                            key={cat}
+                            type="button"
+                            onClick={() => {
+                              setRoomCategory(cat);
+                              const filtered = roomTypes.filter(t => cat === 'Facility' ? t.isFacilityType : !t.isFacilityType);
+                              if (filtered.length > 0) {
+                                const first = filtered[0];
+                                const newRoomNumber = cat === 'Facility'
+                                  ? generateFacilityRoomNumber(hostel.hostelcode, building.buildingCode, floor.floorNumber, existingRooms, building.id, first.code)
+                                  : generateRoomNumber(hostel.hostelcode, building.buildingCode, floor.floorNumber, existingRooms, building.id);
+                                setForm(f => ({
+                                  ...f,
+                                  roomTypeId: first.id,
+                                  bedCount: first.maxOccupancy,
+                                  dailyRate: cat === 'Facility' ? 0 : (first.basePrice || 0),
+                                  status: 'Available',
+                                  roomNumber: newRoomNumber,
+                                }));
+                              }
+                            }}
+                            className={cn(
+                              'flex-1 px-3 py-1.5 text-sm font-medium transition-colors',
+                              roomCategory === cat
+                                ? cat === 'Facility' ? 'bg-violet-600 text-white' : 'bg-primary-600 text-white'
+                                : 'bg-white dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 hover:bg-neutral-50 dark:hover:bg-neutral-800'
+                            )}
+                          >
+                            {cat === 'Bookable' ? 'Room' : 'Facility'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Row 1: Room Number + Room Type */}
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">
-                        Room Number {isCreate && '*'}
+                        {isFacility ? 'Facility ID' : 'Room Number'} {isCreate && '*'}
                       </label>
                       {isCreate ? (
                         <input
                           type="text"
                           value={form.roomNumber}
                           onChange={e => setForm(f => ({ ...f, roomNumber: e.target.value }))}
-                          placeholder="e.g., MBH1-A-8-001"
+                          placeholder={isFacility ? 'e.g., MBH1-A-8-CB01' : 'e.g., MBH1-A-8-001'}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
                           autoFocus
                         />
@@ -595,44 +648,57 @@ const RoomModal: React.FC<{
                       )}
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Room Type *</label>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">{isFacility ? 'Facility Type' : 'Room Type'} *</label>
                       <select
                         value={form.roomTypeId}
-                        onChange={e => handleTypeChange(e.target.value)}
+                        onChange={e => {
+                          handleTypeChange(e.target.value);
+                          if (isFacility && isCreate) {
+                            const rt = roomTypes.find(t => t.id === e.target.value);
+                            if (rt) {
+                              setForm(f => ({
+                                ...f,
+                                roomNumber: generateFacilityRoomNumber(hostel.hostelcode, building.buildingCode, floor.floorNumber, existingRooms, building.id, rt.code),
+                              }));
+                            }
+                          }
+                        }}
                         className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
                       >
-                        {roomTypes.length === 0 && <option value="">No types</option>}
-                        {roomTypes.map(rt => (
+                        {roomTypes.filter(rt => isFacility ? rt.isFacilityType : !rt.isFacilityType).length === 0 && <option value="">No types</option>}
+                        {roomTypes.filter(rt => isFacility ? rt.isFacilityType : !rt.isFacilityType).map(rt => (
                           <option key={rt.id} value={rt.id}>{rt.name} (max {rt.maxOccupancy})</option>
                         ))}
                       </select>
                     </div>
                   </div>
 
-                  {/* Row 2: Bed Count, Rate, Status (edit) */}
-                  <div className={cn('grid gap-3', !isCreate ? 'grid-cols-3' : 'grid-cols-2')}>
+                  {/* Row 2: Bed Count/Capacity, Rate (bookable only), Status (edit) */}
+                  <div className={cn('grid gap-3', !isCreate && !isFacility ? 'grid-cols-3' : !isCreate && isFacility ? 'grid-cols-2' : isFacility ? 'grid-cols-1' : 'grid-cols-2')}>
                     <div>
-                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Bed Count</label>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">{isFacility ? 'Capacity' : 'Bed Count'}</label>
                       <input
                         type="number"
                         value={form.bedCount}
-                        onChange={e => setForm(f => ({ ...f, bedCount: parseInt(e.target.value) || 1 }))}
-                        min={1}
-                        max={10}
+                        onChange={e => setForm(f => ({ ...f, bedCount: parseInt(e.target.value) || (isFacility ? 0 : 1) }))}
+                        min={isFacility ? 0 : 1}
+                        max={isFacility ? 200 : 10}
                         className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
                       />
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Rate/Night</label>
-                      <input
-                        type="number"
-                        value={form.dailyRate}
-                        onChange={e => setForm(f => ({ ...f, dailyRate: parseFloat(e.target.value) || 0 }))}
-                        min={0}
-                        step={50}
-                        className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
-                      />
-                    </div>
+                    {!isFacility && (
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Rate/Night</label>
+                        <input
+                          type="number"
+                          value={form.dailyRate}
+                          onChange={e => setForm(f => ({ ...f, dailyRate: parseFloat(e.target.value) || 0 }))}
+                          min={0}
+                          step={50}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
+                        />
+                      </div>
+                    )}
                     {!isCreate && (
                       <div>
                         <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Status</label>
@@ -641,11 +707,20 @@ const RoomModal: React.FC<{
                           onChange={e => setForm(f => ({ ...f, status: e.target.value }))}
                           className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
                         >
-                          <option value="Available">Available</option>
-                          <option value="Occupied">Occupied</option>
-                          <option value="Maintenance">Maintenance</option>
-                          <option value="Blocked">Blocked</option>
-                          <option value="Reserved">Reserved</option>
+                          {isFacility ? (
+                            <>
+                              <option value="Available">Active</option>
+                              <option value="Maintenance">Maintenance</option>
+                            </>
+                          ) : (
+                            <>
+                              <option value="Available">Available</option>
+                              <option value="Occupied">Occupied</option>
+                              <option value="Maintenance">Maintenance</option>
+                              <option value="Blocked">Blocked</option>
+                              <option value="Reserved">Reserved</option>
+                            </>
+                          )}
                         </select>
                       </div>
                     )}
@@ -696,7 +771,7 @@ const RoomModal: React.FC<{
                       {saving
                         ? <><Icons.Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> {isCreate ? 'Creating...' : 'Saving...'}</>
                         : isCreate
-                          ? <><Icons.Plus className="w-3.5 h-3.5 mr-1.5" /> Create Room</>
+                          ? <><Icons.Plus className="w-3.5 h-3.5 mr-1.5" /> Create {isFacility ? 'Facility' : 'Room'}</>
                           : <><Icons.Check className="w-3.5 h-3.5 mr-1.5" /> Save Changes</>
                       }
                     </Button>
@@ -768,21 +843,30 @@ const statusColors: Record<string, { bg: string; border: string; text: string }>
   Maintenance: { bg: 'bg-amber-50 dark:bg-amber-900/20', border: 'border-amber-300 dark:border-amber-700', text: 'text-amber-700 dark:text-amber-400' },
   Blocked: { bg: 'bg-red-50 dark:bg-red-900/20', border: 'border-red-300 dark:border-red-700', text: 'text-red-700 dark:text-red-400' },
   Reserved: { bg: 'bg-purple-50 dark:bg-purple-900/20', border: 'border-purple-300 dark:border-purple-700', text: 'text-purple-700 dark:text-purple-400' },
+  Facility: { bg: 'bg-violet-50 dark:bg-violet-900/20', border: 'border-violet-400 dark:border-violet-600', text: 'text-violet-700 dark:text-violet-400' },
 };
 
 const RoomIcon: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onClick }) => {
-  const colors = statusColors[room.status] || statusColors.Available;
+  const isFacility = room.roomCategory === 'Facility';
+  const colors = isFacility ? statusColors.Facility : (statusColors[room.status] || statusColors.Available);
   return (
     <button
       onClick={onClick}
       className={cn(
         'w-[72px] h-[72px] rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition-all hover:scale-105 hover:shadow-md',
-        colors.bg, colors.border
+        colors.bg, colors.border,
+        isFacility && 'border-dashed'
       )}
-      title={`${room.roomNumber} - ${room.status}`}
+      title={`${room.roomNumber} - ${isFacility ? 'Facility' : room.status}`}
     >
-      <span className={cn('text-sm font-bold leading-none', colors.text)}>{room.roomNumber}</span>
-      <span className="text-[10px] text-neutral-500 leading-none">{room.capacity} Bed</span>
+      <span className={cn('text-sm font-bold leading-none', colors.text)}>
+        {isFacility
+          ? <Icons.Warehouse className="w-4 h-4 mx-auto" />
+          : room.roomNumber}
+      </span>
+      <span className="text-[10px] text-neutral-500 leading-none">
+        {isFacility ? room.roomTypeName?.split(' ')[0] || 'Facility' : `${room.capacity} Bed`}
+      </span>
     </button>
   );
 };
@@ -790,12 +874,17 @@ const RoomIcon: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onCl
 const RoomIconGrid: React.FC<{ rooms: RoomDto[]; onRoomClick: (room: RoomDto) => void }> = ({ rooms, onRoomClick }) => (
   <div>
     <div className="flex flex-wrap gap-2 mb-4">
-      {Object.entries(statusColors).map(([status, colors]) => (
+      {Object.entries(statusColors).filter(([s]) => s !== 'Facility').map(([status, colors]) => (
         <div key={status} className="flex items-center gap-1.5">
           <div className={cn('w-3 h-3 rounded border', colors.bg, colors.border)} />
           <span className="text-xs text-neutral-600 dark:text-neutral-400">{status}</span>
         </div>
       ))}
+      {/* Facility legend with dashed border */}
+      <div className="flex items-center gap-1.5">
+        <div className={cn('w-3 h-3 rounded border border-dashed', statusColors.Facility.bg, statusColors.Facility.border)} />
+        <span className="text-xs text-neutral-600 dark:text-neutral-400">Facility</span>
+      </div>
     </div>
     <div className="flex flex-wrap gap-2">
       {rooms.map((room) => (
@@ -1035,6 +1124,7 @@ interface RoomType {
   name: string;
   maxOccupancy: number;
   basePrice: number;
+  isFacilityType?: boolean;
 }
 
 const generateRoomNumber = (
@@ -1067,6 +1157,38 @@ const generateRoomNumber = (
   }
 
   return `${prefix}${String(maxSeq + 1).padStart(3, '0')}`;
+};
+
+const FACILITY_CODE_PREFIX: Record<string, string> = {
+  WARDEN_ROOM: 'WR',
+  COMMON_BATH: 'CB',
+  COMMON_AREA: 'CA',
+  TV_ROOM: 'TV',
+};
+
+const generateFacilityRoomNumber = (
+  hostelCode: string,
+  buildingCode: string,
+  floorNumber: number,
+  existingRooms: RoomDto[],
+  buildingId: string,
+  typeCode: string,
+): string => {
+  const cleanHostelCode = hostelCode.replace(/-/g, '');
+  const facilityPrefix = FACILITY_CODE_PREFIX[typeCode] || 'FC';
+  const prefix = `${cleanHostelCode}-${buildingCode}-${floorNumber}-${facilityPrefix}`;
+  const floorRooms = existingRooms.filter(
+    r => r.buildingId === buildingId && Number(r.floorNumber) === floorNumber
+  );
+  let maxSeq = 0;
+  for (const r of floorRooms) {
+    const rn = r.roomNumber || '';
+    if (rn.startsWith(prefix)) {
+      const seq = parseInt(rn.slice(prefix.length), 10);
+      if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
+    }
+  }
+  return `${prefix}${String(maxSeq + 1).padStart(2, '0')}`;
 };
 
 
@@ -1284,18 +1406,20 @@ const RoomsPage: React.FC = () => {
           basePrice: parseFloat(r.dailyRate ?? r.roomType?.basePrice) || 0,
           isActive: r.isActive ?? r.isactive ?? true,
           buildingId: r.buildingId || r.buildingid || undefined,
+          roomCategory: r.roomCategory || r.roomcategory || 'Bookable',
         }));
         setRooms(mappedRooms);
 
-        // Update roomStats with real data
+        // Update roomStats with real data (exclude facility rooms from bookable stats)
         setRoomStats(prev => {
+          const bookableRooms = mappedRooms.filter(r => r.roomCategory !== 'Facility');
           const realStat: RoomStats = {
             hostelid: hostelId,
             hostelname: mappedRooms[0]?.hostelName || prev.find(s => s.hostelid === hostelId)?.hostelname || '',
-            total: mappedRooms.length,
-            available: mappedRooms.filter(r => r.status === 'Available').length,
-            occupied: mappedRooms.filter(r => r.status === 'Occupied').length,
-            other: mappedRooms.filter(r => r.status !== 'Available' && r.status !== 'Occupied').length,
+            total: bookableRooms.length,
+            available: bookableRooms.filter(r => r.status === 'Available').length,
+            occupied: bookableRooms.filter(r => r.status === 'Occupied').length,
+            other: bookableRooms.filter(r => r.status !== 'Available' && r.status !== 'Occupied').length,
           };
           const existing = prev.findIndex(s => s.hostelid === hostelId);
           if (existing >= 0) {
@@ -1333,7 +1457,7 @@ const RoomsPage: React.FC = () => {
   };
 
   const availableCapacities = useMemo(() => {
-    const caps = [...new Set(rooms.map(r => r.capacity))].sort((a, b) => a - b);
+    const caps = [...new Set(rooms.filter(r => r.roomCategory !== 'Facility').map(r => r.capacity))].sort((a, b) => a - b);
     return caps;
   }, [rooms]);
 
@@ -1343,9 +1467,20 @@ const RoomsPage: React.FC = () => {
     return rooms.filter((room) => {
       // Filter by selected floor number (Number() guards against string vs number mismatch)
       if (Number(room.floorNumber) !== targetFloor) return false;
+      // Filter by building
+      if (room.buildingId && room.buildingId !== selectedBuilding.id) return false;
       const matchesSearch = (room.roomNumber || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (room.roomTypeName || '').toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus = statusFilter === 'all' || room.status === statusFilter;
+      const isFacility = room.roomCategory === 'Facility';
+      let matchesStatus: boolean;
+      if (statusFilter === 'Facility') {
+        matchesStatus = isFacility;
+      } else if (statusFilter === 'all') {
+        matchesStatus = true;
+      } else {
+        // Non-facility status filters exclude facility rooms
+        matchesStatus = !isFacility && room.status === statusFilter;
+      }
       const matchesCapacity = capacityFilter === 'all' || room.capacity === parseInt(capacityFilter);
       return matchesSearch && matchesStatus && matchesCapacity;
     });
@@ -1370,12 +1505,14 @@ const RoomsPage: React.FC = () => {
   }, [rooms, selectedFloor]);
 
   const stats = useMemo(() => {
+    const bookable = floorRooms.filter(r => r.roomCategory !== 'Facility');
     return {
-      total: floorRooms.length,
-      available: floorRooms.filter(r => r.status === 'Available').length,
-      occupied: floorRooms.filter(r => r.status === 'Occupied').length,
-      maintenance: floorRooms.filter(r => r.status === 'Maintenance').length,
-      blocked: floorRooms.filter(r => r.status === 'Blocked').length,
+      total: bookable.length,
+      available: bookable.filter(r => r.status === 'Available').length,
+      occupied: bookable.filter(r => r.status === 'Occupied').length,
+      maintenance: bookable.filter(r => r.status === 'Maintenance').length,
+      blocked: bookable.filter(r => r.status === 'Blocked').length,
+      facilities: floorRooms.filter(r => r.roomCategory === 'Facility').length,
     };
   }, [floorRooms]);
 
@@ -1498,11 +1635,12 @@ const RoomsPage: React.FC = () => {
           />
         </motion.div>
 
-        <motion.div variants={itemVariants} className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <motion.div variants={itemVariants} className={cn('grid gap-4', stats.facilities > 0 ? 'grid-cols-2 md:grid-cols-5' : 'grid-cols-2 md:grid-cols-4')}>
           <StatCard title="Available" value={stats.available} total={stats.total} color="bg-success-500" />
           <StatCard title="Occupied" value={stats.occupied} total={stats.total} color="bg-info-500" />
           <StatCard title="Maintenance" value={stats.maintenance} total={stats.total} color="bg-warning-500" />
           <StatCard title="Blocked" value={stats.blocked} total={stats.total} color="bg-error-500" />
+          {stats.facilities > 0 && <StatCard title="Facilities" value={stats.facilities} total={stats.total + stats.facilities} color="bg-violet-500" />}
         </motion.div>
 
         <motion.div variants={itemVariants}>
@@ -1527,6 +1665,7 @@ const RoomsPage: React.FC = () => {
                     <option value="Occupied">Occupied</option>
                     <option value="Maintenance">Maintenance</option>
                     <option value="Blocked">Blocked</option>
+                    <option value="Facility">Facility Spaces</option>
                   </select>
 
                   <select
@@ -1639,8 +1778,8 @@ const RoomsPage: React.FC = () => {
                             {(room.amenities?.length || 0) > 3 && <span className="text-xs text-neutral-500">+{(room.amenities?.length || 0) - 3}</span>}
                           </div>
                         </td>
-                        <td className="px-4 py-3 font-medium text-primary-600">{formatCurrency(room.basePrice)}</td>
-                        <td className="px-4 py-3"><RoomStatusBadge status={room.status} /></td>
+                        <td className="px-4 py-3 font-medium text-primary-600">{room.roomCategory === 'Facility' ? '--' : formatCurrency(room.basePrice)}</td>
+                        <td className="px-4 py-3">{room.roomCategory === 'Facility' ? <RoomStatusBadge status="Facility" /> : <RoomStatusBadge status={room.status} />}</td>
                         <td className="px-4 py-3">
                           <Button size="sm" variant="ghost" onClick={(e) => { e.stopPropagation(); setSelectedRoom(room); }}>
                             <Icons.Eye className="w-4 h-4" />
