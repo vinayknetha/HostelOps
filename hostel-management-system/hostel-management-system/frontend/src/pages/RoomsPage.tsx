@@ -134,6 +134,7 @@ const RoomModal: React.FC<{
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDuplicating, setIsDuplicating] = useState(false);
+  const [isEditing, setIsEditing] = useState(mode === 'create');
 
   const isCreate = mode === 'create' || isDuplicating;
 
@@ -170,7 +171,10 @@ const RoomModal: React.FC<{
         }
 
         if (!isCreate && room) {
-          setSelectedAmenities(room.amenities || []);
+          // Reconcile stored amenity names against current available names
+          const availNames = amenitiesData.success ? (amenitiesData.data as RoomAmenity[]).map(a => a.name) : [];
+          const reconciled = (room.amenities || []).filter(name => availNames.includes(name));
+          setSelectedAmenities(reconciled);
           const matchingType = types.find((t) => t.name === room.roomTypeName);
           if (matchingType) {
             setForm(f => ({ ...f, roomTypeId: matchingType.id }));
@@ -320,194 +324,240 @@ const RoomModal: React.FC<{
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="p-6 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
+        <div className="px-5 py-3 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
-            <h2 className="text-lg font-bold text-neutral-900 dark:text-white">
-              {isDuplicating ? 'Duplicate Room' : isCreate ? 'Add Room' : 'Edit Room'}
+            <h2 className="text-base font-bold text-neutral-900 dark:text-white">
+              {isDuplicating ? 'Duplicate Room' : isCreate ? 'Add Room' : isEditing ? 'Edit Room' : room?.roomNumber || 'Room'}
             </h2>
-            <p className="text-sm text-neutral-500">
-              {hostel.hostelname} &bull; {building.buildingName} &bull; {floorLabel}
+            <p className="text-xs text-neutral-500">
+              {hostel.hostelname} &rsaquo; {building.buildingName} &rsaquo; {floorLabel}
             </p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg">
-            <Icons.X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-0.5">
+            {mode === 'edit' && !isDuplicating && !isEditing && (
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="p-1.5 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg transition-colors text-primary-600"
+                title="Edit room"
+              >
+                <Icons.Pencil className="w-4 h-4" />
+              </button>
+            )}
+            {mode === 'edit' && !isDuplicating && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleDuplicate}
+                  className="p-1.5 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg transition-colors text-primary-600"
+                  title="Duplicate room"
+                >
+                  <Icons.Copy className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="p-1.5 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors text-red-500"
+                  title="Delete room"
+                >
+                  <Icons.Trash2 className="w-4 h-4" />
+                </button>
+              </>
+            )}
+            <button onClick={onClose} className="p-1.5 hover:bg-neutral-100 dark:hover:bg-neutral-700 rounded-lg">
+              <Icons.X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Body */}
-        <div className="p-6 space-y-4">
+        <div className="px-5 py-4 space-y-3">
           {loading ? (
             <div className="flex justify-center py-8"><Spinner size="lg" /></div>
           ) : (
             <>
-              {/* Building & Floor (read-only) */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Building</label>
-                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
-                    {building.buildingName} ({building.buildingCode})
+              {/* View mode (read-only) */}
+              {!isEditing && !isCreate ? (
+                <>
+                  {/* Status + Type row */}
+                  <div className="flex items-center justify-between">
+                    <span className="text-sm text-neutral-600 dark:text-neutral-400">
+                      {roomTypes.find(t => t.id === form.roomTypeId)?.name || room?.roomTypeName}
+                    </span>
+                    <RoomStatusBadge status={form.status} />
                   </div>
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Floor</label>
-                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
-                    {floorLabel}
+
+                  {/* Info row */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="px-3 py-2 rounded-lg bg-neutral-50 dark:bg-neutral-900">
+                      <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Bed Count</div>
+                      <div className="text-sm font-semibold text-neutral-900 dark:text-white">{form.bedCount}</div>
+                    </div>
+                    <div className="px-3 py-2 rounded-lg bg-neutral-50 dark:bg-neutral-900">
+                      <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Rate/Night</div>
+                      <div className="text-sm font-semibold text-neutral-900 dark:text-white">{formatCurrency(form.dailyRate)}</div>
+                    </div>
                   </div>
-                </div>
-              </div>
 
-              {/* Room Number */}
-              <div>
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">
-                  Room Number {isCreate && '*'}
-                </label>
-                {isCreate ? (
-                  <input
-                    type="text"
-                    value={form.roomNumber}
-                    onChange={e => setForm(f => ({ ...f, roomNumber: e.target.value }))}
-                    placeholder="e.g., MBH1-A-8-001"
-                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                    autoFocus
-                  />
-                ) : (
-                  <div className="px-3 py-2 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
-                    {form.roomNumber}
+                  {/* Description */}
+                  {form.description && (
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Description</div>
+                      <p className="text-sm text-neutral-700 dark:text-neutral-300">{form.description}</p>
+                    </div>
+                  )}
+
+                  {/* Amenities */}
+                  {selectedAmenities.length > 0 && (
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-1">Amenities</div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {selectedAmenities.map((name) => (
+                          <span key={name} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300">
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Footer */}
+                  <div className="flex items-center justify-end pt-1">
+                    <Button size="sm" variant="outline" onClick={onClose}>Close</Button>
                   </div>
-                )}
-              </div>
-
-              {/* Room Type */}
-              <div>
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Room Type *</label>
-                <select
-                  value={form.roomTypeId}
-                  onChange={e => handleTypeChange(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                >
-                  {roomTypes.length === 0 && <option value="">No room types available</option>}
-                  {roomTypes.map(rt => (
-                    <option key={rt.id} value={rt.id}>{rt.name} (max {rt.maxOccupancy})</option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Bed Count & Rate */}
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Bed Count</label>
-                  <input
-                    type="number"
-                    value={form.bedCount}
-                    onChange={e => setForm(f => ({ ...f, bedCount: parseInt(e.target.value) || 1 }))}
-                    min={1}
-                    max={10}
-                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Rate/Night</label>
-                  <input
-                    type="number"
-                    value={form.dailyRate}
-                    onChange={e => setForm(f => ({ ...f, dailyRate: parseFloat(e.target.value) || 0 }))}
-                    min={0}
-                    step={50}
-                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                  />
-                </div>
-              </div>
-
-              {/* Status (edit only) */}
-              {!isCreate && (
-                <div>
-                  <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Status</label>
-                  <select
-                    value={form.status}
-                    onChange={e => setForm(f => ({ ...f, status: e.target.value }))}
-                    className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white focus:ring-2 focus:ring-primary-500"
-                  >
-                    <option value="Available">Available</option>
-                    <option value="Occupied">Occupied</option>
-                    <option value="Maintenance">Maintenance</option>
-                    <option value="Blocked">Blocked</option>
-                    <option value="Reserved">Reserved</option>
-                  </select>
-                </div>
-              )}
-
-              {/* Description */}
-              <div>
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Description</label>
-                <textarea
-                  value={form.description}
-                  onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
-                  placeholder="Room description (optional)"
-                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
-                  rows={2}
-                />
-              </div>
-
-              {/* Amenities */}
-              <div>
-                <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">Amenities</label>
-                <div className="flex flex-wrap gap-2">
-                  {availableAmenities.map((amenity) => {
-                    const isSelected = selectedAmenities.includes(amenity.name);
-                    return (
-                      <button
-                        key={amenity.id}
-                        type="button"
-                        onClick={() => toggleAmenity(amenity.name)}
-                        className={cn(
-                          'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium transition-all',
-                          isSelected
-                            ? 'bg-primary-600 text-white'
-                            : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-600'
-                        )}
+                </>
+              ) : (
+                <>
+                  {/* Row 1: Room Number + Room Type */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">
+                        Room Number {isCreate && '*'}
+                      </label>
+                      {isCreate ? (
+                        <input
+                          type="text"
+                          value={form.roomNumber}
+                          onChange={e => setForm(f => ({ ...f, roomNumber: e.target.value }))}
+                          placeholder="e.g., MBH1-A-8-001"
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
+                          autoFocus
+                        />
+                      ) : (
+                        <div className="px-2.5 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900 text-neutral-600 dark:text-neutral-400 text-sm">
+                          {form.roomNumber}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Room Type *</label>
+                      <select
+                        value={form.roomTypeId}
+                        onChange={e => handleTypeChange(e.target.value)}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
                       >
-                        {isSelected && <Icons.Check className="w-3.5 h-3.5" />}
-                        {amenity.name}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+                        {roomTypes.length === 0 && <option value="">No types</option>}
+                        {roomTypes.map(rt => (
+                          <option key={rt.id} value={rt.id}>{rt.name} (max {rt.maxOccupancy})</option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
 
-              {/* Footer */}
-              <div className="flex items-center gap-3 pt-2">
-                {mode === 'edit' && !isDuplicating && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setShowDeleteConfirm(true)}
-                      className="px-4 py-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg font-medium transition-colors text-sm flex items-center gap-1.5"
-                    >
-                      <Icons.Trash2 className="w-4 h-4" />
-                      Delete
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDuplicate}
-                      className="px-4 py-2 text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg font-medium transition-colors text-sm flex items-center gap-1.5"
-                      title="Duplicate this room with incremented number"
-                    >
-                      <Icons.Copy className="w-4 h-4" />
-                      Duplicate
-                    </button>
-                  </>
-                )}
-                <div className="flex-1" />
-                <Button variant="outline" onClick={onClose}>Cancel</Button>
-                <Button variant="primary" onClick={handleSubmit} disabled={saving}>
-                  {saving
-                    ? <><Icons.Loader2 className="w-4 h-4 mr-2 animate-spin" /> {isCreate ? 'Creating...' : 'Saving...'}</>
-                    : isCreate
-                      ? <><Icons.Plus className="w-4 h-4 mr-2" /> Create Room</>
-                      : <><Icons.Check className="w-4 h-4 mr-2" /> Save Changes</>
-                  }
-                </Button>
-              </div>
+                  {/* Row 2: Bed Count, Rate, Status (edit) */}
+                  <div className={cn('grid gap-3', !isCreate ? 'grid-cols-3' : 'grid-cols-2')}>
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Bed Count</label>
+                      <input
+                        type="number"
+                        value={form.bedCount}
+                        onChange={e => setForm(f => ({ ...f, bedCount: parseInt(e.target.value) || 1 }))}
+                        min={1}
+                        max={10}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Rate/Night</label>
+                      <input
+                        type="number"
+                        value={form.dailyRate}
+                        onChange={e => setForm(f => ({ ...f, dailyRate: parseFloat(e.target.value) || 0 }))}
+                        min={0}
+                        step={50}
+                        className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
+                      />
+                    </div>
+                    {!isCreate && (
+                      <div>
+                        <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Status</label>
+                        <select
+                          value={form.status}
+                          onChange={e => setForm(f => ({ ...f, status: e.target.value }))}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
+                        >
+                          <option value="Available">Available</option>
+                          <option value="Occupied">Occupied</option>
+                          <option value="Maintenance">Maintenance</option>
+                          <option value="Blocked">Blocked</option>
+                          <option value="Reserved">Reserved</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Description */}
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Description</label>
+                    <input
+                      type="text"
+                      value={form.description}
+                      onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+                      placeholder="Optional description"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-900 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500"
+                    />
+                  </div>
+
+                  {/* Amenities */}
+                  <div>
+                    <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1.5">Amenities</label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {availableAmenities.map((amenity) => {
+                        const isSelected = selectedAmenities.includes(amenity.name);
+                        return (
+                          <button
+                            key={amenity.id}
+                            type="button"
+                            onClick={() => toggleAmenity(amenity.name)}
+                            className={cn(
+                              'inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium transition-all',
+                              isSelected
+                                ? 'bg-primary-600 text-white'
+                                : 'bg-neutral-100 dark:bg-neutral-700 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-600'
+                            )}
+                          >
+                            {isSelected && <Icons.Check className="w-3 h-3" />}
+                            {amenity.name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Footer */}
+                  <div className="flex items-center justify-end gap-2 pt-1">
+                    <Button size="sm" variant="outline" onClick={isEditing && mode === 'edit' ? () => setIsEditing(false) : onClose}>Cancel</Button>
+                    <Button size="sm" variant="primary" onClick={handleSubmit} disabled={saving}>
+                      {saving
+                        ? <><Icons.Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> {isCreate ? 'Creating...' : 'Saving...'}</>
+                        : isCreate
+                          ? <><Icons.Plus className="w-3.5 h-3.5 mr-1.5" /> Create Room</>
+                          : <><Icons.Check className="w-3.5 h-3.5 mr-1.5" /> Save Changes</>
+                      }
+                    </Button>
+                  </div>
+                </>
+              )}
             </>
           )}
         </div>
