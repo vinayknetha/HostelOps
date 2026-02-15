@@ -191,6 +191,20 @@ async function ensureSchema() {
           createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
       );
+
+      CREATE TABLE IF NOT EXISTS roomactivity (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          roomid UUID NOT NULL REFERENCES rooms(roomid) ON DELETE CASCADE,
+          action VARCHAR(50) NOT NULL,
+          description TEXT NOT NULL,
+          oldvalue TEXT,
+          newvalue TEXT,
+          performedby UUID REFERENCES users(userid),
+          performedbyname VARCHAR(200),
+          performedbyrole VARCHAR(50),
+          createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
+      CREATE INDEX IF NOT EXISTS ix_roomactivity_roomid ON roomactivity(roomid);
     `);
 
     // Fix hostelwardens table if it was created with wrong schema
@@ -796,6 +810,21 @@ app.get('/api/users/available-approvers', async (req, res) => {
     res.status(500).json({ error: 'Failed to fetch available approvers' });
   }
 });
+
+// Helper: extract user info from JWT for activity logging
+async function getActivityUser(req: any): Promise<{ userId: string | null; name: string; role: string }> {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return { userId: null, name: 'System', role: '' };
+    const decoded: any = verifyToken(authHeader.replace('Bearer ', ''));
+    if (!decoded?.sub) return { userId: null, name: 'System', role: '' };
+    const userResult = await pool.query('SELECT firstname, lastname FROM users WHERE userid = $1', [decoded.sub]);
+    const u = userResult.rows[0];
+    const name = u ? `${u.firstname || ''} ${u.lastname || ''}`.trim() : 'Unknown';
+    const role = decoded.roles?.[0] || decoded.role || '';
+    return { userId: decoded.sub, name, role };
+  } catch { return { userId: null, name: 'System', role: '' }; }
+}
 
 app.get(['/api/room-types', '/api/rooms/types'], async (req, res) => {
   try {
@@ -2891,6 +2920,13 @@ app.post('/api/rooms', async (req, res) => {
       [tenantId, hostelId, roomTypeId, roomNumber, floor, block, bedCount || 1, dailyRate, status || 'Available', description || notes || null, buildingId || null]
     );
     const r = result.rows[0];
+    // Log room creation activity
+    const user = await getActivityUser(req);
+    await pool.query(
+      `INSERT INTO roomactivity (roomid, action, description, performedby, performedbyname, performedbyrole)
+       VALUES ($1, 'Created', $2, $3, $4, $5)`,
+      [r.roomid, `Room ${r.roomnumber} created`, user.userId, user.name, user.role]
+    ).catch(e => console.error('Failed to log room creation activity:', e));
     res.status(201).json({ success: true, data: {
       id: r.roomid, hostelId: r.hostelid, roomNumber: r.roomnumber, floor: r.floornumber,
       bedCount: r.bedcount, dailyRate: r.dailyrate, status: r.status, isActive: r.isactive,
@@ -2908,6 +2944,9 @@ app.put('/api/rooms/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const { roomNumber, floor, block, bedCount, dailyRate, status, notes, description, roomTypeId, isActive, buildingId } = req.body;
+    // Fetch old values for activity logging
+    const oldResult = await pool.query('SELECT roomnumber, floornumber, blockname, bedcount, dailyrate, status, notes, isactive FROM rooms WHERE roomid = $1', [id]);
+    const old = oldResult.rows[0];
     const sets: string[] = []; const params: any[] = []; let idx = 1;
     if (roomNumber !== undefined) { sets.push(`roomnumber = $${idx++}`); params.push(roomNumber); }
     if (floor !== undefined) { sets.push(`floornumber = $${idx++}`); params.push(floor); }
@@ -2938,6 +2977,26 @@ app.put('/api/rooms/:id', async (req, res) => {
     const result = await pool.query(`UPDATE rooms SET ${sets.join(', ')} WHERE roomid = $${idx} RETURNING *`, params);
     if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Room not found' });
     const r = result.rows[0];
+    // Log activity for meaningful changes
+    if (old) {
+      const changes: string[] = [];
+      if (status !== undefined && status !== old.status) changes.push(`Status changed from ${old.status} to ${status}`);
+      if (dailyRate !== undefined && Number(dailyRate) !== Number(old.dailyrate)) changes.push(`Daily rate changed from \u20B9${old.dailyrate} to \u20B9${dailyRate}`);
+      if (bedCount !== undefined && Number(bedCount) !== Number(old.bedcount)) changes.push(`Bed count changed from ${old.bedcount} to ${bedCount}`);
+      if (roomNumber !== undefined && roomNumber !== old.roomnumber) changes.push(`Room number changed from ${old.roomnumber} to ${roomNumber}`);
+      if (isActive !== undefined && isActive !== old.isactive) changes.push(`Room ${isActive ? 'activated' : 'deactivated'}`);
+      const descVal = description !== undefined ? description : notes;
+      if (descVal !== undefined && descVal !== old.notes) changes.push('Description updated');
+      if (changes.length > 0) {
+        const action = (status !== undefined && status !== old.status) ? 'StatusChanged' : 'Updated';
+        const user = await getActivityUser(req);
+        await pool.query(
+          `INSERT INTO roomactivity (roomid, action, description, oldvalue, newvalue, performedby, performedbyname, performedbyrole)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+          [id, action, changes.join('; '), JSON.stringify({ status: old.status, dailyrate: old.dailyrate, bedcount: old.bedcount }), JSON.stringify({ status: r.status, dailyrate: r.dailyrate, bedcount: r.bedcount }), user.userId, user.name, user.role]
+        ).catch(e => console.error('Failed to log room update activity:', e));
+      }
+    }
     res.json({ success: true, data: {
       id: r.roomid, hostelId: r.hostelid, roomNumber: r.roomnumber, floor: r.floornumber,
       bedCount: r.bedcount, dailyRate: r.dailyrate, status: r.status, isActive: r.isactive,
@@ -2951,6 +3010,52 @@ app.put('/api/rooms/:id/amenities', async (req, res) => {
     await pool.query('UPDATE rooms SET amenities = $1, updatedat = NOW() WHERE roomid = $2', [JSON.stringify(amenities), req.params.id]);
     res.json({ success: true, data: { message: 'Room amenities updated' } });
   } catch (error) { console.error('Error updating room amenities:', error); res.status(500).json({ success: false, message: 'Failed to update room amenities' }); }
+});
+
+app.get('/api/rooms/:id/bookings', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT b.bookingid, b.bookingnumber, b.bookingtype, b.status,
+             b.checkindate, b.checkoutdate, b.purpose, b.totalamount,
+             b.paidamount, b.paymentstatus, b.createdat,
+             g.firstname AS guest_firstname, g.lastname AS guest_lastname,
+             g.email AS guest_email, g.phone AS guest_phone
+      FROM bookingrooms br
+      JOIN bookings b ON br.bookingid = b.bookingid
+      LEFT JOIN guests g ON b.guestid = g.guestid
+      WHERE br.roomid = $1
+      ORDER BY b.checkindate DESC
+    `, [req.params.id]);
+    const bookings = result.rows.map((b: any) => ({
+      id: b.bookingid, bookingNumber: b.bookingnumber, bookingType: b.bookingtype,
+      status: b.status, checkInDate: b.checkindate, checkOutDate: b.checkoutdate,
+      purpose: b.purpose, totalAmount: b.totalamount,
+      paidAmount: b.paidamount, paymentStatus: b.paymentstatus, createdAt: b.createdat,
+      guest: b.guest_firstname ? { firstName: b.guest_firstname, lastName: b.guest_lastname, email: b.guest_email, phone: b.guest_phone } : null,
+    }));
+    res.json({ success: true, data: bookings });
+  } catch (error) {
+    console.error('Error fetching room bookings:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch room bookings' });
+  }
+});
+
+app.get('/api/rooms/:id/activity', async (req, res) => {
+  try {
+    const result = await pool.query(
+      'SELECT * FROM roomactivity WHERE roomid = $1 ORDER BY createdat DESC',
+      [req.params.id]
+    );
+    res.json({ success: true, data: result.rows.map((a: any) => ({
+      id: a.id, roomId: a.roomid, action: a.action, description: a.description,
+      oldValue: a.oldvalue, newValue: a.newvalue,
+      performedBy: a.performedby, performedByName: a.performedbyname,
+      performedByRole: a.performedbyrole, createdAt: a.createdat,
+    })) });
+  } catch (error) {
+    console.error('Error fetching room activity:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch room activity' });
+  }
 });
 
 app.delete('/api/rooms/:id', async (req, res) => {

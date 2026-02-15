@@ -135,6 +135,11 @@ const RoomModal: React.FC<{
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [isDuplicating, setIsDuplicating] = useState(false);
   const [isEditing, setIsEditing] = useState(mode === 'create');
+  const [activeTab, setActiveTab] = useState<'info' | 'bookings' | 'activity'>('info');
+  const [bookings, setBookings] = useState<any[]>([]);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [activity, setActivity] = useState<any[]>([]);
+  const [activityLoading, setActivityLoading] = useState(false);
 
   const isCreate = mode === 'create' || isDuplicating;
 
@@ -191,6 +196,25 @@ const RoomModal: React.FC<{
     };
     load();
   }, []);
+
+  useEffect(() => {
+    if (activeTab === 'bookings' && room && bookings.length === 0 && !bookingsLoading) {
+      setBookingsLoading(true);
+      authFetch(`/api/v1/rooms/${room.id}/bookings`)
+        .then(res => res.json())
+        .then(data => { if (data.success) setBookings(data.data); })
+        .catch(() => toast.error('Failed to load booking history'))
+        .finally(() => setBookingsLoading(false));
+    }
+    if (activeTab === 'activity' && room && activity.length === 0 && !activityLoading) {
+      setActivityLoading(true);
+      authFetch(`/api/v1/rooms/${room.id}/activity`)
+        .then(res => res.json())
+        .then(data => { if (data.success) setActivity(data.data); })
+        .catch(() => toast.error('Failed to load activity log'))
+        .finally(() => setActivityLoading(false));
+    }
+  }, [activeTab]);
 
   const handleTypeChange = (typeId: string) => {
     const rt = roomTypes.find(t => t.id === typeId);
@@ -310,6 +334,7 @@ const RoomModal: React.FC<{
     const newRoomNumber = generateRoomNumber(hostel.hostelcode, building.buildingCode, floor.floorNumber, existingRooms, building.id);
     setForm(f => ({ ...f, roomNumber: newRoomNumber, status: 'Available' }));
     setIsDuplicating(true);
+    setActiveTab('info');
   };
 
   const floorLabel = floor.floorName || (floor.floorNumber === 0 ? 'Ground Floor' : `Floor ${floor.floorNumber}`);
@@ -337,7 +362,7 @@ const RoomModal: React.FC<{
             {mode === 'edit' && !isDuplicating && !isEditing && (
               <button
                 type="button"
-                onClick={() => setIsEditing(true)}
+                onClick={() => { setIsEditing(true); setActiveTab('info'); }}
                 className="p-1.5 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg transition-colors text-primary-600"
                 title="Edit room"
               >
@@ -379,45 +404,165 @@ const RoomModal: React.FC<{
               {/* View mode (read-only) */}
               {!isEditing && !isCreate ? (
                 <>
-                  {/* Status + Type row */}
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-neutral-600 dark:text-neutral-400">
-                      {roomTypes.find(t => t.id === form.roomTypeId)?.name || room?.roomTypeName}
-                    </span>
-                    <RoomStatusBadge status={form.status} />
+                  {/* Tab bar */}
+                  <div className="flex border-b border-neutral-200 dark:border-neutral-700 -mx-5 px-5 -mt-1">
+                    {([
+                      { id: 'info' as const, label: 'Room Info', icon: Icons.Info },
+                      { id: 'bookings' as const, label: 'Booking History', icon: Icons.CalendarDays },
+                      { id: 'activity' as const, label: 'Activity', icon: Icons.Activity },
+                    ]).map(tab => (
+                      <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+                        className={`flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 transition-colors ${
+                          activeTab === tab.id
+                            ? 'border-primary-500 text-primary-600'
+                            : 'border-transparent text-neutral-500 hover:text-neutral-700 dark:hover:text-neutral-300'
+                        }`}>
+                        <tab.icon className="w-3.5 h-3.5" />
+                        {tab.label}
+                      </button>
+                    ))}
                   </div>
 
-                  {/* Info row */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="px-3 py-2 rounded-lg bg-neutral-50 dark:bg-neutral-900">
-                      <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Bed Count</div>
-                      <div className="text-sm font-semibold text-neutral-900 dark:text-white">{form.bedCount}</div>
-                    </div>
-                    <div className="px-3 py-2 rounded-lg bg-neutral-50 dark:bg-neutral-900">
-                      <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Rate/Night</div>
-                      <div className="text-sm font-semibold text-neutral-900 dark:text-white">{formatCurrency(form.dailyRate)}</div>
-                    </div>
-                  </div>
+                  {/* Room Info tab */}
+                  {activeTab === 'info' && (
+                    <>
+                      {/* Status + Type row */}
+                      <div className="flex items-center justify-between">
+                        <span className="text-sm text-neutral-600 dark:text-neutral-400">
+                          {roomTypes.find(t => t.id === form.roomTypeId)?.name || room?.roomTypeName}
+                        </span>
+                        <RoomStatusBadge status={form.status} />
+                      </div>
 
-                  {/* Description */}
-                  {form.description && (
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Description</div>
-                      <p className="text-sm text-neutral-700 dark:text-neutral-300">{form.description}</p>
+                      {/* Info row */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div className="px-3 py-2 rounded-lg bg-neutral-50 dark:bg-neutral-900">
+                          <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Bed Count</div>
+                          <div className="text-sm font-semibold text-neutral-900 dark:text-white">{form.bedCount}</div>
+                        </div>
+                        <div className="px-3 py-2 rounded-lg bg-neutral-50 dark:bg-neutral-900">
+                          <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Rate/Night</div>
+                          <div className="text-sm font-semibold text-neutral-900 dark:text-white">{formatCurrency(form.dailyRate)}</div>
+                        </div>
+                      </div>
+
+                      {/* Description */}
+                      {form.description && (
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-0.5">Description</div>
+                          <p className="text-sm text-neutral-700 dark:text-neutral-300">{form.description}</p>
+                        </div>
+                      )}
+
+                      {/* Amenities */}
+                      {selectedAmenities.length > 0 && (
+                        <div>
+                          <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-1">Amenities</div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {selectedAmenities.map((name) => (
+                              <span key={name} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300">
+                                {name}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* Booking History tab */}
+                  {activeTab === 'bookings' && (
+                    <div className="min-h-[120px]">
+                      {bookingsLoading ? (
+                        <div className="flex justify-center py-8"><Spinner size="lg" /></div>
+                      ) : bookings.length === 0 ? (
+                        <EmptyState
+                          icon={<Icons.CalendarDays className="w-full h-full" />}
+                          title="No bookings found"
+                          description="No bookings have been made for this room yet"
+                        />
+                      ) : (
+                        <div className="space-y-2">
+                          {bookings.map((b: any) => {
+                            const statusCfg: Record<string, string> = {
+                              Confirmed: 'bg-success-100 text-success-700 dark:bg-success-900/30 dark:text-success-400',
+                              CheckedIn: 'bg-info-100 text-info-700 dark:bg-info-900/30 dark:text-info-400',
+                              CheckedOut: 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300',
+                              Cancelled: 'bg-error-100 text-error-700 dark:bg-error-900/30 dark:text-error-400',
+                              Pending: 'bg-warning-100 text-warning-700 dark:bg-warning-900/30 dark:text-warning-400',
+                            };
+                            const badgeClass = statusCfg[b.status] || statusCfg.Pending;
+                            const guestName = b.guest ? `${b.guest.firstName} ${b.guest.lastName}`.trim() : 'Unknown Guest';
+                            const fmtDate = (d: string) => d ? new Date(d).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+                            return (
+                              <div key={b.id} className="p-3 rounded-lg border border-neutral-200 dark:border-neutral-700 bg-neutral-50 dark:bg-neutral-900">
+                                <div className="flex items-center justify-between mb-1">
+                                  <span className="text-xs font-mono font-medium text-neutral-700 dark:text-neutral-300">{b.bookingNumber}</span>
+                                  <span className={cn('px-2 py-0.5 rounded-full text-[10px] font-medium', badgeClass)}>{b.status}</span>
+                                </div>
+                                <p className="text-sm font-medium text-neutral-900 dark:text-white mb-1">{guestName}</p>
+                                <div className="flex items-center justify-between text-xs text-neutral-500">
+                                  <span>{fmtDate(b.checkInDate)} – {fmtDate(b.checkOutDate)}</span>
+                                  {b.totalAmount != null && <span className="font-medium text-neutral-700 dark:text-neutral-300">{formatCurrency(b.totalAmount)}</span>}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
 
-                  {/* Amenities */}
-                  {selectedAmenities.length > 0 && (
-                    <div>
-                      <div className="text-[10px] uppercase tracking-wider text-neutral-400 mb-1">Amenities</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {selectedAmenities.map((name) => (
-                          <span key={name} className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300">
-                            {name}
-                          </span>
-                        ))}
-                      </div>
+                  {/* Activity tab */}
+                  {activeTab === 'activity' && (
+                    <div className="min-h-[120px]">
+                      {activityLoading ? (
+                        <div className="flex justify-center py-8"><Spinner size="lg" /></div>
+                      ) : activity.length === 0 ? (
+                        <EmptyState
+                          icon={<Icons.Activity className="w-full h-full" />}
+                          title="No activity yet"
+                          description="Changes to this room will appear here"
+                        />
+                      ) : (
+                        <div className="space-y-0">
+                          {activity.map((a: any, i: number) => {
+                            const actionColors: Record<string, string> = {
+                              StatusChanged: 'bg-amber-400',
+                              Created: 'bg-emerald-400',
+                              Updated: 'bg-blue-400',
+                              Deleted: 'bg-red-400',
+                            };
+                            const dotColor = actionColors[a.action] || 'bg-neutral-400';
+                            const timeAgo = (dateStr: string) => {
+                              const diff = Date.now() - new Date(dateStr).getTime();
+                              const mins = Math.floor(diff / 60000);
+                              if (mins < 1) return 'just now';
+                              if (mins < 60) return `${mins}m ago`;
+                              const hrs = Math.floor(mins / 60);
+                              if (hrs < 24) return `${hrs}h ago`;
+                              const days = Math.floor(hrs / 24);
+                              if (days < 30) return `${days}d ago`;
+                              return new Date(dateStr).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
+                            };
+                            return (
+                              <div key={a.id} className="flex gap-3 py-2.5">
+                                <div className="flex flex-col items-center pt-1.5">
+                                  <div className={cn('w-2 h-2 rounded-full shrink-0', dotColor)} />
+                                  {i < activity.length - 1 && <div className="w-px flex-1 bg-neutral-200 dark:bg-neutral-700 mt-1" />}
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                  <p className="text-sm text-neutral-900 dark:text-white">{a.description}</p>
+                                  <p className="text-xs text-neutral-500 mt-0.5">
+                                    {a.performedByName && <span>by {a.performedByName}{a.performedByRole ? ` (${a.performedByRole})` : ''} &middot; </span>}
+                                    {timeAgo(a.createdAt)}
+                                  </p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
 
