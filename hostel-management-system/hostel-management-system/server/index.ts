@@ -2907,11 +2907,12 @@ app.post('/api/rooms', async (req, res) => {
 app.put('/api/rooms/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { roomNumber, floor, block, bedCount, dailyRate, status, notes, roomTypeId, isActive } = req.body;
+    const { roomNumber, floor, block, bedCount, dailyRate, status, notes, roomTypeId, isActive, buildingId } = req.body;
     const sets: string[] = []; const params: any[] = []; let idx = 1;
     if (roomNumber !== undefined) { sets.push(`roomnumber = $${idx++}`); params.push(roomNumber); }
     if (floor !== undefined) { sets.push(`floornumber = $${idx++}`); params.push(floor); }
     if (block !== undefined) { sets.push(`blockname = $${idx++}`); params.push(block); }
+    if (buildingId !== undefined) { sets.push(`buildingid = $${idx++}`); params.push(buildingId); }
     if (bedCount !== undefined) {
       sets.push(`bedcount = $${idx++}`); params.push(bedCount);
       // Auto-update room type to match new bed count if roomTypeId not explicitly provided
