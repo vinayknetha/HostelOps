@@ -133,8 +133,9 @@ const RoomModal: React.FC<{
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDuplicating, setIsDuplicating] = useState(false);
 
-  const isCreate = mode === 'create';
+  const isCreate = mode === 'create' || isDuplicating;
 
   const [form, setForm] = useState(() => ({
     roomNumber: isCreate
@@ -301,6 +302,12 @@ const RoomModal: React.FC<{
     }
   };
 
+  const handleDuplicate = () => {
+    const newRoomNumber = generateRoomNumber(hostel.hostelcode, building.buildingCode, floor.floorNumber, existingRooms, building.id);
+    setForm(f => ({ ...f, roomNumber: newRoomNumber, status: 'Available' }));
+    setIsDuplicating(true);
+  };
+
   const floorLabel = floor.floorName || (floor.floorNumber === 0 ? 'Ground Floor' : `Floor ${floor.floorNumber}`);
 
   return (
@@ -316,7 +323,7 @@ const RoomModal: React.FC<{
         <div className="p-6 border-b border-neutral-200 dark:border-neutral-700 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-bold text-neutral-900 dark:text-white">
-              {isCreate ? 'Add Room' : 'Edit Room'}
+              {isDuplicating ? 'Duplicate Room' : isCreate ? 'Add Room' : 'Edit Room'}
             </h2>
             <p className="text-sm text-neutral-500">
               {hostel.hostelname} &bull; {building.buildingName} &bull; {floorLabel}
@@ -469,15 +476,26 @@ const RoomModal: React.FC<{
 
               {/* Footer */}
               <div className="flex items-center gap-3 pt-2">
-                {!isCreate && (
-                  <button
-                    type="button"
-                    onClick={() => setShowDeleteConfirm(true)}
-                    className="px-4 py-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg font-medium transition-colors text-sm flex items-center gap-1.5"
-                  >
-                    <Icons.Trash2 className="w-4 h-4" />
-                    Delete
-                  </button>
+                {mode === 'edit' && !isDuplicating && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowDeleteConfirm(true)}
+                      className="px-4 py-2 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg font-medium transition-colors text-sm flex items-center gap-1.5"
+                    >
+                      <Icons.Trash2 className="w-4 h-4" />
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleDuplicate}
+                      className="px-4 py-2 text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg font-medium transition-colors text-sm flex items-center gap-1.5"
+                      title="Duplicate this room with incremented number"
+                    >
+                      <Icons.Copy className="w-4 h-4" />
+                      Duplicate
+                    </button>
+                  </>
                 )}
                 <div className="flex-1" />
                 <Button variant="outline" onClick={onClose}>Cancel</Button>
