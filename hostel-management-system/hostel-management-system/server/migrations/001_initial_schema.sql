@@ -782,7 +782,14 @@ CREATE INDEX IF NOT EXISTS ix_notifications_status ON notifications(status);
 CREATE INDEX IF NOT EXISTS ix_notifications_recipientuserid ON notifications(recipientuserid);
 CREATE INDEX IF NOT EXISTS ix_auditlogs_tenantid ON auditlogs(tenantid);
 CREATE INDEX IF NOT EXISTS ix_auditlogs_userid ON auditlogs(userid);
-CREATE INDEX IF NOT EXISTS ix_auditlogs_timestamp ON auditlogs(timestamp);
+-- auditlogs may have "timestamp" or "createdat" depending on which backend created it
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='auditlogs' AND column_name='timestamp') THEN
+        CREATE INDEX IF NOT EXISTS ix_auditlogs_timestamp ON auditlogs("timestamp");
+    ELSIF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='auditlogs' AND column_name='createdat') THEN
+        CREATE INDEX IF NOT EXISTS ix_auditlogs_timestamp ON auditlogs(createdat);
+    END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS ix_auditlogs_entitytype_entityid ON auditlogs(entitytype, entityid);
 
 -- Extended table indexes
