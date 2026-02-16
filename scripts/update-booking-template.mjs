@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Update the BOOKING_PENDING notification template to include {{BookingStatusUrl}}.
+ * Replace all hardcoded values in notification templates with configurable variables.
+ * Variables resolve from systemconfigurations at notification time.
  * Usage: DATABASE_URL="postgres://..." node scripts/update-booking-template.mjs
  */
 import pg from 'pg';
@@ -13,32 +14,99 @@ const pool = new Pool({
   ssl: useSSL ? { rejectUnauthorized: false } : false
 });
 
-async function updateTemplate() {
-  try {
-    // Check current template
-    const current = await pool.query(
-      "SELECT templateid, templatecode, templatename, subject, body FROM notificationtemplates WHERE templatecode = 'BOOKING_PENDING'"
-    );
+// All templates with hardcoded values replaced by variables
+const templateUpdates = {
+  APPROVAL_REQUIRED: {
+    body: `Dear {{ApproverName}},
 
-    if (current.rows.length === 0) {
-      console.log('No BOOKING_PENDING template found.');
-      return;
-    }
+A new booking requires your approval.
 
-    const t = current.rows[0];
-    console.log('=== CURRENT TEMPLATE ===');
-    console.log(`  Code: ${t.templatecode}`);
-    console.log(`  Name: ${t.templatename}`);
-    console.log(`  Subject: ${t.subject}`);
-    console.log(`  Body: ${t.body}`);
+Booking Number: {{BookingNumber}}
+Guest: {{GuestName}}
+Organization: {{Organization}}
+Purpose: {{Purpose}}
+Dates: {{CheckInDate}} to {{CheckOutDate}}
 
-    // Check if already has BookingStatusUrl
-    if (t.body && t.body.includes('{{BookingStatusUrl}}')) {
-      console.log('\nTemplate already contains {{BookingStatusUrl}}. No update needed.');
-      return;
-    }
+Please login to approve or reject this booking.
 
-    const newBody = `Dear {{GuestName}},
+Best regards,
+{{InstitutionName}}`
+  },
+
+  APPROVAL_REQUIRED_1: {
+    body: `Dear {{ApproverName}},
+
+A new booking request requires your approval as Inviting Staff (Level 1).
+
+Booking Number: {{BookingNumber}}
+Guest: {{GuestName}}
+Organization: {{Organization}}
+Purpose: {{Purpose}}
+Dates: {{CheckInDate}} to {{CheckOutDate}}
+
+Please login to review and forward this booking to the next approval level.
+
+Best regards,
+{{InstitutionName}}`
+  },
+
+  APPROVAL_REQUIRED_2: {
+    body: `Dear {{ApproverName}},
+
+A booking request has been forwarded to you for approval as Reporting Authority (Level 2).
+
+Booking Number: {{BookingNumber}}
+Guest: {{GuestName}}
+Organization: {{Organization}}
+Purpose: {{Purpose}}
+Dates: {{CheckInDate}} to {{CheckOutDate}}
+Approved By: Level 1 - Inviting Staff
+
+Please login to review and forward this booking to the Hostel Administration for final approval.
+
+Best regards,
+{{InstitutionName}}`
+  },
+
+  APPROVAL_REQUIRED_3: {
+    body: `Dear {{ApproverName}},
+
+A booking request requires your final approval as Hostel Administration (Level 3).
+
+Booking Number: {{BookingNumber}}
+Guest: {{GuestName}}
+Organization: {{Organization}}
+Purpose: {{Purpose}}
+Dates: {{CheckInDate}} to {{CheckOutDate}}
+Previous Approvals: Level 1 (Inviting Staff) and Level 2 (Reporting Authority)
+
+Please login to give the final approval or reject this booking.
+
+Best regards,
+{{InstitutionName}}`
+  },
+
+  BOOKING_CONFIRMED: {
+    body: `Dear {{GuestName}},
+
+Your booking has been confirmed.
+
+Booking Details:
+Booking Number: {{BookingNumber}}
+Room: {{RoomNumber}}
+Check-in: {{CheckInDate}}
+Check-out: {{CheckOutDate}}
+Total Amount: Rs.{{TotalAmount}}
+
+Address: {{InstitutionAddress}}
+Contact: {{ContactNumber}}
+
+Best regards,
+{{InstitutionName}}`
+  },
+
+  BOOKING_PENDING: {
+    body: `Dear {{GuestName}},
 
 Your booking request has been received and is pending approval.
 
@@ -50,16 +118,92 @@ Track your booking status: {{BookingStatusUrl}}
 You will be notified once your booking is approved.
 
 Best regards,
-NIT Calicut Guest House`;
+{{InstitutionName}}`
+  },
 
-    const result = await pool.query(
-      `UPDATE notificationtemplates SET body = $1, updatedat = NOW() WHERE templateid = $2 RETURNING templateid, body`,
-      [newBody, t.templateid]
+  CHECKIN_REMINDER: {
+    body: `Dear {{GuestName}},
+
+This is a reminder about your upcoming stay.
+
+Check-in Date: {{CheckInDate}}
+Check-in Time: {{CheckInTime}} onwards
+Room: {{RoomNumber}}
+
+Please carry a valid ID proof for verification.
+
+Contact: {{ContactNumber}}
+
+Best regards,
+{{InstitutionName}}`
+  },
+
+  PAYMENT_RECEIPT: {
+    body: `Dear {{GuestName}},
+
+Thank you for your payment.
+
+Payment Details:
+Booking Number: {{BookingNumber}}
+Amount Paid: Rs.{{Amount}}
+Payment Date: {{PaymentDate}}
+Transaction ID: {{TransactionId}}
+
+Best regards,
+{{InstitutionName}}`
+  }
+};
+
+async function updateTemplates() {
+  try {
+    const current = await pool.query(
+      'SELECT templateid, templatecode, templatename, body FROM notificationtemplates ORDER BY templatecode'
     );
 
-    console.log('\n=== UPDATED TEMPLATE ===');
-    console.log(`  Body:\n${result.rows[0].body}`);
-    console.log('\nTemplate updated successfully!');
+    console.log(`Found ${current.rows.length} templates\n`);
+
+    let updated = 0;
+    let skipped = 0;
+
+    for (const t of current.rows) {
+      const update = templateUpdates[t.templatecode];
+      if (!update) {
+        console.log(`SKIP: ${t.templatecode} — no update defined`);
+        skipped++;
+        continue;
+      }
+
+      // Check if already updated (contains {{InstitutionName}})
+      if (t.body && t.body.includes('{{InstitutionName}}')) {
+        console.log(`SKIP: ${t.templatecode} — already uses configurable variables`);
+        skipped++;
+        continue;
+      }
+
+      await pool.query(
+        'UPDATE notificationtemplates SET body = $1, updatedat = NOW() WHERE templateid = $2',
+        [update.body, t.templateid]
+      );
+      console.log(`UPDATED: ${t.templatecode} (${t.templatename})`);
+      updated++;
+    }
+
+    console.log(`\nDone: ${updated} updated, ${skipped} skipped`);
+
+    // Verify
+    console.log('\n=== VERIFICATION ===');
+    const verify = await pool.query(
+      'SELECT templatecode, body FROM notificationtemplates ORDER BY templatecode'
+    );
+    for (const t of verify.rows) {
+      const hasHardcoded = t.body && (
+        t.body.includes('NIT Calicut') ||
+        t.body.includes('0495-') ||
+        t.body.includes('673601') ||
+        t.body.includes('12:00 PM')
+      );
+      console.log(`  ${t.templatecode}: ${hasHardcoded ? 'STILL HAS HARDCODED VALUES' : 'OK — all configurable'}`);
+    }
   } catch (err) {
     console.error('Error:', err.message);
   } finally {
@@ -67,4 +211,4 @@ NIT Calicut Guest House`;
   }
 }
 
-updateTemplate();
+updateTemplates();

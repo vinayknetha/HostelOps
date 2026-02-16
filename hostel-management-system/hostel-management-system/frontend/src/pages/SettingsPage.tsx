@@ -230,7 +230,7 @@ const SettingsPage: React.FC = () => {
             <div className="mt-4 p-4 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl">
               <h4 className="text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-2">Available Variables</h4>
               <div className="flex flex-wrap gap-2">
-                {['{{BookingNumber}}', '{{GuestName}}', '{{ApproverName}}', '{{Organization}}', '{{Purpose}}', '{{CheckInDate}}', '{{CheckOutDate}}', '{{BookingStatusUrl}}', '{{RoomNumber}}', '{{TotalAmount}}', '{{Amount}}', '{{PaymentDate}}', '{{TransactionId}}'].map((variable) => (
+                {['{{BookingNumber}}', '{{GuestName}}', '{{ApproverName}}', '{{Organization}}', '{{Purpose}}', '{{CheckInDate}}', '{{CheckOutDate}}', '{{BookingStatusUrl}}', '{{InstitutionName}}', '{{InstitutionAddress}}', '{{ContactNumber}}', '{{ContactEmail}}', '{{CheckInTime}}', '{{CheckOutTime}}', '{{RoomNumber}}', '{{TotalAmount}}', '{{Amount}}', '{{PaymentDate}}', '{{TransactionId}}'].map((variable) => (
                   <code key={variable} className="px-2 py-1 bg-neutral-200 dark:bg-neutral-700 rounded text-xs text-neutral-700 dark:text-neutral-300">
                     {variable}
                   </code>

@@ -3989,12 +3989,19 @@ app.put('/api/notification-templates/:id', async (req, res) => {
 async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string, purpose: string = '', checkInDate: string = '', checkOutDate: string = '', organization: string = '', baseUrl: string = '') {
   try {
     const tenantId = await getTenantId(pool);
-    
+
+    // Fetch system configs for template variables
+    const configResult = await pool.query('SELECT configkey, configvalue FROM systemconfigurations');
+    const configs: Record<string, string> = {};
+    for (const row of configResult.rows) {
+      configs[row.configkey] = row.configvalue || '';
+    }
+
     const templateResult = await client.query(
       "SELECT * FROM notificationtemplates WHERE templatecode = 'APPROVAL_REQUIRED' AND isactive = true LIMIT 1"
     );
     const template = templateResult.rows[0];
-    
+
     const usersResult = await client.query(`
       SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, r.rolename
       FROM users u
@@ -4006,23 +4013,33 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
           OR (r.rolename IN ('Super Admin', 'Hostel Administrator', 'Tenant Administrator'))
         )
     `, [hostelId]);
-    
-    for (const user of usersResult.rows) {
-      let subject = template?.subject || 'Approval Required - Booking {{BookingNumber}}';
-      let body = template?.body || 'A new booking {{BookingNumber}} for {{GuestName}} requires your approval.';
-      
-      const approverName = `${user.firstname || ''} ${user.lastname || ''}`.trim();
-      subject = subject.replace(/\{\{BookingNumber\}\}/g, bookingNumber);
-      const bookingStatusUrl = baseUrl ? `${baseUrl}/booking-status?ref=${bookingNumber}` : '';
-      body = body
+
+    // Reusable function to replace all template variables in a string
+    const replaceTemplateVars = (text: string, extraVars: Record<string, string> = {}) => {
+      return text
         .replace(/\{\{BookingNumber\}\}/g, bookingNumber)
         .replace(/\{\{GuestName\}\}/g, guestName)
-        .replace(/\{\{ApproverName\}\}/g, approverName)
         .replace(/\{\{Purpose\}\}/g, purpose || 'Not specified')
         .replace(/\{\{Organization\}\}/g, organization || 'Not specified')
         .replace(/\{\{CheckInDate\}\}/g, checkInDate ? new Date(checkInDate).toLocaleDateString() : '')
         .replace(/\{\{CheckOutDate\}\}/g, checkOutDate ? new Date(checkOutDate).toLocaleDateString() : '')
-        .replace(/\{\{BookingStatusUrl\}\}/g, bookingStatusUrl);
+        .replace(/\{\{BookingStatusUrl\}\}/g, baseUrl ? `${baseUrl}/booking-status?ref=${bookingNumber}` : '')
+        .replace(/\{\{InstitutionName\}\}/g, configs['institution_name'] || '')
+        .replace(/\{\{InstitutionAddress\}\}/g, configs['institution_address'] || '')
+        .replace(/\{\{ContactNumber\}\}/g, configs['guest_house_phone'] || '')
+        .replace(/\{\{ContactEmail\}\}/g, configs['guest_house_email'] || '')
+        .replace(/\{\{CheckInTime\}\}/g, configs['check_in_time'] || '')
+        .replace(/\{\{CheckOutTime\}\}/g, configs['check_out_time'] || '')
+        .replace(/\{\{ApproverName\}\}/g, extraVars['ApproverName'] || '');
+    };
+
+    for (const user of usersResult.rows) {
+      let subject = template?.subject || 'Approval Required - Booking {{BookingNumber}}';
+      let body = template?.body || 'A new booking {{BookingNumber}} for {{GuestName}} requires your approval.';
+
+      const approverName = `${user.firstname || ''} ${user.lastname || ''}`.trim();
+      subject = replaceTemplateVars(subject, { ApproverName: approverName });
+      body = replaceTemplateVars(body, { ApproverName: approverName });
       
       await client.query(`
         INSERT INTO notifications (
