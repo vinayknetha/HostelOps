@@ -2081,10 +2081,33 @@ app.post(['/api/auth/login', '/api/v1/auth/login'], async (req, res) => {
     const testUser = TEST_USERS[email.toLowerCase()];
     if (testUser && password === testUser.password) {
       // Try to find the real user in DB to get their actual ID
-      const dbUser = await pool.query(
+      let dbUser = await pool.query(
         'SELECT userid, tenantid, hostelid FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
         [email]
       );
+
+      // Auto-create test user in DB if they don't exist (avoids NIL UUID)
+      if (dbUser.rows.length === 0) {
+        const tenantResult = await pool.query('SELECT tenantid FROM tenants LIMIT 1');
+        const tid = tenantResult.rows[0]?.tenantid;
+        if (tid) {
+          const hashedPw = await bcrypt.hash(testUser.password, 10);
+          dbUser = await pool.query(
+            `INSERT INTO users (tenantid, email, passwordhash, firstname, lastname, phone, isactive, createdat, updatedat)
+             VALUES ($1, $2, $3, $4, $5, '', true, NOW(), NOW())
+             RETURNING userid, tenantid, hostelid`,
+            [tid, email.toLowerCase(), hashedPw, testUser.firstName, testUser.lastName]
+          );
+          // Assign role
+          const roleName = testUser.roles[0]?.replace(/_/g, ' ');
+          const roleResult = await pool.query('SELECT roleid FROM roles WHERE UPPER(REPLACE(rolename, \' \', \'_\')) = $1 LIMIT 1', [testUser.roles[0]]);
+          if (roleResult.rows[0]) {
+            await pool.query('INSERT INTO userroles (userid, roleid) VALUES ($1, $2) ON CONFLICT DO NOTHING', [dbUser.rows[0].userid, roleResult.rows[0].roleid]);
+          }
+          console.log(`Auto-created test user: ${email} with ID ${dbUser.rows[0].userid}`);
+        }
+      }
+
       const userId = dbUser.rows[0]?.userid || '00000000-0000-0000-0000-000000000000';
       const tenantId = dbUser.rows[0]?.tenantid || null;
       const hostelId = dbUser.rows[0]?.hostelid || null;
