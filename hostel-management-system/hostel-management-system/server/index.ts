@@ -3929,9 +3929,11 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       FROM users u
       JOIN userroles ur ON u.userid = ur.userid
       JOIN roles r ON ur.roleid = r.roleid
-      WHERE u.hostelid = $1 
-        AND u.isactive = true
-        AND r.rolename IN ('Hostel Admin', 'Warden', 'Caretaker', 'Super Admin')
+      WHERE u.isactive = true
+        AND (
+          (u.hostelid = $1 AND r.rolename IN ('Hostel Admin', 'Warden', 'Caretaker'))
+          OR (r.rolename IN ('Super Admin', 'Hostel Administrator', 'Tenant Administrator'))
+        )
     `, [hostelId]);
     
     for (const user of usersResult.rows) {
