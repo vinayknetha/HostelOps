@@ -807,12 +807,12 @@ function UsersTab({
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="flex flex-wrap gap-1">
-                          {user.roles.slice(0, 2).map((role) => (
+                          {user.roles.slice(0, 2).map((role: any) => (
                             <span
-                              key={role}
+                              key={typeof role === 'string' ? role : role?.code || role?.name}
                               className="inline-flex px-2 py-0.5 text-xs font-medium rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300"
                             >
-                              {role}
+                              {typeof role === 'string' ? role : role?.code || role?.name}
                             </span>
                           ))}
                           {user.roles.length > 2 && (
@@ -963,12 +963,12 @@ function ImpersonationDialog({
             <div className="font-medium text-gray-900 dark:text-white">{user.fullName}</div>
             <div className="text-sm text-gray-500 dark:text-gray-400">{user.email}</div>
             <div className="flex gap-1 mt-2">
-              {user.roles.map((role) => (
+              {user.roles.map((role: any) => (
                 <span
-                  key={role}
+                  key={typeof role === 'string' ? role : role?.code || role?.name}
                   className="inline-flex px-2 py-0.5 text-xs font-medium rounded-full bg-purple-100 dark:bg-purple-900/30 text-purple-800 dark:text-purple-300"
                 >
-                  {role}
+                  {typeof role === 'string' ? role : role?.code || role?.name}
                 </span>
               ))}
             </div>
