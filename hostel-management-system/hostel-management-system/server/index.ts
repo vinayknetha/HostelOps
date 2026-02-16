@@ -65,7 +65,7 @@ app.use(authMiddleware);
 
 // Health check endpoint - responds immediately for deployment verification
 app.get('/health', (req, res) => {
-  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.status(200).json({ status: 'ok', version: '2026-02-16a', timestamp: new Date().toISOString() });
 });
 
 const pool = new Pool({
@@ -3403,7 +3403,7 @@ app.post('/api/bookings/:id/cancel', async (req, res) => {
 app.post('/api/bookings/:id/check-in', async (req, res) => {
   try {
     const result = await pool.query(
-      `UPDATE bookings SET status = 'CheckedIn', checkinat = NOW(), updatedat = NOW()
+      `UPDATE bookings SET status = 'CheckedIn', checkedinat = NOW(), updatedat = NOW()
        WHERE bookingid = $1 RETURNING bookingid, bookingnumber, status`, [req.params.id]
     );
     if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -3414,7 +3414,7 @@ app.post('/api/bookings/:id/check-in', async (req, res) => {
 app.post('/api/bookings/:id/check-out', async (req, res) => {
   try {
     const result = await pool.query(
-      `UPDATE bookings SET status = 'CheckedOut', checkoutat = NOW(), updatedat = NOW()
+      `UPDATE bookings SET status = 'CheckedOut', checkedoutat = NOW(), updatedat = NOW()
        WHERE bookingid = $1 RETURNING bookingid, bookingnumber, status`, [req.params.id]
     );
     if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Booking not found' });

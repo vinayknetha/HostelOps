@@ -42,8 +42,11 @@ const itemVariants = {
 
 const statusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 'info' | 'neutral'; label: string; icon: React.ReactNode }> = {
   'Checked In': { variant: 'success', label: 'Checked In', icon: <Icons.LogIn className="w-3 h-3" /> },
+  'CheckedIn': { variant: 'success', label: 'Checked In', icon: <Icons.LogIn className="w-3 h-3" /> },
+  'CheckedOut': { variant: 'neutral', label: 'Checked Out', icon: <Icons.LogOut className="w-3 h-3" /> },
   'Confirmed': { variant: 'info', label: 'Confirmed', icon: <Icons.CheckCircle className="w-3 h-3" /> },
   'Pending': { variant: 'warning', label: 'Pending', icon: <Icons.Clock className="w-3 h-3" /> },
+  'PendingApproval': { variant: 'warning', label: 'Pending Approval', icon: <Icons.Clock className="w-3 h-3" /> },
   'Completed': { variant: 'neutral', label: 'Completed', icon: <Icons.LogOut className="w-3 h-3" /> },
   'Cancelled': { variant: 'error', label: 'Cancelled', icon: <Icons.XCircle className="w-3 h-3" /> },
   'Rejected': { variant: 'error', label: 'Rejected', icon: <Icons.XCircle className="w-3 h-3" /> },

@@ -57,8 +57,11 @@ const APPROVAL_LEVELS = [
 
 const statusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 'info' | 'neutral'; label: string }> = {
   'Checked In': { variant: 'success', label: 'Checked In' },
+  'CheckedIn': { variant: 'success', label: 'Checked In' },
+  'CheckedOut': { variant: 'neutral', label: 'Checked Out' },
   'Confirmed': { variant: 'info', label: 'Confirmed' },
   'Pending': { variant: 'warning', label: 'Pending' },
+  'PendingApproval': { variant: 'warning', label: 'Pending Approval' },
   'PaymentPending': { variant: 'info', label: 'Payment Pending' },
   'Completed': { variant: 'neutral', label: 'Completed' },
   'Cancelled': { variant: 'error', label: 'Cancelled' },
