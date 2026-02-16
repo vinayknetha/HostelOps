@@ -975,7 +975,7 @@ app.get(['/api/room-types', '/api/rooms/types'], async (req, res) => {
 
 app.get('/api/rooms', async (req, res) => {
   try {
-    const { hostelId, floorNumber, buildingId } = req.query;
+    const { hostelId, floorNumber, buildingId, checkInDate, checkOutDate } = req.query;
     let query = `
       SELECT r.*, h.hostelname, h.hostelcode, rt.typename as roomtypename, rt.defaulttariff
       FROM rooms r
@@ -1001,10 +1001,25 @@ app.get('/api/rooms', async (req, res) => {
     query += ' ORDER BY r.roomnumber';
 
     const result = await pool.query(query, params);
+
+    // If date range provided, find rooms with overlapping bookings
+    let bookedRoomIds = new Set<string>();
+    if (checkInDate && checkOutDate) {
+      const overlapResult = await pool.query(
+        `SELECT DISTINCT br.roomid FROM bookingrooms br
+         JOIN bookings b ON b.bookingid = br.bookingid
+         WHERE b.status IN ('Pending', 'Confirmed', 'PendingApproval', 'Checked In')
+           AND br.checkindate < $2 AND br.checkoutdate > $1`,
+        [checkInDate as string, checkOutDate as string]
+      );
+      bookedRoomIds = new Set(overlapResult.rows.map((r: any) => r.roomid));
+    }
+
     const rooms = result.rows.map((r: any) => ({
       id: r.roomid, hostelId: r.hostelid, roomTypeId: r.roomtypeid,
       roomNumber: r.roomnumber, floorNumber: r.floornumber, blockName: r.blockname,
-      bedCount: r.bedcount, currentOccupancy: r.currentoccupancy, status: r.status,
+      bedCount: r.bedcount, currentOccupancy: r.currentoccupancy,
+      status: bookedRoomIds.has(r.roomid) ? 'Reserved' : r.status,
       amenities: r.amenities, notes: r.notes, description: r.notes, isReservedForWarden: r.isreservedforwarden,
       isActive: r.isactive, dailyRate: r.dailyrate, createdAt: r.createdat,
       hostelName: r.hostelname, hostelCode: r.hostelcode, roomTypeName: r.roomtypename, defaultTariff: r.defaulttariff,
@@ -3480,6 +3495,24 @@ app.post('/api/bookings/public', async (req, res) => {
        LIMIT 1`
     );
     const bookedByUserId = adminResult.rows[0]?.userid || null;
+
+    // Check for overlapping bookings on the same room
+    if (roomId && checkInDate && checkOutDate) {
+      const overlap = await pool.query(
+        `SELECT b.bookingnumber FROM bookingrooms br
+         JOIN bookings b ON b.bookingid = br.bookingid
+         WHERE br.roomid = $1
+           AND b.status IN ('Pending', 'Confirmed', 'PendingApproval', 'Checked In')
+           AND br.checkindate < $3 AND br.checkoutdate > $2`,
+        [roomId, checkInDate, checkOutDate]
+      );
+      if (overlap.rows.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: 'This room is already booked for the selected dates. Please choose different dates or another room.'
+        });
+      }
+    }
 
     // Auto-calculate tariff from room type if totalAmount is missing
     let finalAmount = totalAmount || 0;

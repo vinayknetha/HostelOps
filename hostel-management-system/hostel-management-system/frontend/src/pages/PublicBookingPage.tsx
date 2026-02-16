@@ -295,6 +295,7 @@ const PublicBookingPage: React.FC = () => {
     try {
       let url = `/api/v1/rooms?hostelId=${hostelId}&floorNumber=${floorNumber}`;
       if (buildingId) url += `&buildingId=${buildingId}`;
+      if (checkInDate && checkOutDate) url += `&checkInDate=${checkInDate}&checkOutDate=${checkOutDate}`;
       const res = await fetch(url);
       if (res.ok) {
         const data = await res.json();
@@ -503,11 +504,16 @@ const PublicBookingPage: React.FC = () => {
         }),
       });
       
-      if (!response.ok) {
-        throw new Error('Failed to submit booking');
-      }
-      
       const result = await response.json();
+
+      if (!response.ok) {
+        if (response.status === 409) {
+          alert(result.message || 'This room is already booked for the selected dates. Please choose a different room or dates.');
+          return;
+        }
+        throw new Error(result.message || 'Failed to submit booking');
+      }
+
       setBookingNumber(result.bookingNumber || '');
       setSubmitSuccess(true);
     } catch (error) {
