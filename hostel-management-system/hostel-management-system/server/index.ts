@@ -1086,16 +1086,8 @@ app.get('/api/bookings', async (req, res) => {
     query += ' ORDER BY b.bookingid, b.createdat DESC';
 
     const result = await pool.query(query, params);
-    const bookings = result.rows.map((b: any) => ({
-      id: b.bookingid, bookingNumber: b.bookingnumber, bookingType: b.bookingtype,
-      status: b.status, checkInDate: b.checkindate, checkOutDate: b.checkoutdate,
-      purpose: b.purpose, numberOfGuests: b.numberofguests, totalAmount: b.totalamount,
-      paidAmount: b.paidamount, paymentStatus: b.paymentstatus, department: b.department,
-      invitedBy: b.invitedby, createdAt: b.createdat, updatedAt: b.updatedat,
-      hostelId: b.booking_hostelid, hostelName: b.hostelname, hostelCode: b.hostelcode,
-      guest: b.guest_firstname ? { firstName: b.guest_firstname, lastName: b.guest_lastname, email: b.guest_email, phone: b.guest_phone } : null,
-    }));
-    res.json({ success: true, data: bookings, pagination: { totalItems: bookings.length, currentPage: 1, pageSize: bookings.length, totalPages: 1 } });
+    // Return raw column names — frontend BookingsPage expects lowercase (bookingnumber, guest_firstname, hostelname, etc.)
+    res.json({ success: true, data: result.rows, pagination: { totalItems: result.rows.length, currentPage: 1, pageSize: result.rows.length, totalPages: 1 } });
   } catch (error) {
     console.error('Error fetching bookings:', error);
     res.status(500).json({ success: false, error: 'Failed to fetch bookings' });
