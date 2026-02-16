@@ -332,7 +332,7 @@ const HostelsPage: React.FC = () => {
             studentTypes: ['UG', 'PG'],
             heroImage: h.imageUrl || h.imageurl || '',
             isActive: h.isActive ?? h.isactive ?? true,
-            isFeatured: false,
+            isFeatured: h.isFeatured ?? h.isfeatured ?? false,
             buildingType: 'RCC Concrete',
             numberOfFloors: floorsCount,
             yearEstablished: 1965,
@@ -566,9 +566,14 @@ const HostelsPage: React.FC = () => {
                     <Icons.MapPin className="w-4 h-4" />
                     <span className="truncate max-w-[150px]">NIT Campus</span>
                   </div>
-                  <Badge variant={hostel.isActive ? 'success' : 'error'}>
-                    {hostel.isActive ? 'Active' : 'Inactive'}
-                  </Badge>
+                  <div className="flex items-center gap-1.5">
+                    {hostel.isFeatured && (
+                      <Badge variant="warning">Featured</Badge>
+                    )}
+                    <Badge variant={hostel.isActive ? 'success' : 'error'}>
+                      {hostel.isActive ? 'Active' : 'Inactive'}
+                    </Badge>
+                  </div>
                 </div>
               </CardContent>
             </Card>

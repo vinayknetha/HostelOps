@@ -307,6 +307,10 @@ async function ensureSchema() {
         END IF;
         -- Widen logourl to TEXT so base64 data URLs fit
         ALTER TABLE tenants ALTER COLUMN logourl TYPE TEXT;
+        -- Add isfeatured flag to hostels
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='isfeatured') THEN
+          ALTER TABLE hostels ADD COLUMN isfeatured BOOLEAN DEFAULT FALSE;
+        END IF;
 
         -- Add buildingid and roomcount to hostelfloors
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelfloors' AND column_name='buildingid') THEN
@@ -629,6 +633,7 @@ app.get('/api/hostels', async (req, res) => {
       caretaker: h.c_id ? { id: h.c_id, email: h.c_email, fullName: `${h.c_first || ''} ${h.c_last || ''}`.trim() } : undefined,
       convener: h.cv_id ? { id: h.cv_id, email: h.cv_email, fullName: `${h.cv_first || ''} ${h.cv_last || ''}`.trim() } : undefined,
       buildingCount: parseInt(h.buildingcount) || 0,
+      isFeatured: h.isfeatured || false,
       wardens: wardensByHostel[h.hostelid] || [],
     }));
 
@@ -687,6 +692,7 @@ app.get('/api/hostels/:id', async (req, res) => {
       totalRooms: Number(h.floor_totalrooms) || Number(h.totalrooms) || 0,
       totalBeds: Number(h.floor_totalbeds) || Number(h.totalbeds) || 0, isActive: h.isactive,
       buildingCount: parseInt(h.buildingcount) || 0,
+      isFeatured: h.isfeatured || false,
       wardenId: h.wardenid, caretakerId: h.caretakerid, convenerId: h.convener_id,
       warden: h.w_id ? { id: h.w_id, email: h.w_email, fullName: `${h.w_first || ''} ${h.w_last || ''}`.trim() } : undefined,
       caretaker: h.c_id ? { id: h.c_id, email: h.c_email, fullName: `${h.c_first || ''} ${h.c_last || ''}`.trim() } : undefined,
@@ -2445,7 +2451,7 @@ app.post('/api/hostels', async (req, res) => {
 app.put('/api/hostels/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, code, type, campus, description, address, imageUrl, wardenId, caretakerId, convenerId, contactPhone, contactEmail, isActive, latitude, longitude } = req.body;
+    const { name, code, type, campus, description, address, imageUrl, wardenId, caretakerId, convenerId, contactPhone, contactEmail, isActive, isFeatured, latitude, longitude } = req.body;
 
     const hostel = await pool.query('SELECT * FROM hostels WHERE hostelid = $1', [id]);
     if (hostel.rows.length === 0) return res.status(404).json({ success: false, message: 'Hostel not found' });
@@ -2471,6 +2477,7 @@ app.put('/api/hostels/:id', async (req, res) => {
     addField('contactphone', contactPhone);
     addField('contactemail', contactEmail);
     addField('isactive', isActive);
+    addField('isfeatured', isFeatured);
     addField('latitude', latitude);
     addField('longitude', longitude);
 
@@ -2483,7 +2490,7 @@ app.put('/api/hostels/:id', async (req, res) => {
       `UPDATE hostels SET ${sets.join(', ')} WHERE hostelid = $${idx} RETURNING *`, params
     );
     const h = result.rows[0];
-    res.json({ success: true, data: { id: h.hostelid, code: h.hostelcode, name: h.hostelname, type: h.hosteltype, description: h.description, address: h.address, imageUrl: h.imageurl, contactPhone: h.contactphone, contactEmail: h.contactemail, isActive: h.isactive } });
+    res.json({ success: true, data: { id: h.hostelid, code: h.hostelcode, name: h.hostelname, type: h.hosteltype, description: h.description, address: h.address, imageUrl: h.imageurl, contactPhone: h.contactphone, contactEmail: h.contactemail, isActive: h.isactive, isFeatured: h.isfeatured || false } });
   } catch (error) { console.error('Error updating hostel:', error); res.status(500).json({ success: false, message: 'Failed to update hostel' }); }
 });
 

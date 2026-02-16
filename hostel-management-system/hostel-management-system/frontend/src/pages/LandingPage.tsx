@@ -248,6 +248,7 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
               contactphone: h.ContactPhone || h.contactPhone || '',
               contactemail: h.ContactEmail || h.contactEmail || '',
               isactive: h.IsActive ?? h.isActive ?? true,
+              isfeatured: h.IsFeatured ?? h.isFeatured ?? false,
             }));
             console.log('Fetched hostels from API:', mappedHostels);
             setHostels(mappedHostels);
@@ -1427,9 +1428,10 @@ const HostelsSection: React.FC = () => {
               contactphone: h.ContactPhone || h.contactPhone || '',
               contactemail: h.ContactEmail || h.contactEmail || '',
               isactive: h.IsActive ?? h.isActive ?? true,
+              isfeatured: h.IsFeatured ?? h.isFeatured ?? false,
             }));
             console.log('HostelsSection fetched:', mappedHostels);
-            setHostels(mappedHostels);
+            setHostels(mappedHostels.filter((h: any) => h.isfeatured));
           } else if (Array.isArray(data)) {
             setHostels(data);
           } else {

@@ -238,6 +238,7 @@ const HostelEditPage: React.FC = () => {
         contactEmail: hostel.contacts?.[0]?.email,
         imageUrl: hostel.heroImage,
         isActive: hostel.isActive,
+        isFeatured: hostel.isFeatured,
       };
 
       const url = isNew ? '/api/v1/hostels' : `/api/v1/hostels/${id}`;

@@ -178,6 +178,7 @@ const PublicBookingPage: React.FC = () => {
             hosteltype: h.type,
             totalrooms: h.totalRooms,
             location: h.address || '',
+            isfeatured: h.isFeatured ?? false,
           }));
           setHostels(mappedHostels);
         } else if (Array.isArray(hostelsResponse)) {
@@ -218,7 +219,7 @@ const PublicBookingPage: React.FC = () => {
     }
   };
 
-  const guestHostels = hostels.filter(h => h.hosteltype === 'Guest' || h.hostelname.toLowerCase().includes('guest'));
+  const guestHostels = hostels.filter((h: any) => h.isfeatured);
 
   const getDaysInMonth = (date: Date) => {
     const year = date.getFullYear();
