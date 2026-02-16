@@ -1008,7 +1008,7 @@ app.get('/api/rooms', async (req, res) => {
       const overlapResult = await pool.query(
         `SELECT DISTINCT br.roomid FROM bookingrooms br
          JOIN bookings b ON b.bookingid = br.bookingid
-         WHERE b.status IN ('Pending', 'Confirmed', 'PendingApproval', 'Checked In')
+         WHERE b.status IN ('Pending', 'Confirmed', 'PendingApproval', 'CheckedIn', 'Checked In')
            AND br.checkindate < $2 AND br.checkoutdate > $1`,
         [checkInDate as string, checkOutDate as string]
       );
@@ -3403,7 +3403,7 @@ app.post('/api/bookings/:id/cancel', async (req, res) => {
 app.post('/api/bookings/:id/check-in', async (req, res) => {
   try {
     const result = await pool.query(
-      `UPDATE bookings SET status = 'CheckedIn', actualcheckin = NOW(), updatedat = NOW()
+      `UPDATE bookings SET status = 'CheckedIn', checkinat = NOW(), updatedat = NOW()
        WHERE bookingid = $1 RETURNING bookingid, bookingnumber, status`, [req.params.id]
     );
     if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -3414,7 +3414,7 @@ app.post('/api/bookings/:id/check-in', async (req, res) => {
 app.post('/api/bookings/:id/check-out', async (req, res) => {
   try {
     const result = await pool.query(
-      `UPDATE bookings SET status = 'CheckedOut', actualcheckout = NOW(), updatedat = NOW()
+      `UPDATE bookings SET status = 'CheckedOut', checkoutat = NOW(), updatedat = NOW()
        WHERE bookingid = $1 RETURNING bookingid, bookingnumber, status`, [req.params.id]
     );
     if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Booking not found' });
@@ -3502,7 +3502,7 @@ app.post('/api/bookings/public', async (req, res) => {
         `SELECT b.bookingnumber FROM bookingrooms br
          JOIN bookings b ON b.bookingid = br.bookingid
          WHERE br.roomid = $1
-           AND b.status IN ('Pending', 'Confirmed', 'PendingApproval', 'Checked In')
+           AND b.status IN ('Pending', 'Confirmed', 'PendingApproval', 'CheckedIn', 'Checked In')
            AND br.checkindate < $3 AND br.checkoutdate > $2`,
         [roomId, checkInDate, checkOutDate]
       );
