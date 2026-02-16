@@ -935,13 +935,6 @@ const HeroSection: React.FC<HeroSectionProps> = ({ config, images }) => {
         ))}
       </div>
 
-      {/* Scroll Indicator */}
-      <div className="absolute bottom-10 right-10 hidden md:block">
-        <div className="flex flex-col items-center gap-2 text-white/50">
-          <span className="text-xs font-medium tracking-widest rotate-90 origin-center translate-x-6">SCROLL</span>
-          <div className="w-px h-16 bg-gradient-to-b from-white/50 to-transparent" />
-        </div>
-      </div>
     </section>
   );
 };
