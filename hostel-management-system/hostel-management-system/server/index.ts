@@ -4871,7 +4871,7 @@ app.post(['/api/v1/superadmin/impersonate', '/api/superadmin/impersonate'], asyn
         refreshToken: signRefreshToken({
           sub: user.userid,
           email: user.email,
-          roles: (user.roles || []).map((r: string) => r.toUpperCase().replace(/\s+/g, '_')),
+          roles: roles.map((r: any) => (r.code || r.name || '').toUpperCase().replace(/\s+/g, '_')),
           tenant_id: user.tenantid,
           org_code: 'nitc',
         }),
