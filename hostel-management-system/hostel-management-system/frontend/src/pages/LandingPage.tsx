@@ -38,29 +38,82 @@ interface ContactPoint {
   location?: string;
 }
 
-// Sample data
-const banners: Banner[] = [
+// Landing page config types
+interface LandingPageConfig {
+  branding?: {
+    institutionName?: string;
+    tagline?: string;
+  };
+  hero?: {
+    banners?: Array<{ title: string; subtitle: string }>;
+    ctaButtons?: { primary?: string; secondary?: string };
+    badgeText?: string;
+  };
+  about?: {
+    heading?: string;
+    description?: string;
+    stats?: Array<{ value: string; label: string }>;
+  };
+  facilities?: {
+    heading?: string;
+    description?: string;
+    items?: Array<{ icon: string; title: string; description: string }>;
+  };
+  gallery?: {
+    heading?: string;
+    categories?: string[];
+    items?: Array<{ title: string; category: string }>;
+  };
+  contact?: {
+    heading?: string;
+    contacts?: Array<{ type: string; name: string; designation?: string; email?: string; phone?: string; location?: string }>;
+    mapEmbedUrl?: string;
+    address?: string;
+    mapsLink?: string;
+  };
+  footer?: {
+    description?: string;
+    quickLinks?: Array<{ label: string; url: string }>;
+    legalLinks?: Array<{ label: string; url: string }>;
+    copyrightText?: string;
+  };
+  bulkBooking?: {
+    departments?: string[];
+    eventTypes?: string[];
+  };
+  visibility?: {
+    hero?: boolean;
+    about?: boolean;
+    facilities?: boolean;
+    hostels?: boolean;
+    gallery?: boolean;
+    contact?: boolean;
+  };
+}
+
+// Default data (current hardcoded values)
+const defaultBanners: Banner[] = [
   {
     id: 1,
-    image: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=1920',
+    image: '',
     title: 'Welcome to NITC Hostels',
     subtitle: 'Your home away from home - Experience comfort and community'
   },
   {
     id: 2,
-    image: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=1920',
+    image: '',
     title: 'Modern Amenities',
     subtitle: 'State-of-the-art facilities for a comfortable stay'
   },
   {
     id: 3,
-    image: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1920',
+    image: '',
     title: 'Guest Accommodation',
     subtitle: 'Premium rooms for visitors and faculty guests'
   }
 ];
 
-const facilities: Facility[] = [
+const defaultFacilities: Facility[] = [
   { icon: '🛜', title: 'High-Speed WiFi', description: '24/7 internet connectivity throughout the campus' },
   { icon: '🍽️', title: 'Mess & Dining', description: 'Hygienic and nutritious meals served daily' },
   { icon: '🏃', title: 'Sports Complex', description: 'Indoor and outdoor sports facilities' },
@@ -71,23 +124,7 @@ const facilities: Facility[] = [
   { icon: '🚿', title: 'Hot Water', description: 'Solar-powered hot water supply' }
 ];
 
-const hostelImages: Record<string, string> = {
-  'A-HOSTEL': 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600',
-  'B-HOSTEL': 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=600',
-  'C-HOSTEL': 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=600',
-  'D-HOSTEL': 'https://images.unsplash.com/photo-1567521464027-f127ff144326?w=600',
-  'E-HOSTEL': 'https://images.unsplash.com/photo-1574362848149-11496d93a7c7?w=600',
-  'MBH-1': 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600',
-  'MBH-2': 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=600',
-  'PG-I': 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=600',
-  'PG-II': 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=600',
-  'RSH': 'https://images.unsplash.com/photo-1567521464027-f127ff144326?w=600',
-  'GHL': 'https://images.unsplash.com/photo-1574362848149-11496d93a7c7?w=600',
-  'LH': 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=600',
-  'GH': 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=600',
-  'MHL': 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=600',
-  'ATITHI': 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?w=600',
-};
+
 
 const mockHostelsFromDB: HostelBasic[] = [
   { hostelid: '1', hostelcode: 'A-HOSTEL', hostelname: 'A Hostel', hosteltype: 'Boys', description: 'Constructed in 1960s with additional wing added in 2004. Triple sharing accommodation with 15 CCTV cameras and WiFi.', address: 'NIT Campus, Kozhikode', totalrooms: 155, totalbeds: 465, contactphone: '0495-2286200', contactemail: 'warden_ahostel@nitc.ac.in', isactive: true },
@@ -107,16 +144,16 @@ const mockHostelsFromDB: HostelBasic[] = [
   { hostelid: '15', hostelcode: 'ATITHI', hostelname: 'Guest House Atithi', hosteltype: 'Guest', description: '18 guest rooms in West Campus. Features AC, WiFi, conference hall (50), dining hall (64). For Institute guests, alumni, parents.', address: 'West Campus, NIT Calicut, Kozhikode', totalrooms: 18, totalbeds: 36, contactphone: '0495-2286177', contactemail: 'guesthouse@nitc.ac.in', isactive: true },
 ];
 
-const galleryImages: GalleryImage[] = [
-  { id: 1, src: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=400', category: 'Building', title: 'Main Building' },
-  { id: 2, src: 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=400', category: 'Rooms', title: 'Single Room' },
-  { id: 3, src: 'https://images.unsplash.com/photo-1567521464027-f127ff144326?w=400', category: 'Dining', title: 'Mess Hall' },
-  { id: 4, src: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=400', category: 'Building', title: 'Garden View' },
-  { id: 5, src: 'https://images.unsplash.com/photo-1522771739844-6a9f6d5f14af?w=400', category: 'Rooms', title: 'Study Area' },
-  { id: 6, src: 'https://images.unsplash.com/photo-1574362848149-11496d93a7c7?w=400', category: 'Events', title: 'Cultural Event' }
+const defaultGalleryImages: GalleryImage[] = [
+  { id: 1, src: '', category: 'Building', title: 'Main Building' },
+  { id: 2, src: '', category: 'Rooms', title: 'Single Room' },
+  { id: 3, src: '', category: 'Dining', title: 'Mess Hall' },
+  { id: 4, src: '', category: 'Building', title: 'Garden View' },
+  { id: 5, src: '', category: 'Rooms', title: 'Study Area' },
+  { id: 6, src: '', category: 'Events', title: 'Cultural Event' }
 ];
 
-const contacts: ContactPoint[] = [
+const defaultContacts: ContactPoint[] = [
   { type: 'Hostel Office', name: 'Administrative Office', designation: 'Chief Warden Office', email: 'hostels@nitc.ac.in', phone: '+91-495-2286100', location: 'Main Building, Ground Floor' },
   { type: 'Warden', name: 'Dr. Rajesh Kumar', designation: 'Chief Warden', email: 'chiefwarden@nitc.ac.in', phone: '+91-495-2286101' },
   { type: 'Caretaker', name: 'Mr. Suresh Nair', designation: 'Senior Caretaker', phone: '+91-495-2286102', location: 'Mega Hostel' }
@@ -686,9 +723,13 @@ const useIntersectionObserver = (options = {}) => {
 // Components
 interface NavbarProps {
   onBulkBookingClick: () => void;
+  branding?: { institutionName?: string; tagline?: string };
+  logoUrl?: string;
 }
 
-const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick }) => {
+const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick, branding, logoUrl }) => {
+  const institutionName = branding?.institutionName || 'NITC Hostels';
+  const tagline = branding?.tagline || 'Guest Management System';
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -709,12 +750,16 @@ const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick }) => {
     }`}>
       <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow-lg">
-            <span className="text-slate-900 font-black text-xl">N</span>
-          </div>
+          {logoUrl ? (
+            <img src={logoUrl} alt={institutionName} className="w-12 h-12 rounded-xl object-cover shadow-lg" />
+          ) : (
+            <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow-lg">
+              <span className="text-slate-900 font-black text-xl">{institutionName.charAt(0)}</span>
+            </div>
+          )}
           <div>
-            <h1 className="text-white font-bold text-lg tracking-tight">NITC Hostels</h1>
-            <p className="text-amber-400/80 text-xs font-medium">Guest Management System</p>
+            <h1 className="text-white font-bold text-lg tracking-tight">{institutionName}</h1>
+            <p className="text-amber-400/80 text-xs font-medium">{tagline}</p>
           </div>
         </div>
 
@@ -794,31 +839,48 @@ const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick }) => {
   );
 };
 
-const HeroSection: React.FC = () => {
+interface HeroSectionProps {
+  config?: LandingPageConfig['hero'];
+  images: Record<string, string>;
+}
+
+const HeroSection: React.FC<HeroSectionProps> = ({ config, images }) => {
+  const heroBanners = (config?.banners || defaultBanners).map((b, i) => ({
+    ...b,
+    id: i + 1,
+    image: images[`hero/banner_${i}`] || (defaultBanners[i]?.image || ''),
+  }));
+  const badgeText = config?.badgeText || 'Now accepting guest bookings';
+  const ctaPrimary = config?.ctaButtons?.primary || 'Book Guest Room';
+  const ctaSecondary = config?.ctaButtons?.secondary || 'Virtual Tour';
   const [currentSlide, setCurrentSlide] = useState(0);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % banners.length);
+      setCurrentSlide((prev) => (prev + 1) % heroBanners.length);
     }, 6000);
     return () => clearInterval(timer);
-  }, []);
+  }, [heroBanners.length]);
 
   return (
     <section id="home" className="relative h-screen overflow-hidden">
       {/* Background Slides */}
-      {banners.map((banner, index) => (
+      {heroBanners.map((banner, index) => (
         <div
           key={banner.id}
           className={`absolute inset-0 transition-opacity duration-1000 ${
             index === currentSlide ? 'opacity-100' : 'opacity-0'
           }`}
         >
-          <img
-            src={banner.image}
-            alt={banner.title}
-            className="w-full h-full object-cover"
-          />
+          {banner.image ? (
+            <img
+              src={banner.image}
+              alt={banner.title}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <div className="w-full h-full bg-gradient-to-br from-slate-800 via-slate-900 to-slate-950" />
+          )}
           <div className="absolute inset-0 bg-gradient-to-b from-slate-900/60 via-slate-900/40 to-slate-900" />
         </div>
       ))}
@@ -829,19 +891,19 @@ const HeroSection: React.FC = () => {
           <div className="max-w-3xl">
             <div className="inline-flex items-center gap-2 bg-amber-500/20 backdrop-blur-sm border border-amber-500/30 rounded-full px-4 py-2 mb-8">
               <span className="w-2 h-2 bg-amber-400 rounded-full animate-pulse" />
-              <span className="text-amber-400 font-medium text-sm">Now accepting guest bookings</span>
+              <span className="text-amber-400 font-medium text-sm">{badgeText}</span>
             </div>
 
             <h1 className="text-5xl md:text-7xl font-black text-white leading-tight mb-6">
-              {banners[currentSlide].title}
+              {heroBanners[currentSlide]?.title}
             </h1>
             <p className="text-xl md:text-2xl text-white/70 mb-10 max-w-2xl">
-              {banners[currentSlide].subtitle}
+              {heroBanners[currentSlide]?.subtitle}
             </p>
 
             <div className="flex flex-wrap gap-4">
               <Link to="/newbooking" className="group bg-gradient-to-r from-amber-500 to-orange-500 text-slate-900 px-8 py-4 rounded-2xl font-bold text-lg hover:shadow-2xl hover:shadow-amber-500/30 transition-all hover:-translate-y-1 flex items-center gap-3">
-                Book Guest Room
+                {ctaPrimary}
                 <svg className="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 8l4 4m0 0l-4 4m4-4H3" />
                 </svg>
@@ -851,7 +913,7 @@ const HeroSection: React.FC = () => {
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                Virtual Tour
+                {ctaSecondary}
               </button>
             </div>
           </div>
@@ -860,7 +922,7 @@ const HeroSection: React.FC = () => {
 
       {/* Slide Indicators */}
       <div className="absolute bottom-10 left-1/2 -translate-x-1/2 flex gap-3 z-20">
-        {banners.map((_, index) => (
+        {heroBanners.map((_, index) => (
           <button
             key={index}
             onClick={() => setCurrentSlide(index)}
@@ -882,8 +944,22 @@ const HeroSection: React.FC = () => {
   );
 };
 
-const AboutSection: React.FC = () => {
+interface AboutSectionProps {
+  config?: LandingPageConfig['about'];
+  aboutImage?: string;
+}
+
+const AboutSection: React.FC<AboutSectionProps> = ({ config, aboutImage }) => {
   const [ref, isVisible] = useIntersectionObserver();
+  const heading = config?.heading || 'Committed to Excellence in Student Living';
+  const description = config?.description || 'National Institute of Technology Calicut provides world-class hostel accommodation for students, research scholars, and guests. Our hostels are designed to foster academic excellence while ensuring comfort and safety.';
+  const stats = config?.stats || [
+    { value: '12+', label: 'Hostels' },
+    { value: '5000+', label: 'Students' },
+    { value: '50+', label: 'Guest Rooms' },
+    { value: '24/7', label: 'Support' }
+  ];
+  const imgSrc = aboutImage || '';
 
   return (
     <section id="about" className="py-32 bg-slate-900 relative overflow-hidden">
@@ -900,23 +976,24 @@ const AboutSection: React.FC = () => {
           <div>
             <span className="text-amber-500 font-bold text-sm tracking-widest uppercase">About Us</span>
             <h2 className="text-4xl md:text-5xl font-black text-white mt-4 mb-6 leading-tight">
-              Committed to Excellence in
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500"> Student Living</span>
+              {heading.includes(' ') ? (
+                <>
+                  {heading.split(' ').slice(0, -2).join(' ')}{' '}
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">
+                    {heading.split(' ').slice(-2).join(' ')}
+                  </span>
+                </>
+              ) : heading}
             </h2>
             <p className="text-white/60 text-lg leading-relaxed mb-8">
-              National Institute of Technology Calicut provides world-class hostel accommodation for students, research scholars, and guests. Our hostels are designed to foster academic excellence while ensuring comfort and safety.
+              {description}
             </p>
 
             <div className="grid grid-cols-2 gap-6">
-              {[
-                { number: '12+', label: 'Hostels' },
-                { number: '5000+', label: 'Students' },
-                { number: '50+', label: 'Guest Rooms' },
-                { number: '24/7', label: 'Support' }
-              ].map((stat, index) => (
+              {stats.map((stat, index) => (
                 <div key={index} className="bg-slate-800/50 backdrop-blur-sm rounded-2xl p-6 border border-slate-700/50">
                   <div className="text-3xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">
-                    {stat.number}
+                    {stat.value}
                   </div>
                   <div className="text-white/60 font-medium mt-1">{stat.label}</div>
                 </div>
@@ -926,11 +1003,17 @@ const AboutSection: React.FC = () => {
 
           <div className="relative">
             <div className="absolute -inset-4 bg-gradient-to-r from-amber-500/20 to-orange-500/20 rounded-3xl blur-2xl" />
-            <img
-              src="https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=800"
-              alt="NITC Campus"
-              className="relative rounded-3xl shadow-2xl w-full object-cover aspect-[4/3]"
-            />
+            {imgSrc ? (
+              <img
+                src={imgSrc}
+                alt="Campus"
+                className="relative rounded-3xl shadow-2xl w-full object-cover aspect-[4/3]"
+              />
+            ) : (
+              <div className="relative rounded-3xl shadow-2xl w-full aspect-[4/3] bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900 flex items-center justify-center">
+                <span className="text-white/20 text-6xl font-black">NITC</span>
+              </div>
+            )}
             <div className="absolute -bottom-6 -right-6 bg-gradient-to-br from-amber-500 to-orange-500 text-slate-900 p-6 rounded-2xl shadow-xl">
               <div className="text-4xl font-black">60+</div>
               <div className="font-bold">Years of Excellence</div>
@@ -942,8 +1025,15 @@ const AboutSection: React.FC = () => {
   );
 };
 
-const FacilitiesSection: React.FC = () => {
+interface FacilitiesSectionProps {
+  config?: LandingPageConfig['facilities'];
+}
+
+const FacilitiesSection: React.FC<FacilitiesSectionProps> = ({ config }) => {
   const [ref, isVisible] = useIntersectionObserver();
+  const items = config?.items || defaultFacilities;
+  const heading = config?.heading || 'World-Class Facilities';
+  const description = config?.description || 'Everything you need for a comfortable and productive stay';
 
   return (
     <section id="facilities" className="py-32 bg-slate-950 relative">
@@ -953,15 +1043,15 @@ const FacilitiesSection: React.FC = () => {
         <div className="text-center mb-16">
           <span className="text-amber-500 font-bold text-sm tracking-widest uppercase">Amenities</span>
           <h2 className="text-4xl md:text-5xl font-black text-white mt-4">
-            World-Class <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">Facilities</span>
+            {heading}
           </h2>
           <p className="text-white/60 mt-4 max-w-2xl mx-auto text-lg">
-            Everything you need for a comfortable and productive stay
+            {description}
           </p>
         </div>
 
         <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-          {facilities.map((facility, index) => (
+          {items.map((facility, index) => (
             <div
               key={index}
               className="group bg-slate-900/50 backdrop-blur-sm border border-slate-800 rounded-2xl p-8 hover:border-amber-500/50 transition-all duration-300 hover:-translate-y-2 hover:shadow-xl hover:shadow-amber-500/10"
@@ -1414,11 +1504,17 @@ const HostelsSection: React.FC = () => {
                 style={{ transitionDelay: `${index * 50}ms` }}
               >
                 <div className="aspect-[4/3] overflow-hidden">
-                  <img
-                    src={hostelImages[hostel.hostelcode] || 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?w=600'}
-                    alt={hostel.hostelname}
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
-                  />
+                  {hostel.imageurl ? (
+                    <img
+                      src={hostel.imageurl}
+                      alt={hostel.hostelname}
+                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900 flex items-center justify-center group-hover:scale-110 transition-transform duration-700">
+                      <span className="text-white/10 text-4xl font-black">{hostel.hostelcode}</span>
+                    </div>
+                  )}
                   <div className="absolute inset-0 bg-gradient-to-t from-slate-900 via-slate-900/60 to-transparent" />
                 </div>
 
@@ -1461,14 +1557,32 @@ const HostelsSection: React.FC = () => {
   );
 };
 
-const GallerySection: React.FC = () => {
+interface GallerySectionProps {
+  config?: LandingPageConfig['gallery'];
+  images: Record<string, string>;
+}
+
+const GallerySection: React.FC<GallerySectionProps> = ({ config, images }) => {
   const [ref, isVisible] = useIntersectionObserver();
   const [filter, setFilter] = useState('All');
-  const categories = ['All', 'Building', 'Rooms', 'Dining', 'Events'];
+  const categories = ['All', ...(config?.categories || ['Building', 'Rooms', 'Dining', 'Events'])];
+
+  // Build gallery images: if config has items, use those with uploaded images; otherwise use defaults
+  const galleryItems: GalleryImage[] = config?.items
+    ? config.items.map((item, i) => ({
+        id: i + 1,
+        src: images[`gallery/gallery_${i}`] || '',
+        category: item.category,
+        title: item.title,
+      })).filter(img => img.src)
+    : defaultGalleryImages.map((img, i) => ({
+        ...img,
+        src: images[`gallery/gallery_${i}`] || img.src,
+      })).filter(img => img.src);
 
   const filteredImages = filter === 'All'
-    ? galleryImages
-    : galleryImages.filter(img => img.category === filter);
+    ? galleryItems
+    : galleryItems.filter(img => img.category === filter);
 
   return (
     <section id="gallery" className="py-32 bg-slate-950">
@@ -1476,7 +1590,7 @@ const GallerySection: React.FC = () => {
         <div className="text-center mb-12">
           <span className="text-amber-500 font-bold text-sm tracking-widest uppercase">Gallery</span>
           <h2 className="text-4xl md:text-5xl font-black text-white mt-4">
-            Explore Our <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-orange-500">Campus</span>
+            {config?.heading || 'Explore Our Campus'}
           </h2>
         </div>
 
@@ -1524,8 +1638,16 @@ const GallerySection: React.FC = () => {
   );
 };
 
-const ContactSection: React.FC = () => {
+interface ContactSectionProps {
+  config?: LandingPageConfig['contact'];
+}
+
+const ContactSection: React.FC<ContactSectionProps> = ({ config }) => {
   const [ref, isVisible] = useIntersectionObserver();
+  const contactItems = config?.contacts || defaultContacts;
+  const mapUrl = config?.mapEmbedUrl || 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1956.0291868194695!2d75.9327!3d11.3214!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3ba644c949ad9c2f%3A0x11eaboratory!2sNIT%20Calicut%20Guest%20House!5e0!3m2!1sen!2sin!4v1704371234567!5m2!1sen!2sin&z=17';
+  const address = config?.address || 'NIT Campus (P.O), Calicut, Kerala - 673 601';
+  const mapsLink = config?.mapsLink || 'https://maps.app.goo.gl/yeigyjFajv5krRkj6';
 
   return (
     <section id="contact" className="py-32 bg-slate-900 relative">
@@ -1540,7 +1662,7 @@ const ContactSection: React.FC = () => {
         </div>
 
         <div className="grid lg:grid-cols-3 gap-8 mb-16">
-          {contacts.map((contact, index) => (
+          {contactItems.map((contact, index) => (
             <div
               key={index}
               className="bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 rounded-2xl p-8 hover:border-amber-500/30 transition-all"
@@ -1586,7 +1708,7 @@ const ContactSection: React.FC = () => {
         {/* Interactive Map */}
         <div className="bg-slate-800/50 rounded-2xl overflow-hidden border border-slate-700/50">
           <iframe
-            src="https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d1956.0291868194695!2d75.9327!3d11.3214!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3ba644c949ad9c2f%3A0x11eaboratory!2sNIT%20Calicut%20Guest%20House!5e0!3m2!1sen!2sin!4v1704371234567!5m2!1sen!2sin&z=17"
+            src={mapUrl}
             width="100%"
             height="400"
             style={{ border: 0 }}
@@ -1602,10 +1724,10 @@ const ContactSection: React.FC = () => {
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
-              <span>NIT Campus (P.O), Calicut, Kerala - 673 601</span>
+              <span>{address}</span>
             </div>
             <a
-              href="https://maps.app.goo.gl/yeigyjFajv5krRkj6"
+              href={mapsLink}
               target="_blank"
               rel="noopener noreferrer"
               className="px-4 py-2 bg-amber-500/20 text-amber-400 rounded-lg hover:bg-amber-500/30 transition-colors text-sm font-medium"
@@ -1619,32 +1741,58 @@ const ContactSection: React.FC = () => {
   );
 };
 
-const Footer: React.FC = () => {
+interface FooterProps {
+  config?: LandingPageConfig['footer'];
+  branding?: { institutionName?: string; tagline?: string };
+  logoUrl?: string;
+}
+
+const Footer: React.FC<FooterProps> = ({ config, branding, logoUrl }) => {
+  const institutionName = branding?.institutionName || 'NITC Hostels';
+  const tagline = branding?.tagline || 'Guest Management System';
+  const description = config?.description || 'Providing world-class accommodation and guest management services for the National Institute of Technology Calicut community.';
+  const quickLinks = config?.quickLinks || [
+    { label: 'Book a Room', url: '#' },
+    { label: 'Check Availability', url: '#' },
+    { label: 'Guest Portal', url: '#' },
+    { label: 'Staff Login', url: '#' },
+  ];
+  const legalLinks = config?.legalLinks || [
+    { label: 'Privacy Policy', url: '#' },
+    { label: 'Terms of Service', url: '#' },
+    { label: 'Cookie Policy', url: '#' },
+  ];
+  const copyrightText = config?.copyrightText || `\u00A9 ${new Date().getFullYear()} ${institutionName}. All rights reserved.`;
+
   return (
     <footer className="bg-slate-950 py-16">
       <div className="max-w-7xl mx-auto px-6">
         <div className="grid md:grid-cols-4 gap-12 mb-12">
           <div className="md:col-span-2">
             <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
-                <span className="text-slate-900 font-black">N</span>
-              </div>
+              {logoUrl ? (
+                <img src={logoUrl} alt={institutionName} className="w-10 h-10 rounded-xl object-cover" />
+              ) : (
+                <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
+                  <span className="text-slate-900 font-black">{institutionName.charAt(0)}</span>
+                </div>
+              )}
               <div>
-                <h3 className="text-white font-bold">NITC Hostels</h3>
-                <p className="text-white/50 text-xs">Guest Management System</p>
+                <h3 className="text-white font-bold">{institutionName}</h3>
+                <p className="text-white/50 text-xs">{tagline}</p>
               </div>
             </div>
             <p className="text-white/50 max-w-sm">
-              Providing world-class accommodation and guest management services for the National Institute of Technology Calicut community.
+              {description}
             </p>
           </div>
 
           <div>
             <h4 className="text-white font-bold mb-4">Quick Links</h4>
             <ul className="space-y-2">
-              {['Book a Room', 'Check Availability', 'Guest Portal', 'Staff Login'].map((link) => (
-                <li key={link}>
-                  <a href="#" className="text-white/50 hover:text-amber-400 transition-colors text-sm">{link}</a>
+              {quickLinks.map((link) => (
+                <li key={link.label}>
+                  <a href={link.url} className="text-white/50 hover:text-amber-400 transition-colors text-sm">{link.label}</a>
                 </li>
               ))}
             </ul>
@@ -1663,12 +1811,12 @@ const Footer: React.FC = () => {
 
         <div className="border-t border-slate-800 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
           <p className="text-white/40 text-sm">
-            © 2024 NITC Hostels. All rights reserved.
+            {copyrightText}
           </p>
           <div className="flex gap-4">
-            {['Privacy Policy', 'Terms of Service', 'Cookie Policy'].map((link) => (
-              <a key={link} href="#" className="text-white/40 hover:text-white/70 text-sm transition-colors">
-                {link}
+            {legalLinks.map((link) => (
+              <a key={link.label} href={link.url} className="text-white/40 hover:text-white/70 text-sm transition-colors">
+                {link.label}
               </a>
             ))}
           </div>
@@ -1681,17 +1829,35 @@ const Footer: React.FC = () => {
 // Main App Component
 const LandingPage: React.FC = () => {
   const [bulkBookingOpen, setBulkBookingOpen] = useState(false);
+  const [lpConfig, setLpConfig] = useState<LandingPageConfig | null>(null);
+  const [lpImages, setLpImages] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    fetch('/api/v1/config/landing-page')
+      .then(r => r.json())
+      .then(data => {
+        if (data.success && data.data) {
+          setLpConfig(data.data.config);
+          setLpImages(data.data.images || {});
+        }
+      })
+      .catch(() => {}); // silently fall back to hardcoded
+  }, []);
+
+  const vis = lpConfig?.visibility || {};
+  const branding = lpConfig?.branding;
+  const logoUrl = lpImages['branding/logo'];
 
   return (
     <div className="min-h-screen bg-slate-900">
-      <Navbar onBulkBookingClick={() => setBulkBookingOpen(true)} />
-      <HeroSection />
-      <AboutSection />
-      <FacilitiesSection />
-      <HostelsSection />
-      <GallerySection />
-      <ContactSection />
-      <Footer />
+      <Navbar onBulkBookingClick={() => setBulkBookingOpen(true)} branding={branding} logoUrl={logoUrl} />
+      {vis.hero !== false && <HeroSection config={lpConfig?.hero} images={lpImages} />}
+      {vis.about !== false && <AboutSection config={lpConfig?.about} aboutImage={lpImages['about/main']} />}
+      {vis.facilities !== false && <FacilitiesSection config={lpConfig?.facilities} />}
+      {vis.hostels !== false && <HostelsSection />}
+      {vis.gallery !== false && <GallerySection config={lpConfig?.gallery} images={lpImages} />}
+      {vis.contact !== false && <ContactSection config={lpConfig?.contact} />}
+      <Footer config={lpConfig?.footer} branding={branding} logoUrl={logoUrl} />
       <BulkBookingModal isOpen={bulkBookingOpen} onClose={() => setBulkBookingOpen(false)} />
     </div>
   );

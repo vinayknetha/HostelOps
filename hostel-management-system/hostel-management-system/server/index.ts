@@ -205,6 +205,20 @@ async function ensureSchema() {
           createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
       CREATE INDEX IF NOT EXISTS ix_roomactivity_roomid ON roomactivity(roomid);
+
+      CREATE TABLE IF NOT EXISTS landingpageimages (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+          section VARCHAR(50) NOT NULL,
+          slotkey VARCHAR(100) NOT NULL,
+          title VARCHAR(200),
+          imagedata TEXT NOT NULL,
+          mimetype VARCHAR(50) DEFAULT 'image/jpeg',
+          displayorder INTEGER DEFAULT 0,
+          isactive BOOLEAN DEFAULT TRUE,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          UNIQUE(tenantid, section, slotkey)
+      );
     `);
 
     // Fix hostelwardens table if it was created with wrong schema
@@ -280,6 +294,9 @@ async function ensureSchema() {
         END IF;
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='tenants' AND column_name='secondarycolor') THEN
           ALTER TABLE tenants ADD COLUMN secondarycolor TEXT;
+        END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='tenants' AND column_name='landingpageconfig') THEN
+          ALTER TABLE tenants ADD COLUMN landingpageconfig JSONB DEFAULT NULL;
         END IF;
         -- Add buildingid and roomcount to hostelfloors
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelfloors' AND column_name='buildingid') THEN
@@ -4209,6 +4226,115 @@ app.put(['/api/v1/config/tenant', '/api/config/tenant'], async (req, res) => {
   } catch (error) {
     console.error('Error updating tenant info:', error);
     res.status(500).json({ success: false, message: 'Failed to update tenant info' });
+  }
+});
+
+// =============================================================================
+// LANDING PAGE CONFIG ENDPOINTS
+// =============================================================================
+
+// GET /api/config/landing-page - Fetch landing page config + images (public)
+app.get(['/api/v1/config/landing-page', '/api/config/landing-page'], async (req, res) => {
+  try {
+    const tenantId = await getTenantId(pool);
+    const configResult = await pool.query(
+      'SELECT landingpageconfig FROM tenants WHERE tenantid = $1',
+      [tenantId]
+    );
+    const config = configResult.rows[0]?.landingpageconfig || null;
+
+    const imagesResult = await pool.query(
+      `SELECT section, slotkey, title, imagedata, mimetype
+       FROM landingpageimages
+       WHERE tenantid = $1 AND isactive = true
+       ORDER BY displayorder`,
+      [tenantId]
+    );
+
+    const images: Record<string, string> = {};
+    for (const img of imagesResult.rows) {
+      const key = `${img.section}/${img.slotkey}`;
+      images[key] = `data:${img.mimetype};base64,${img.imagedata}`;
+    }
+
+    res.set('Cache-Control', 'no-cache');
+    res.json({ success: true, data: { config, images } });
+  } catch (error) {
+    console.error('Error fetching landing page config:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch landing page config' });
+  }
+});
+
+// PUT /api/config/landing-page - Save landing page config (text only)
+app.put(['/api/v1/config/landing-page', '/api/config/landing-page'], async (req, res) => {
+  try {
+    const tenantId = await getTenantId(pool);
+    const config = req.body;
+
+    await pool.query(
+      'UPDATE tenants SET landingpageconfig = $1, updatedat = NOW() WHERE tenantid = $2',
+      [config ? JSON.stringify(config) : null, tenantId]
+    );
+
+    res.json({ success: true, message: 'Landing page config saved' });
+  } catch (error) {
+    console.error('Error saving landing page config:', error);
+    res.status(500).json({ success: false, message: 'Failed to save landing page config' });
+  }
+});
+
+// POST /api/config/landing-page/image - Upload/replace single image
+app.post(['/api/v1/config/landing-page/image', '/api/config/landing-page/image'], async (req, res) => {
+  try {
+    const tenantId = await getTenantId(pool);
+    const { section, slotKey, imageData, title, mimeType } = req.body;
+
+    if (!section || !slotKey || !imageData) {
+      return res.status(400).json({ success: false, message: 'section, slotKey, and imageData are required' });
+    }
+
+    // Strip data: prefix if present
+    const cleanData = imageData.replace(/^data:[^;]+;base64,/, '');
+    const mime = mimeType || 'image/jpeg';
+
+    const result = await pool.query(
+      `INSERT INTO landingpageimages (tenantid, section, slotkey, title, imagedata, mimetype)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (tenantid, section, slotkey)
+       DO UPDATE SET imagedata = EXCLUDED.imagedata, mimetype = EXCLUDED.mimetype,
+                     title = EXCLUDED.title, isactive = true, createdat = CURRENT_TIMESTAMP
+       RETURNING id`,
+      [tenantId, section, slotKey, title || null, cleanData, mime]
+    );
+
+    res.json({
+      success: true,
+      data: {
+        id: result.rows[0].id,
+        dataUrl: `data:${mime};base64,${cleanData}`
+      }
+    });
+  } catch (error) {
+    console.error('Error uploading landing page image:', error);
+    res.status(500).json({ success: false, message: 'Failed to upload image' });
+  }
+});
+
+// DELETE /api/config/landing-page/image/:section/:slotKey - Remove image
+app.delete(['/api/v1/config/landing-page/image/:section/:slotKey', '/api/config/landing-page/image/:section/:slotKey'], async (req, res) => {
+  try {
+    const tenantId = await getTenantId(pool);
+    const { section, slotKey } = req.params;
+
+    await pool.query(
+      'UPDATE landingpageimages SET isactive = false WHERE tenantid = $1 AND section = $2 AND slotkey = $3',
+      [tenantId, section, slotKey]
+    );
+
+    res.json({ success: true, message: 'Image removed' });
+  } catch (error) {
+    console.error('Error removing landing page image:', error);
+    res.status(500).json({ success: false, message: 'Failed to remove image' });
   }
 });
 

@@ -52,6 +52,7 @@ const PUBLIC_GET_PATTERNS = [
   /^\/api\/room-types$/,                              // GET /api/room-types
   /^\/api\/amenities/,                                // GET /api/amenities/*
   /^\/api\/config\/roles$/,                           // GET /api/config/roles
+  /^\/api\/config\/landing-page$/,                    // GET /api/config/landing-page
 ];
 
 function isPublicRoute(path: string, method?: string): boolean {

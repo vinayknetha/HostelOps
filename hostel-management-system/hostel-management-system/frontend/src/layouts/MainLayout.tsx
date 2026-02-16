@@ -90,6 +90,12 @@ const adminNavItems = [
     path: '/admin/approvalflow',
     roles: ['TENANT_ADMIN'],
   },
+  {
+    label: 'Landing Page',
+    icon: Icons.Globe,
+    path: '/admin/landing-page',
+    roles: ['TENANT_ADMIN'],
+  },
 ];
 
 // SuperAdmin-only navigation items
