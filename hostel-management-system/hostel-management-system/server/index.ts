@@ -3481,23 +3481,36 @@ app.post('/api/bookings/public', async (req, res) => {
     );
     const bookedByUserId = adminResult.rows[0]?.userid || null;
 
+    // Auto-calculate tariff from room type if totalAmount is missing
+    let finalAmount = totalAmount || 0;
+    let dailyRate = 0;
+    if (roomId) {
+      const roomInfo = await pool.query(
+        'SELECT rt.defaulttariff FROM rooms r JOIN roomtypes rt ON r.roomtypeid = rt.roomtypeid WHERE r.roomid = $1',
+        [roomId]
+      );
+      dailyRate = parseFloat(roomInfo.rows[0]?.defaulttariff) || 0;
+      if (!finalAmount && dailyRate > 0 && nights > 0) {
+        finalAmount = dailyRate * nights;
+      }
+    }
+
     // Create booking
     const result = await pool.query(
       `INSERT INTO bookings (bookingid, tenantid, bookingnumber, bookingtype, guestid, bookedbyuserid, invitedbyuserid, checkindate, checkoutdate,
        purpose, numberofguests, department, invitedby, specialrequests, totalamount, status, createdat)
        VALUES (gen_random_uuid(), $1, $2, 'Guest', $3, $4, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'Pending', NOW()) RETURNING *`,
       [tenantId, bookingNumber, guestId, bookedByUserId, checkInDate, checkOutDate, purpose, numberOfGuests, department, invitedBy,
-       bookingDetails?.specialRequests || '', totalAmount || 0]
+       bookingDetails?.specialRequests || '', finalAmount]
     );
     const b = result.rows[0];
 
     // Create bookingrooms entry if a room was selected
     if (roomId && b.bookingid) {
-      const dailyRate = totalAmount && nights ? Math.round(totalAmount / nights) : 0;
       await pool.query(
         `INSERT INTO bookingrooms (bookingroomid, bookingid, roomid, checkindate, checkoutdate, numberofbeds, dailyrate, totalamount, status)
          VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 'Reserved')`,
-        [b.bookingid, roomId, checkInDate, checkOutDate, numberOfGuests, dailyRate, totalAmount || 0]
+        [b.bookingid, roomId, checkInDate, checkOutDate, numberOfGuests, dailyRate, finalAmount]
       );
     }
 
