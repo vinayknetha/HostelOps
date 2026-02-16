@@ -26,6 +26,13 @@ const upload = multer({
     cb(null, allowed.includes(ext));
   },
 });
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },  // 5MB max
+  fileFilter: (_req, file, cb) => {
+    cb(null, file.mimetype.startsWith('image/'));
+  },
+});
 
 const app = express();
 const PORT = parseInt(process.env.PORT || '5000', 10);
@@ -298,6 +305,9 @@ async function ensureSchema() {
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='tenants' AND column_name='landingpageconfig') THEN
           ALTER TABLE tenants ADD COLUMN landingpageconfig JSONB DEFAULT NULL;
         END IF;
+        -- Widen logourl to TEXT so base64 data URLs fit
+        ALTER TABLE tenants ALTER COLUMN logourl TYPE TEXT;
+
         -- Add buildingid and roomcount to hostelfloors
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostelfloors' AND column_name='buildingid') THEN
           ALTER TABLE hostelfloors ADD COLUMN buildingid UUID REFERENCES buildings(buildingid) ON DELETE CASCADE;
@@ -3461,7 +3471,7 @@ app.get('/api/config/roles', async (req, res) => {
   } catch (error) { console.error('Error fetching roles:', error); res.status(500).json({ success: false, message: 'Failed to fetch roles' }); }
 });
 
-app.post('/api/config/upload-logo', upload.single('logo'), async (req, res) => {
+app.post('/api/config/upload-logo', imageUpload.single('logo'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, message: 'No logo file provided' });
     // Convert to base64 data URL and store in tenant
@@ -4238,10 +4248,11 @@ app.get(['/api/v1/config/landing-page', '/api/config/landing-page'], async (req,
   try {
     const tenantId = await getTenantId(pool);
     const configResult = await pool.query(
-      'SELECT landingpageconfig FROM tenants WHERE tenantid = $1',
+      'SELECT landingpageconfig, logourl FROM tenants WHERE tenantid = $1',
       [tenantId]
     );
     const config = configResult.rows[0]?.landingpageconfig || null;
+    const tenantLogoUrl = configResult.rows[0]?.logourl || null;
 
     const imagesResult = await pool.query(
       `SELECT section, slotkey, title, imagedata, mimetype
@@ -4255,6 +4266,11 @@ app.get(['/api/v1/config/landing-page', '/api/config/landing-page'], async (req,
     for (const img of imagesResult.rows) {
       const key = `${img.section}/${img.slotkey}`;
       images[key] = `data:${img.mimetype};base64,${img.imagedata}`;
+    }
+
+    // Fall back to tenant logo if no landing page branding logo uploaded
+    if (!images['branding/logo'] && tenantLogoUrl) {
+      images['branding/logo'] = tenantLogoUrl;
     }
 
     res.set('Cache-Control', 'no-cache');

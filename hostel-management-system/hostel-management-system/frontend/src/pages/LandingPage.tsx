@@ -751,7 +751,9 @@ const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick, branding, logoUrl }
       <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
         <div className="flex items-center gap-3">
           {logoUrl ? (
-            <img src={logoUrl} alt={institutionName} className="w-12 h-12 rounded-xl object-cover shadow-lg" />
+            <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-lg p-1.5">
+              <img src={logoUrl} alt={institutionName} className="w-full h-full object-contain" />
+            </div>
           ) : (
             <div className="w-12 h-12 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow-lg">
               <span className="text-slate-900 font-black text-xl">{institutionName.charAt(0)}</span>
@@ -1771,7 +1773,9 @@ const Footer: React.FC<FooterProps> = ({ config, branding, logoUrl }) => {
           <div className="md:col-span-2">
             <div className="flex items-center gap-3 mb-4">
               {logoUrl ? (
-                <img src={logoUrl} alt={institutionName} className="w-10 h-10 rounded-xl object-cover" />
+                <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1">
+                  <img src={logoUrl} alt={institutionName} className="w-full h-full object-contain" />
+                </div>
               ) : (
                 <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
                   <span className="text-slate-900 font-black">{institutionName.charAt(0)}</span>

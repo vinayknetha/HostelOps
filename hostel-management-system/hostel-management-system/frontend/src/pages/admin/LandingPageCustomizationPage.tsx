@@ -246,7 +246,12 @@ const ImageUpload: React.FC<{
     try {
       const compressed = await compressImage(file, maxWidth, maxHeight);
       const url = await uploadImage(section, slotKey, compressed, label);
-      if (url) onUploaded(url);
+      if (url) {
+        onUploaded(url);
+        toast.success(`${label} uploaded`);
+      }
+    } catch (err: any) {
+      toast.error(`Failed to process image: ${err.message}`);
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
@@ -254,14 +259,20 @@ const ImageUpload: React.FC<{
   };
 
   const handleRemove = async () => {
-    await deleteImage(section, slotKey);
-    onRemoved();
+    setUploading(true);
+    try {
+      await deleteImage(section, slotKey);
+      onRemoved();
+      toast.success(`${label} removed`);
+    } finally {
+      setUploading(false);
+    }
   };
 
   return (
     <div>
       <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">{label}</label>
-      {currentUrl ? (
+      {currentUrl && !uploading ? (
         <div className="relative group rounded-xl overflow-hidden border border-neutral-200 dark:border-neutral-700">
           <img src={currentUrl} alt={label} className="w-full h-40 object-cover" />
           <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
@@ -271,10 +282,15 @@ const ImageUpload: React.FC<{
         </div>
       ) : (
         <button
-          onClick={() => fileRef.current?.click()}
+          onClick={() => !uploading && fileRef.current?.click()}
           className="w-full h-40 border-2 border-dashed border-neutral-300 dark:border-neutral-600 rounded-xl flex flex-col items-center justify-center gap-2 hover:border-blue-500 transition-colors text-neutral-500"
         >
-          {uploading ? <Spinner size="sm" /> : (
+          {uploading ? (
+            <div className="flex flex-col items-center gap-2">
+              <Spinner size="sm" />
+              <span className="text-sm">Uploading...</span>
+            </div>
+          ) : (
             <>
               <Icons.Upload className="w-6 h-6" />
               <span className="text-sm">Click to upload</span>
