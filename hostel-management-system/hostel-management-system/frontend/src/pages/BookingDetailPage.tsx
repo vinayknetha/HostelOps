@@ -50,9 +50,9 @@ interface ApprovalHistoryItem {
 }
 
 const APPROVAL_LEVELS = [
-  { level: 1, name: 'Inviting Staff', shortName: 'Staff' },
-  { level: 2, name: 'Reporting Authority', shortName: 'Authority' },
-  { level: 3, name: 'Hostel Administration', shortName: 'Admin' }
+  { level: 1, name: 'Inviting Staff', shortName: 'Staff', roles: ['STAFF', 'WARDEN', 'CARETAKER'] },
+  { level: 2, name: 'Reporting Authority', shortName: 'Authority', roles: ['DEPT_HEAD', 'CONVENER'] },
+  { level: 3, name: 'Hostel Administration', shortName: 'Admin', roles: ['HOSTEL_ADMIN'] }
 ];
 
 const statusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 'info' | 'neutral'; label: string }> = {
@@ -175,8 +175,8 @@ const BookingDetailPage: React.FC = () => {
 
   // NITC Role-based permissions (per NITC role matrix)
   const isAdmin = hasAnyRole(['HOSTEL_ADMIN', 'TENANT_ADMIN', 'SUPER_ADMIN']);
-  // Only Admin and Warden can approve/reject bookings
-  const canApprove = hasAnyRole(['HOSTEL_ADMIN', 'TENANT_ADMIN', 'SUPER_ADMIN', 'WARDEN']);
+  // Super admins can always approve; other roles can approve at their designated level
+  const isSuperApprover = hasAnyRole(['SUPER_ADMIN', 'TENANT_ADMIN']);
 
   useEffect(() => {
     if (id) {
@@ -313,8 +313,11 @@ const BookingDetailPage: React.FC = () => {
   const status = statusConfig[booking.status] || { variant: 'neutral' as const, label: booking.status };
   const payment = paymentStatusConfig[booking.paymentstatus] || { variant: 'neutral' as const, label: booking.paymentstatus };
   const isPending = booking.status === 'Pending' || booking.status === 'PendingApproval';
-  // Only Admin and Warden can approve/reject (NITC requirement)
-  const canTakeAction = isPending && canApprove;
+  // Level-aware approval: check if current user's role matches the required role for the current approval level
+  const currentLevel = booking.currentapprovallevel || 1;
+  const levelConfig = APPROVAL_LEVELS.find(l => l.level === currentLevel);
+  const canApproveAtLevel = isSuperApprover || (levelConfig ? hasAnyRole(levelConfig.roles) : false);
+  const canTakeAction = isPending && canApproveAtLevel;
 
   return (
     <motion.div
