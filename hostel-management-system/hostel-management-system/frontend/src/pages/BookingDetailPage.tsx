@@ -124,12 +124,12 @@ const ApprovalLevelIndicator: React.FC<{ currentLevel: number; status: string }>
                 isRejected
                   ? level.level <= currentLevel
                     ? 'bg-red-500 text-white'
-                    : 'bg-slate-700 text-slate-400'
+                    : 'bg-neutral-200 text-neutral-400 dark:bg-slate-700 dark:text-slate-400'
                   : isConfirmed || level.level < currentLevel
                   ? 'bg-emerald-500 text-white'
                   : level.level === currentLevel
                   ? 'bg-amber-500 text-white animate-pulse'
-                  : 'bg-slate-700 text-slate-400'
+                  : 'bg-neutral-200 text-neutral-400 dark:bg-slate-700 dark:text-slate-400'
               }`}
             >
               {isRejected && level.level === currentLevel ? (
@@ -140,7 +140,7 @@ const ApprovalLevelIndicator: React.FC<{ currentLevel: number; status: string }>
                 level.level
               )}
             </div>
-            <span className="text-xs text-slate-400 mt-1 whitespace-nowrap">
+            <span className="text-xs text-neutral-500 dark:text-slate-400 mt-1 whitespace-nowrap">
               {level.shortName}
             </span>
           </div>
@@ -150,10 +150,10 @@ const ApprovalLevelIndicator: React.FC<{ currentLevel: number; status: string }>
                 isRejected
                   ? level.level < currentLevel
                     ? 'bg-red-500'
-                    : 'bg-slate-700'
+                    : 'bg-neutral-200 dark:bg-slate-700'
                   : isConfirmed || level.level < currentLevel
                   ? 'bg-emerald-500'
-                  : 'bg-slate-700'
+                  : 'bg-neutral-200 dark:bg-slate-700'
               }`}
             />
           )}
@@ -350,44 +350,44 @@ const BookingDetailPage: React.FC = () => {
           {/* Guest Information */}
           <Card>
             <CardContent className="p-6">
-              <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+              <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4 flex items-center gap-2">
                 <Icons.User className="w-5 h-5 text-amber-500" />
                 Guest Information
               </h3>
               <div className="flex items-start gap-4 mb-6">
                 <Avatar name={guestName} size="lg" />
                 <div>
-                  <h4 className="text-xl font-bold text-white">{guestName}</h4>
+                  <h4 className="text-xl font-bold text-neutral-900 dark:text-white">{guestName}</h4>
                   {booking.guest_organization && (
-                    <p className="text-slate-400">{booking.guest_organization}</p>
+                    <p className="text-neutral-500 dark:text-slate-400">{booking.guest_organization}</p>
                   )}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <p className="text-sm text-slate-500">Email</p>
-                  <p className="text-white">{booking.guest_email || '-'}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Email</p>
+                  <p className="text-neutral-900 dark:text-white">{booking.guest_email || '-'}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Phone</p>
-                  <p className="text-white">{booking.guest_phone || '-'}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Phone</p>
+                  <p className="text-neutral-900 dark:text-white">{booking.guest_phone || '-'}</p>
                 </div>
                 {booking.guest_address && (
                   <div className="col-span-2">
-                    <p className="text-sm text-slate-500">Address</p>
-                    <p className="text-white">{booking.guest_address}</p>
+                    <p className="text-sm text-neutral-500 dark:text-slate-500">Address</p>
+                    <p className="text-neutral-900 dark:text-white">{booking.guest_address}</p>
                   </div>
                 )}
                 {booking.guest_idtype && (
                   <div>
-                    <p className="text-sm text-slate-500">ID Type</p>
-                    <p className="text-white">{booking.guest_idtype}</p>
+                    <p className="text-sm text-neutral-500 dark:text-slate-500">ID Type</p>
+                    <p className="text-neutral-900 dark:text-white">{booking.guest_idtype}</p>
                   </div>
                 )}
                 {booking.guest_idnumber && (
                   <div>
-                    <p className="text-sm text-slate-500">ID Number</p>
-                    <p className="text-white">{booking.guest_idnumber}</p>
+                    <p className="text-sm text-neutral-500 dark:text-slate-500">ID Number</p>
+                    <p className="text-neutral-900 dark:text-white">{booking.guest_idnumber}</p>
                   </div>
                 )}
               </div>
@@ -397,56 +397,56 @@ const BookingDetailPage: React.FC = () => {
           {/* Stay Details */}
           <Card>
             <CardContent className="p-6">
-              <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+              <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4 flex items-center gap-2">
                 <Icons.Calendar className="w-5 h-5 text-amber-500" />
                 Stay Details
               </h3>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 <div>
-                  <p className="text-sm text-slate-500">Hostel</p>
-                  <p className="text-white font-medium">{booking.hostelname || 'Guest House'}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Hostel</p>
+                  <p className="text-neutral-900 dark:text-white font-medium">{booking.hostelname || 'Guest House'}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Room(s)</p>
-                  <p className="text-white font-medium">{booking.roomnumbers || 'To be assigned'}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Room(s)</p>
+                  <p className="text-neutral-900 dark:text-white font-medium">{booking.roomnumbers || 'To be assigned'}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Check-in</p>
-                  <p className="text-white font-medium">{formatDate(booking.checkindate)}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Check-in</p>
+                  <p className="text-neutral-900 dark:text-white font-medium">{formatDate(booking.checkindate)}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Check-out</p>
-                  <p className="text-white font-medium">{formatDate(booking.checkoutdate)}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Check-out</p>
+                  <p className="text-neutral-900 dark:text-white font-medium">{formatDate(booking.checkoutdate)}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Duration</p>
-                  <p className="text-white font-medium">{nights} night{nights !== 1 ? 's' : ''}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Duration</p>
+                  <p className="text-neutral-900 dark:text-white font-medium">{nights} night{nights !== 1 ? 's' : ''}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Guests</p>
-                  <p className="text-white font-medium">{booking.numberofguests || 1}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Guests</p>
+                  <p className="text-neutral-900 dark:text-white font-medium">{booking.numberofguests || 1}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Booking Type</p>
-                  <p className="text-white font-medium">{booking.bookingtype || 'Regular'}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Booking Type</p>
+                  <p className="text-neutral-900 dark:text-white font-medium">{booking.bookingtype || 'Regular'}</p>
                 </div>
                 <div>
-                  <p className="text-sm text-slate-500">Total Amount</p>
-                  <p className="text-white font-bold text-lg">{formatCurrency(booking.totalamount)}</p>
+                  <p className="text-sm text-neutral-500 dark:text-slate-500">Total Amount</p>
+                  <p className="text-neutral-900 dark:text-white font-bold text-lg">{formatCurrency(booking.totalamount)}</p>
                 </div>
               </div>
 
               {booking.purpose && (
-                <div className="mt-4 pt-4 border-t border-slate-700">
-                  <p className="text-sm text-slate-500 mb-1">Purpose of Visit</p>
-                  <p className="text-white">{booking.purpose}</p>
+                <div className="mt-4 pt-4 border-t border-neutral-200 dark:border-slate-700">
+                  <p className="text-sm text-neutral-500 dark:text-slate-500 mb-1">Purpose of Visit</p>
+                  <p className="text-neutral-900 dark:text-white">{booking.purpose}</p>
                 </div>
               )}
 
               {booking.specialrequests && (
-                <div className="mt-4 p-3 bg-slate-800/50 rounded-lg">
-                  <p className="text-sm text-slate-500 mb-1">Special Requests</p>
-                  <p className="text-slate-300">{booking.specialrequests}</p>
+                <div className="mt-4 p-3 bg-neutral-100 dark:bg-slate-800/50 rounded-lg">
+                  <p className="text-sm text-neutral-500 dark:text-slate-500 mb-1">Special Requests</p>
+                  <p className="text-neutral-700 dark:text-slate-300">{booking.specialrequests}</p>
                 </div>
               )}
             </CardContent>
@@ -456,19 +456,19 @@ const BookingDetailPage: React.FC = () => {
           {booking.invitedby_name && (
             <Card>
               <CardContent className="p-6">
-                <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
+                <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4 flex items-center gap-2">
                   <Icons.UserCheck className="w-5 h-5 text-amber-500" />
                   Invited By
                 </h3>
                 <div className="flex items-center gap-4">
                   <Avatar name={booking.invitedby_name} size="md" />
                   <div>
-                    <p className="text-white font-medium">{booking.invitedby_name}</p>
+                    <p className="text-neutral-900 dark:text-white font-medium">{booking.invitedby_name}</p>
                     {booking.invitedby_email && (
-                      <p className="text-slate-400 text-sm">{booking.invitedby_email}</p>
+                      <p className="text-neutral-500 dark:text-slate-400 text-sm">{booking.invitedby_email}</p>
                     )}
                     {booking.invitedbydepartment && (
-                      <p className="text-slate-500 text-sm">{booking.invitedbydepartment}</p>
+                      <p className="text-neutral-400 dark:text-slate-500 text-sm">{booking.invitedbydepartment}</p>
                     )}
                   </div>
                 </div>
@@ -483,10 +483,10 @@ const BookingDetailPage: React.FC = () => {
           {canTakeAction && (
             <Card>
               <CardContent className="p-6">
-                <h3 className="text-lg font-semibold text-white mb-4">Actions</h3>
+                <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">Actions</h3>
                 <div className="space-y-3">
                   <Button
-                    className="w-full bg-emerald-600 hover:bg-emerald-700"
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
                     onClick={handleApprove}
                   >
                     <Icons.CheckCircle className="w-4 h-4 mr-2" />
@@ -494,7 +494,7 @@ const BookingDetailPage: React.FC = () => {
                   </Button>
                   <Button
                     variant="outline"
-                    className="w-full border-red-500/50 text-red-400 hover:bg-red-500/10"
+                    className="w-full border-red-500/50 text-red-600 dark:text-red-400 hover:bg-red-500/10"
                     onClick={handleReject}
                   >
                     <Icons.XCircle className="w-4 h-4 mr-2" />
@@ -511,7 +511,7 @@ const BookingDetailPage: React.FC = () => {
               <CardContent className="p-6">
                 <Button
                   variant="outline"
-                  className="w-full border-slate-600 text-slate-400 hover:bg-slate-700"
+                  className="w-full border-neutral-300 dark:border-slate-600 text-neutral-500 dark:text-slate-400 hover:bg-neutral-100 dark:hover:bg-slate-700"
                   onClick={handleCancel}
                 >
                   <Icons.Ban className="w-4 h-4 mr-2" />
@@ -524,7 +524,7 @@ const BookingDetailPage: React.FC = () => {
           {/* Approval Progress */}
           <Card>
             <CardContent className="p-6">
-              <h3 className="text-lg font-semibold text-white mb-4">Approval Progress</h3>
+              <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">Approval Progress</h3>
               <div className="flex justify-center mb-4">
                 <ApprovalLevelIndicator
                   currentLevel={booking.currentapprovallevel || 1}
@@ -533,19 +533,19 @@ const BookingDetailPage: React.FC = () => {
               </div>
               {booking.status === 'Pending' && (
                 <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-center">
-                  <p className="text-amber-400 text-sm">
+                  <p className="text-amber-600 dark:text-amber-400 text-sm">
                     Awaiting Level {booking.currentapprovallevel || 1} Approval
                   </p>
                 </div>
               )}
               {booking.status === 'Confirmed' && (
                 <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-center">
-                  <p className="text-emerald-400 text-sm">All approvals completed</p>
+                  <p className="text-emerald-600 dark:text-emerald-400 text-sm">All approvals completed</p>
                 </div>
               )}
               {booking.status === 'Rejected' && (
                 <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-center">
-                  <p className="text-red-400 text-sm">Booking was rejected</p>
+                  <p className="text-red-600 dark:text-red-400 text-sm">Booking was rejected</p>
                 </div>
               )}
             </CardContent>
@@ -554,13 +554,13 @@ const BookingDetailPage: React.FC = () => {
           {/* Approval History */}
           <Card>
             <CardContent className="p-6">
-              <h3 className="text-lg font-semibold text-white mb-4">Approval History</h3>
+              <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">Approval History</h3>
               {historyLoading ? (
                 <div className="flex justify-center py-4">
                   <Spinner size="sm" />
                 </div>
               ) : approvalHistory.length === 0 ? (
-                <div className="text-center py-4 text-slate-400">
+                <div className="text-center py-4 text-neutral-400 dark:text-slate-400">
                   <Icons.Clock className="w-8 h-8 mx-auto mb-2 opacity-50" />
                   <p className="text-sm">No approval actions yet</p>
                 </div>
@@ -571,12 +571,12 @@ const BookingDetailPage: React.FC = () => {
                       key={item.approvalid}
                       className={`p-3 rounded-lg border ${
                         item.action === 'Approved'
-                          ? 'bg-emerald-900/20 border-emerald-700/50'
-                          : 'bg-red-900/20 border-red-700/50'
+                          ? 'bg-emerald-50 border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-700/50'
+                          : 'bg-red-50 border-red-200 dark:bg-red-900/20 dark:border-red-700/50'
                       }`}
                     >
                       <div className="flex items-center justify-between mb-1">
-                        <span className="text-sm font-medium text-white">
+                        <span className="text-sm font-medium text-neutral-900 dark:text-white">
                           {item.approverlevelname}
                         </span>
                         <Badge
@@ -586,11 +586,11 @@ const BookingDetailPage: React.FC = () => {
                           {item.action}
                         </Badge>
                       </div>
-                      <p className="text-xs text-slate-400">By: {item.approvername}</p>
+                      <p className="text-xs text-neutral-500 dark:text-slate-400">By: {item.approvername}</p>
                       {item.comments && (
-                        <p className="text-xs text-slate-500 mt-1 italic">"{item.comments}"</p>
+                        <p className="text-xs text-neutral-400 dark:text-slate-500 mt-1 italic">"{item.comments}"</p>
                       )}
-                      <p className="text-xs text-slate-600 mt-1">
+                      <p className="text-xs text-neutral-400 dark:text-slate-600 mt-1">
                         {formatDateTime(item.createdat)}
                       </p>
                     </div>
@@ -603,20 +603,20 @@ const BookingDetailPage: React.FC = () => {
           {/* Meta Info */}
           <Card>
             <CardContent className="p-6">
-              <h3 className="text-lg font-semibold text-white mb-4">Booking Info</h3>
+              <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">Booking Info</h3>
               <div className="space-y-3 text-sm">
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Booking ID</span>
-                  <span className="text-white font-mono text-xs">{booking.bookingid}</span>
+                  <span className="text-neutral-500 dark:text-slate-500">Booking ID</span>
+                  <span className="text-neutral-900 dark:text-white font-mono text-xs">{booking.bookingid}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Created</span>
-                  <span className="text-white">{formatDateTime(booking.createdat)}</span>
+                  <span className="text-neutral-500 dark:text-slate-500">Created</span>
+                  <span className="text-neutral-900 dark:text-white">{formatDateTime(booking.createdat)}</span>
                 </div>
                 {booking.updatedat && (
                   <div className="flex justify-between">
-                    <span className="text-slate-500">Last Updated</span>
-                    <span className="text-white">{formatDateTime(booking.updatedat)}</span>
+                    <span className="text-neutral-500 dark:text-slate-500">Last Updated</span>
+                    <span className="text-neutral-900 dark:text-white">{formatDateTime(booking.updatedat)}</span>
                   </div>
                 )}
               </div>
