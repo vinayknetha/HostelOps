@@ -3420,30 +3420,86 @@ app.post('/api/bookings/:id/check-out', async (req, res) => {
 app.post('/api/bookings/public', async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
-    const { guestName, guestEmail, guestPhone, hostelId, checkInDate, checkOutDate, purpose, numberOfGuests, department, invitedBy } = req.body;
+    const { hostelId, roomId, checkInDate, checkOutDate, guestDetails, bookingDetails, totalAmount, nights } = req.body;
+
+    // Support both nested (frontend PublicBookingPage) and flat (legacy) payload shapes
+    const guestEmail = guestDetails?.email || req.body.guestEmail;
+    const guestName = guestDetails?.fullName || req.body.guestName;
+    const guestPhone = guestDetails
+      ? (guestDetails.phoneCountryCode || '') + (guestDetails.phoneNumber || '')
+      : req.body.guestPhone || '';
+    const purpose = bookingDetails?.purpose || req.body.purpose;
+    const numberOfGuests = bookingDetails?.numberOfGuests || req.body.numberOfGuests || 1;
+    const department = bookingDetails?.department || req.body.department;
+
+    // Format invitedBy with designation and contact
+    const invitedByParts: string[] = [];
+    const rawInvitedBy = bookingDetails?.invitedBy || req.body.invitedBy || '';
+    if (rawInvitedBy) invitedByParts.push(rawInvitedBy);
+    if (bookingDetails?.invitedByDesignation) invitedByParts.push(`(${bookingDetails.invitedByDesignation})`);
+    if (bookingDetails?.invitedByContact) invitedByParts.push(`Contact: ${bookingDetails.invitedByContact}`);
+    const invitedBy = invitedByParts.join(' ');
+
     const bookingNumber = 'BK-' + Date.now().toString(36).toUpperCase();
+
     // Create or find guest
     let guestId: string | null = null;
     if (guestEmail) {
       const existingGuest = await pool.query('SELECT guestid FROM guests WHERE LOWER(email) = LOWER($1)', [guestEmail]);
-      if (existingGuest.rows.length > 0) { guestId = existingGuest.rows[0].guestid; }
-      else {
+      if (existingGuest.rows.length > 0) {
+        guestId = existingGuest.rows[0].guestid;
+        // Update guest details
+        await pool.query(
+          `UPDATE guests SET firstname=$1, lastname=$2, phone=$3, idprooftype=$4, idproofnumber=$5,
+           address=$6, organization=$7, designation=$8, updatedat=NOW() WHERE guestid=$9`,
+          [
+            (guestName || '').split(' ')[0] || '',
+            (guestName || '').split(' ').slice(1).join(' ') || '',
+            guestPhone,
+            guestDetails?.idProofType || '',
+            guestDetails?.idProofNumber || '',
+            guestDetails?.address || '',
+            guestDetails?.organization || '',
+            guestDetails?.designation || '',
+            guestId
+          ]
+        );
+      } else {
         const names = (guestName || '').split(' ');
         const guestResult = await pool.query(
-          `INSERT INTO guests (guestid, tenantid, firstname, lastname, email, phone, createdat)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, NOW()) RETURNING guestid`,
-          [tenantId, names[0] || '', names.slice(1).join(' ') || '', guestEmail, guestPhone]
+          `INSERT INTO guests (guestid, tenantid, firstname, lastname, email, phone, idprooftype, idproofnumber, address, organization, designation, createdat)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW()) RETURNING guestid`,
+          [
+            tenantId, names[0] || '', names.slice(1).join(' ') || '', guestEmail, guestPhone,
+            guestDetails?.idProofType || '', guestDetails?.idProofNumber || '',
+            guestDetails?.address || '', guestDetails?.organization || '', guestDetails?.designation || ''
+          ]
         );
         guestId = guestResult.rows[0].guestid;
       }
     }
+
+    // Create booking
     const result = await pool.query(
-      `INSERT INTO bookings (bookingid, tenantid, bookingnumber, guestid, checkindate, checkoutdate, purpose, numberofguests, department, invitedby, status, createdat)
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, 'Pending', NOW()) RETURNING *`,
-      [tenantId, bookingNumber, guestId, checkInDate, checkOutDate, purpose, numberOfGuests || 1, department, invitedBy]
+      `INSERT INTO bookings (bookingid, tenantid, bookingnumber, bookingtype, guestid, checkindate, checkoutdate,
+       purpose, numberofguests, department, invitedby, specialrequests, totalamount, status, createdat)
+       VALUES (gen_random_uuid(), $1, $2, 'Guest', $3, $4, $5, $6, $7, $8, $9, $10, $11, 'Pending', NOW()) RETURNING *`,
+      [tenantId, bookingNumber, guestId, checkInDate, checkOutDate, purpose, numberOfGuests, department, invitedBy,
+       bookingDetails?.specialRequests || '', totalAmount || 0]
     );
     const b = result.rows[0];
-    res.status(201).json({ success: true, data: { id: b.bookingid, bookingNumber: b.bookingnumber, status: b.status } });
+
+    // Create bookingrooms entry if a room was selected
+    if (roomId && b.bookingid) {
+      const dailyRate = totalAmount && nights ? Math.round(totalAmount / nights) : 0;
+      await pool.query(
+        `INSERT INTO bookingrooms (bookingroomid, bookingid, roomid, checkindate, checkoutdate, numberofbeds, dailyrate, totalamount, status)
+         VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 'Reserved')`,
+        [b.bookingid, roomId, checkInDate, checkOutDate, numberOfGuests, dailyRate, totalAmount || 0]
+      );
+    }
+
+    res.status(201).json({ success: true, bookingNumber: b.bookingnumber, data: { id: b.bookingid, bookingNumber: b.bookingnumber, status: b.status } });
   } catch (error) { console.error('Error creating public booking:', error); res.status(500).json({ success: false, message: 'Failed to create booking' }); }
 });
 
