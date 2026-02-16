@@ -1997,20 +1997,22 @@ app.post('/api/bookings', async (req, res) => {
       );
     }
     
+    const origin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
     await createNotificationsForBooking(
-      client, 
-      bookingId, 
-      returnedBookingNumber, 
-      hostelId, 
+      client,
+      bookingId,
+      returnedBookingNumber,
+      hostelId,
       `${firstName} ${lastName}`.trim(),
       bookingDetails.purpose || '',
       checkInDate,
       checkOutDate,
-      guestDetails.organization || ''
+      guestDetails.organization || '',
+      origin
     );
-    
+
     await client.query('COMMIT');
-    
+
     res.json({
       success: true,
       bookingId,
@@ -2079,16 +2081,18 @@ app.post('/api/bookings/bulk', async (req, res) => {
       const bookingId = bookingResult.rows[0].bookingid;
       const returnedBookingNumber = bookingResult.rows[0].bookingnumber;
       
+      const bulkOrigin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
       await createNotificationsForBooking(
-        client, 
-        bookingId, 
-        returnedBookingNumber, 
-        hostelId, 
+        client,
+        bookingId,
+        returnedBookingNumber,
+        hostelId,
         `${firstName} ${lastName}`.trim(),
         purpose,
         checkIn,
         checkOut,
-        ''
+        '',
+        bulkOrigin
       );
       
       createdBookings.push({
@@ -3625,6 +3629,18 @@ app.post('/api/bookings/public', async (req, res) => {
       );
     }
 
+    // Create notifications for approval workflow
+    const publicOrigin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
+    try {
+      await createNotificationsForBooking(
+        pool, b.bookingid, b.bookingnumber, hostelId,
+        guestName || '', purpose || '', checkInDate, checkOutDate,
+        guestDetails?.organization || '', publicOrigin
+      );
+    } catch (notifErr) {
+      console.error('Non-fatal: failed to create notifications for public booking', notifErr);
+    }
+
     res.status(201).json({ success: true, bookingNumber: b.bookingnumber, data: { id: b.bookingid, bookingNumber: b.bookingnumber, status: b.status } });
   } catch (error) { console.error('Error creating public booking:', error); res.status(500).json({ success: false, message: 'Failed to create booking' }); }
 });
@@ -3970,7 +3986,7 @@ app.put('/api/notification-templates/:id', async (req, res) => {
   }
 });
 
-async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string, purpose: string = '', checkInDate: string = '', checkOutDate: string = '', organization: string = '') {
+async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string, purpose: string = '', checkInDate: string = '', checkOutDate: string = '', organization: string = '', baseUrl: string = '') {
   try {
     const tenantId = await getTenantId(pool);
     
@@ -3997,6 +4013,7 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       
       const approverName = `${user.firstname || ''} ${user.lastname || ''}`.trim();
       subject = subject.replace(/\{\{BookingNumber\}\}/g, bookingNumber);
+      const bookingStatusUrl = baseUrl ? `${baseUrl}/booking-status?ref=${bookingNumber}` : '';
       body = body
         .replace(/\{\{BookingNumber\}\}/g, bookingNumber)
         .replace(/\{\{GuestName\}\}/g, guestName)
@@ -4004,7 +4021,8 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
         .replace(/\{\{Purpose\}\}/g, purpose || 'Not specified')
         .replace(/\{\{Organization\}\}/g, organization || 'Not specified')
         .replace(/\{\{CheckInDate\}\}/g, checkInDate ? new Date(checkInDate).toLocaleDateString() : '')
-        .replace(/\{\{CheckOutDate\}\}/g, checkOutDate ? new Date(checkOutDate).toLocaleDateString() : '');
+        .replace(/\{\{CheckOutDate\}\}/g, checkOutDate ? new Date(checkOutDate).toLocaleDateString() : '')
+        .replace(/\{\{BookingStatusUrl\}\}/g, bookingStatusUrl);
       
       await client.query(`
         INSERT INTO notifications (
