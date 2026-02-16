@@ -3479,12 +3479,22 @@ app.post('/api/bookings/public', async (req, res) => {
       }
     }
 
+    // Find a default admin user for bookedbyuserid (required NOT NULL column)
+    const adminResult = await pool.query(
+      `SELECT u.userid FROM users u
+       JOIN userroles ur ON ur.userid = u.userid
+       JOIN roles r ON r.roleid = ur.roleid
+       WHERE u.isactive = true AND r.rolecode IN ('SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN')
+       LIMIT 1`
+    );
+    const bookedByUserId = adminResult.rows[0]?.userid || null;
+
     // Create booking
     const result = await pool.query(
-      `INSERT INTO bookings (bookingid, tenantid, bookingnumber, bookingtype, guestid, checkindate, checkoutdate,
+      `INSERT INTO bookings (bookingid, tenantid, bookingnumber, bookingtype, guestid, bookedbyuserid, invitedbyuserid, checkindate, checkoutdate,
        purpose, numberofguests, department, invitedby, specialrequests, totalamount, status, createdat)
-       VALUES (gen_random_uuid(), $1, $2, 'Guest', $3, $4, $5, $6, $7, $8, $9, $10, $11, 'Pending', NOW()) RETURNING *`,
-      [tenantId, bookingNumber, guestId, checkInDate, checkOutDate, purpose, numberOfGuests, department, invitedBy,
+       VALUES (gen_random_uuid(), $1, $2, 'Guest', $3, $4, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'Pending', NOW()) RETURNING *`,
+      [tenantId, bookingNumber, guestId, bookedByUserId, checkInDate, checkOutDate, purpose, numberOfGuests, department, invitedBy,
        bookingDetails?.specialRequests || '', totalAmount || 0]
     );
     const b = result.rows[0];
