@@ -44,7 +44,7 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 }));
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
 
 // Normalize /api/v1/* to /api/* so frontend v1-prefixed calls hit existing routes
 app.use((req, _res, next) => {
@@ -677,11 +677,42 @@ app.get('/api/hostels/:id', async (req, res) => {
 
 app.get('/api/hostels/:id/gallery', async (req, res) => {
   try {
-    const result = await pool.query(
-      'SELECT * FROM galleryimages WHERE hostelid = $1 AND isactive = true ORDER BY displayorder',
-      [req.params.id]
-    );
-    res.json(result.rows);
+    const hostelId = req.params.id;
+    // Query both tables: hostelgallery (base64) and galleryimages (URL-based, legacy)
+    const [base64Result, urlResult] = await Promise.all([
+      pool.query(
+        'SELECT id, title, description, imagedata, mimetype, filename, filesize, displayorder, isprimary, createdat FROM hostelgallery WHERE hostelid = $1 AND isactive = true ORDER BY displayorder',
+        [hostelId]
+      ),
+      pool.query(
+        'SELECT imageid, title, category, imageurl, thumbnailurl, displayorder, isactive, createdat FROM galleryimages WHERE hostelid = $1 AND isactive = true ORDER BY displayorder',
+        [hostelId]
+      ).catch(() => ({ rows: [] })), // table may not exist
+    ]);
+    // Deduplicate by title (prefer base64 version if same title exists in both)
+    const base64Titles = new Set(base64Result.rows.map((r: any) => (r.title || '').toLowerCase()));
+    const base64Images = base64Result.rows.map((r: any) => ({
+      id: r.id,
+      title: r.title || '',
+      caption: r.title || '',
+      imageUrl: r.imagedata ? `data:${r.mimetype || 'image/jpeg'};base64,${r.imagedata}` : '',
+      displayOrder: r.displayorder || 0,
+      isPrimary: r.isprimary || false,
+      createdAt: r.createdat,
+    }));
+    const urlImages = urlResult.rows
+      .filter((r: any) => !base64Titles.has((r.title || '').toLowerCase()))
+      .map((r: any) => ({
+        id: r.imageid,
+        title: r.title || '',
+        caption: r.title || '',
+        imageUrl: r.imageurl || '',
+        displayOrder: r.displayorder || 0,
+        isPrimary: false,
+        createdAt: r.createdat,
+      }));
+    const allImages = [...base64Images, ...urlImages].sort((a, b) => a.displayOrder - b.displayOrder);
+    res.json({ success: true, data: allImages });
   } catch (error) {
     console.error('Error fetching gallery:', error);
     res.status(500).json({ error: 'Failed to fetch gallery' });
@@ -690,18 +721,36 @@ app.get('/api/hostels/:id/gallery', async (req, res) => {
 
 app.post('/api/hostels/:id/gallery', async (req, res) => {
   try {
-    const { title, category, imageUrl, thumbnailUrl } = req.body;
+    const { imageData, title, mimeType, fileName, isPrimary } = req.body;
     const tenantId = await getTenantId(pool);
-    
+
+    if (!imageData) {
+      return res.status(400).json({ error: 'imageData (base64) is required' });
+    }
+
+    // Strip data URL prefix if present (e.g. "data:image/jpeg;base64,...")
+    const base64Content = imageData.includes(',') ? imageData.split(',')[1] : imageData;
+    const mime = mimeType || (imageData.match(/^data:([^;]+);/) || [])[1] || 'image/jpeg';
+    const size = Math.ceil(base64Content.length * 3 / 4);
+
     const result = await pool.query(
-      `INSERT INTO galleryimages (imageid, tenantid, hostelid, title, category, imageurl, thumbnailurl, displayorder, isactive, createdat)
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, 
-         (SELECT COALESCE(MAX(displayorder), 0) + 1 FROM galleryimages WHERE hostelid = $2),
-         true, NOW())
-       RETURNING *`,
-      [tenantId, req.params.id, title, category, imageUrl, thumbnailUrl]
+      `INSERT INTO hostelgallery (id, tenantid, hostelid, title, imagedata, mimetype, filename, filesize, displayorder, isprimary, isactive, createdat)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7,
+         (SELECT COALESCE(MAX(displayorder), 0) + 1 FROM hostelgallery WHERE hostelid = $2),
+         $8, true, NOW())
+       RETURNING id, title, mimetype, imagedata, isprimary`,
+      [tenantId, req.params.id, title || 'Untitled', base64Content, mime, fileName || 'image.jpg', size, isPrimary || false]
     );
-    res.json(result.rows[0]);
+    const r = result.rows[0];
+    res.json({
+      success: true,
+      data: {
+        id: r.id,
+        title: r.title,
+        imageUrl: `data:${r.mimetype};base64,${r.imagedata}`,
+        isPrimary: r.isprimary,
+      }
+    });
   } catch (error) {
     console.error('Error adding gallery image:', error);
     res.status(500).json({ error: 'Failed to add gallery image' });
@@ -711,7 +760,9 @@ app.post('/api/hostels/:id/gallery', async (req, res) => {
 app.delete(['/api/gallery/:imageId', '/api/hostels/:hostelId/gallery/:imageId'], async (req, res) => {
   try {
     const imageId = req.params.imageId;
-    await pool.query('UPDATE galleryimages SET isactive = false WHERE imageid = $1', [imageId]);
+    // Try both tables
+    await pool.query('UPDATE hostelgallery SET isactive = false WHERE id = $1', [imageId]);
+    await pool.query('UPDATE galleryimages SET isactive = false WHERE imageid = $1', [imageId]).catch(() => {});
     res.json({ success: true });
   } catch (error) {
     console.error('Error deleting gallery image:', error);
@@ -843,16 +894,30 @@ app.get('/api/users/available-approvers', async (req, res) => {
 
 // Helper: extract user info from JWT for activity logging
 async function getActivityUser(req: any): Promise<{ userId: string | null; name: string; role: string }> {
+  const NIL_UUID = '00000000-0000-0000-0000-000000000000';
   try {
     const authHeader = req.headers.authorization;
     if (!authHeader) return { userId: null, name: 'System', role: '' };
     const decoded: any = verifyToken(authHeader.replace('Bearer ', ''));
-    if (!decoded?.sub) return { userId: null, name: 'System', role: '' };
-    const userResult = await pool.query('SELECT firstname, lastname FROM users WHERE userid = $1', [decoded.sub]);
-    const u = userResult.rows[0];
-    const name = u ? `${u.firstname || ''} ${u.lastname || ''}`.trim() : 'Unknown';
+    if (!decoded) return { userId: null, name: 'System', role: '' };
     const role = decoded.roles?.[0] || decoded.role || '';
-    return { userId: decoded.sub, name, role };
+    const userId = (decoded.sub && decoded.sub !== NIL_UUID) ? decoded.sub : null;
+    // Look up user by ID, or fall back to email if sub is nil UUID
+    let u: any = null;
+    if (userId) {
+      const res = await pool.query('SELECT firstname, lastname FROM users WHERE userid = $1', [userId]);
+      u = res.rows[0];
+    } else if (decoded.email) {
+      const res = await pool.query('SELECT userid, firstname, lastname FROM users WHERE LOWER(email) = LOWER($1)', [decoded.email]);
+      u = res.rows[0];
+    }
+    if (!u) {
+      // Last resort: use email prefix as name
+      const fallbackName = decoded.email ? decoded.email.split('@')[0] : 'Unknown';
+      return { userId: null, name: fallbackName, role };
+    }
+    const name = `${u.firstname || ''} ${u.lastname || ''}`.trim() || 'Unknown';
+    return { userId: u.userid || userId, name, role };
   } catch { return { userId: null, name: 'System', role: '' }; }
 }
 

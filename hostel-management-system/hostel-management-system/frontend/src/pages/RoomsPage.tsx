@@ -857,7 +857,7 @@ const RoomIcon: React.FC<{ room: RoomDto; onClick: () => void }> = ({ room, onCl
         colors.bg, colors.border,
         isFacility && 'border-dashed'
       )}
-      title={`${room.roomNumber} - ${isFacility ? 'Facility' : room.status}`}
+      title={`${room.roomNumber} - ${isFacility ? room.roomTypeName || 'Facility' : room.status}`}
     >
       <span className={cn('text-sm font-bold leading-none', colors.text)}>
         {isFacility

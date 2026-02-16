@@ -754,8 +754,8 @@ const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
     <>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
         {images.map((image, index) => (
-          <div 
-            key={image.id} 
+          <div
+            key={image.id}
             className="relative rounded-xl overflow-hidden group aspect-video bg-neutral-100 dark:bg-neutral-800 cursor-pointer"
             onClick={() => openLightbox(index)}
           >
@@ -763,7 +763,12 @@ const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
               src={image.imageUrl}
               alt={image.caption || 'Gallery image'}
               className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+              onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; (e.target as HTMLImageElement).nextElementSibling?.classList.remove('hidden'); }}
             />
+            <div className="hidden absolute inset-0 flex flex-col items-center justify-center text-neutral-400 dark:text-neutral-500">
+              <Icons.Image className="w-10 h-10 mb-2 opacity-50" />
+              <span className="text-xs">{image.caption || 'Unavailable'}</span>
+            </div>
             <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center">
               <Icons.ZoomIn className="w-8 h-8 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
