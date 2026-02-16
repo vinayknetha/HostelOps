@@ -1517,7 +1517,7 @@ app.get('/api/approvals', async (req, res) => {
       LEFT JOIN rooms r ON br.roomid = r.roomid
       LEFT JOIN hostels h ON r.hostelid = h.hostelid
       LEFT JOIN users u ON b.invitedbyuserid = u.userid
-      WHERE b.status = 'Pending'
+      WHERE b.status IN ('Pending', 'PendingApproval')
       ORDER BY b.currentapprovallevel ASC, b.createdat DESC
     `);
     res.json(result.rows);
