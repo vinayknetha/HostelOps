@@ -4752,7 +4752,7 @@ app.get(['/api/v1/superadmin/users', '/api/superadmin/users'], async (req, res) 
 
     // Get users with pagination
     const usersResult = await pool.query(`
-      SELECT 
+      SELECT
         u.userid as id,
         u.email,
         u.firstname,
@@ -4763,33 +4763,38 @@ app.get(['/api/v1/superadmin/users', '/api/superadmin/users'], async (req, res) 
         u.lastloginat,
         u.tenantid,
         t.tenantname as tenantname,
-        ARRAY_AGG(r.rolename) FILTER (WHERE r.rolename IS NOT NULL) as roles
+        COALESCE(json_agg(json_build_object('id', ur.userroleid, 'code', r.rolecode, 'name', r.rolename)) FILTER (WHERE r.roleid IS NOT NULL), '[]') as roles,
+        (SELECT h.hostelname FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelname
       FROM users u
       LEFT JOIN tenants t ON u.tenantid = t.tenantid
       LEFT JOIN userroles ur ON u.userid = ur.userid
       LEFT JOIN roles r ON ur.roleid = r.roleid
       ${whereClause}
-      GROUP BY u.userid, u.email, u.firstname, u.lastname, u.phone, u.department, 
+      GROUP BY u.userid, u.email, u.firstname, u.lastname, u.phone, u.department,
                u.isactive, u.lastloginat, u.tenantid, t.tenantname
       ORDER BY u.firstname, u.lastname
       LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
     `, [...params, pageSizeNum, offset]);
 
-    const users = usersResult.rows.map(u => ({
-      id: u.id,
-      email: u.email,
-      firstName: u.firstname,
-      lastName: u.lastname,
-      fullName: `${u.firstname || ''} ${u.lastname || ''}`.trim(),
-      phone: u.phone,
-      department: u.department,
-      isActive: u.isactive,
-      lastLoginAt: u.lastloginat,
-      tenantId: u.tenantid,
-      tenantName: u.tenantname,
-      roles: u.roles || [],
-      canImpersonate: !(u.roles || []).includes('Super Admin'),
-    }));
+    const users = usersResult.rows.map((u: any) => {
+      const roles = typeof u.roles === 'string' ? JSON.parse(u.roles) : (u.roles || []);
+      return {
+        id: u.id,
+        email: u.email,
+        firstName: u.firstname,
+        lastName: u.lastname,
+        fullName: `${u.firstname || ''} ${u.lastname || ''}`.trim(),
+        phone: u.phone,
+        department: u.department,
+        isActive: u.isactive,
+        lastLoginAt: u.lastloginat,
+        tenantId: u.tenantid,
+        tenantName: u.tenantname,
+        roles,
+        assignedHostelName: u.assigned_hostelname || null,
+        canImpersonate: !roles.some((r: any) => r.code === 'SUPER_ADMIN'),
+      };
+    });
 
     res.json({
       success: true,
