@@ -571,6 +571,12 @@ const EmployeesPage: React.FC = () => {
 };
 
 /* ─── Add Employee Modal ─── */
+interface Role {
+  id: string;
+  code: string;
+  name: string;
+}
+
 const AddEmployeeModal: React.FC<{ onClose: () => void; onSave: () => void }> = ({ onClose, onSave }) => {
   const [formData, setFormData] = useState({
     email: '',
@@ -580,10 +586,12 @@ const AddEmployeeModal: React.FC<{ onClose: () => void; onSave: () => void }> = 
     department: '',
     designation: '',
     hostelid: '',
+    roleId: '',
     password: 'User@123',
   });
   const [isSaving, setIsSaving] = useState(false);
   const [hostels, setHostels] = useState<Hostel[]>([]);
+  const [roles, setRoles] = useState<Role[]>([]);
   const [hostelSearch, setHostelSearch] = useState('');
   const [showHostelDropdown, setShowHostelDropdown] = useState(false);
 
@@ -598,6 +606,13 @@ const AddEmployeeModal: React.FC<{ onClose: () => void; onSave: () => void }> = 
         })));
       })
       .catch(err => console.error('Failed to fetch hostels:', err));
+
+    authFetch('/api/v1/config/roles')
+      .then(res => res.json())
+      .then(jsonData => {
+        setRoles(jsonData?.data || []);
+      })
+      .catch(err => console.error('Failed to fetch roles:', err));
   }, []);
 
   const filteredHostels = hostels.filter(h =>
@@ -628,7 +643,7 @@ const AddEmployeeModal: React.FC<{ onClose: () => void; onSave: () => void }> = 
           department: formData.department || null,
           designation: formData.designation || null,
           assignedHostelId: formData.hostelid || null,
-          roleCodes: [],
+          roleId: formData.roleId || null,
         }),
       });
       if (response.ok) {
@@ -720,6 +735,19 @@ const AddEmployeeModal: React.FC<{ onClose: () => void; onSave: () => void }> = 
                 ))}
               </div>
             )}
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Role</label>
+            <select
+              value={formData.roleId}
+              onChange={e => setFormData({ ...formData, roleId: e.target.value })}
+              className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white"
+            >
+              <option value="">Select a role...</option>
+              {roles.map(role => (
+                <option key={role.id} value={role.id}>{role.name}</option>
+              ))}
+            </select>
           </div>
           <div className="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg p-3">
             <p className="text-sm text-amber-700 dark:text-amber-400">

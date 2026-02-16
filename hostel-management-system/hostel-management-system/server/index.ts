@@ -1382,31 +1382,51 @@ app.get('/api/users', async (req, res) => {
 });
 
 app.post('/api/users', async (req, res) => {
+  const client = await pool.connect();
   try {
-    const { email, firstname, lastname, phone, department, designation, hostelid, password } = req.body;
-    
+    const { email, firstname, lastname, phone, department, designation, hostelid, password, roleId } = req.body;
+
     if (!email || !firstname) {
+      client.release();
       return res.status(400).json({ error: 'Email and First Name are required' });
     }
-    
-    const existingUser = await pool.query('SELECT userid FROM users WHERE email = $1', [email]);
+
+    const existingUser = await client.query('SELECT userid FROM users WHERE email = $1', [email]);
     if (existingUser.rows.length > 0) {
+      client.release();
       return res.status(400).json({ error: 'A user with this email already exists' });
     }
-    
+
     const tenantId = await getTenantId(pool);
     const hashedPassword = await bcrypt.hash(password || 'Welcome@123', 10);
 
-    const result = await pool.query(`
+    await client.query('BEGIN');
+
+    const result = await client.query(`
       INSERT INTO users (tenantid, email, passwordhash, firstname, lastname, phone, department, designation, hostelid, isactive, createdat, updatedat)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, true, NOW(), NOW())
       RETURNING userid, tenantid, email, firstname, lastname, phone, department, designation, hostelid, isactive, createdat, updatedat
     `, [tenantId, email, hashedPassword, firstname, lastname || '', phone || '', department || '', designation || '', hostelid || null]);
-    
-    res.status(201).json(result.rows[0]);
+
+    const newUser = result.rows[0];
+
+    // Assign role if provided
+    if (roleId) {
+      await client.query(
+        'INSERT INTO userroles (userid, roleid) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [newUser.userid, roleId]
+      );
+    }
+
+    await client.query('COMMIT');
+
+    res.status(201).json(newUser);
   } catch (error) {
+    await client.query('ROLLBACK');
     console.error('Error creating user:', error);
     res.status(500).json({ error: 'Failed to create user' });
+  } finally {
+    client.release();
   }
 });
 
