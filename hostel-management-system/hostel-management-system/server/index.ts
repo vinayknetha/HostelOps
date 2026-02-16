@@ -4814,11 +4814,11 @@ app.get(['/api/v1/superadmin/users', '/api/superadmin/users'], async (req, res) 
 app.post(['/api/v1/superadmin/impersonate', '/api/superadmin/impersonate'], async (req, res) => {
   try {
     const { targetUserId, mode } = req.body;
-    
-    // Get target user
+
+    // Get target user with roles as JSON objects (matching /api/users format)
     const userResult = await pool.query(`
       SELECT u.*, t.tenantname as tenantname,
-             ARRAY_AGG(r.rolename) FILTER (WHERE r.rolename IS NOT NULL) as roles
+             COALESCE(json_agg(json_build_object('id', ur.userroleid, 'code', r.rolecode, 'name', r.rolename)) FILTER (WHERE r.roleid IS NOT NULL), '[]') as roles
       FROM users u
       LEFT JOIN tenants t ON u.tenantid = t.tenantid
       LEFT JOIN userroles ur ON u.userid = ur.userid
@@ -4832,7 +4832,8 @@ app.post(['/api/v1/superadmin/impersonate', '/api/superadmin/impersonate'], asyn
     }
 
     const user = userResult.rows[0];
-    
+    const roles = typeof user.roles === 'string' ? JSON.parse(user.roles) : (user.roles || []);
+
     res.json({
       success: true,
       data: {
@@ -4843,7 +4844,7 @@ app.post(['/api/v1/superadmin/impersonate', '/api/superadmin/impersonate'], asyn
           targetUserId: user.userid,
           targetUserName: `${user.firstname} ${user.lastname}`.trim(),
           targetUserEmail: user.email,
-          targetUserRoles: user.roles || [],
+          targetUserRoles: roles,
           targetTenantId: user.tenantid,
           targetTenantName: user.tenantname,
           mode: mode || 'view_only',
@@ -4857,13 +4858,13 @@ app.post(['/api/v1/superadmin/impersonate', '/api/superadmin/impersonate'], asyn
           email: user.email,
           firstName: user.firstname,
           lastName: user.lastname,
-          roles: user.roles || [],
+          roles,
           tenantId: user.tenantid,
         },
         accessToken: signAccessToken({
           sub: user.userid,
           email: user.email,
-          roles: (user.roles || []).map((r: string) => r.toUpperCase().replace(/\s+/g, '_')),
+          roles: roles.map((r: any) => (r.code || r.name || '').toUpperCase().replace(/\s+/g, '_')),
           tenant_id: user.tenantid,
           org_code: 'nitc',
         }),
