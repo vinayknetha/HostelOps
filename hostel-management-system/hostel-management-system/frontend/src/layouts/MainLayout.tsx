@@ -5,6 +5,7 @@ import { cn, Button, Avatar, Badge, IconButton, Icons } from '../components/ui';
 import { useAuthStore, useUIStore } from '../store';
 import { ImpersonationBanner } from '../components/ImpersonationBanner';
 import { authFetch } from '../utils/authFetch';
+import { useTenantBranding } from '../hooks/useTenantBranding';
 
 // Navigation items configuration
 const navigationItems = [
@@ -119,6 +120,7 @@ const Sidebar: React.FC = () => {
   const location = useLocation();
   const { user, hasAnyRole } = useAuthStore();
   const { sidebarCollapsed, toggleSidebarCollapsed } = useUIStore();
+  const { logoUrl, institutionName } = useTenantBranding();
   const [counts, setCounts] = useState<{
     bookings: number;
     pendingApprovals: number;
@@ -180,16 +182,22 @@ const Sidebar: React.FC = () => {
       {/* Logo */}
       <div className="flex items-center justify-between h-16 px-4 border-b border-neutral-200 dark:border-neutral-800">
         <Link to="/dashboard" className="flex items-center gap-3">
-          <div className="w-10 h-10 bg-gradient-to-br from-primary-600 to-primary-800 rounded-xl flex items-center justify-center flex-shrink-0">
-            <Icons.Building2 className="w-6 h-6 text-white" />
-          </div>
+          {logoUrl ? (
+            <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center flex-shrink-0 p-1 shadow-sm border border-neutral-200 dark:border-neutral-700">
+              <img src={logoUrl} alt={institutionName} className="w-full h-full object-contain" />
+            </div>
+          ) : (
+            <div className="w-10 h-10 bg-gradient-to-br from-primary-600 to-primary-800 rounded-xl flex items-center justify-center flex-shrink-0">
+              <Icons.Building2 className="w-6 h-6 text-white" />
+            </div>
+          )}
           {!sidebarCollapsed && (
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               className="flex flex-col"
             >
-              <span className="font-bold text-neutral-900 dark:text-white">NITC</span>
+              <span className="font-bold text-neutral-900 dark:text-white">{institutionName.split(' ')[0]}</span>
               <span className="text-xs text-neutral-500">Hostel Management</span>
             </motion.div>
           )}
