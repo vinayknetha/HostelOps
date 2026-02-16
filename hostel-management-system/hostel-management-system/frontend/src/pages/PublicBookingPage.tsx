@@ -136,6 +136,14 @@ const COUNTRY_CODES = [
   { code: '+880', country: 'BGD', name: 'Bangladesh' },
 ];
 
+const roomStatusColors: Record<string, { bg: string; border: string; text: string }> = {
+  Available: { bg: 'bg-emerald-500/15', border: 'border-emerald-500', text: 'text-emerald-400' },
+  Occupied: { bg: 'bg-blue-500/15', border: 'border-blue-500', text: 'text-blue-400' },
+  Maintenance: { bg: 'bg-amber-500/15', border: 'border-amber-500', text: 'text-amber-400' },
+  Blocked: { bg: 'bg-red-500/15', border: 'border-red-500', text: 'text-red-400' },
+  Reserved: { bg: 'bg-purple-500/15', border: 'border-purple-500', text: 'text-purple-400' },
+};
+
 const PublicBookingPage: React.FC = () => {
   const { logoUrl, institutionName } = useTenantBranding();
   const [currentStep, setCurrentStep] = useState(1);
@@ -148,6 +156,7 @@ const PublicBookingPage: React.FC = () => {
   const [floorRooms, setFloorRooms] = useState<Room[]>([]);
   const [selectedRoom, setSelectedRoom] = useState<Room | null>(null);
   const [loadingRooms, setLoadingRooms] = useState(false);
+  const [selectionStage, setSelectionStage] = useState<'hostel' | 'building' | 'room'>('hostel');
   const [selectedRoomType, setSelectedRoomType] = useState<string | null>(null);
   const [checkInDate, setCheckInDate] = useState('');
   const [checkOutDate, setCheckOutDate] = useState('');
@@ -301,32 +310,36 @@ const PublicBookingPage: React.FC = () => {
   };
 
   const handleSelectHostel = (hostelId: string) => {
-    if (selectedHostel === hostelId) {
-      setSelectedHostel(null);
-      setBuildings([]);
-      setSelectedFloorKey(null);
-      setFloorRooms([]);
-      setSelectedRoom(null);
-    } else {
-      setSelectedHostel(hostelId);
-      fetchBuildings(hostelId);
-    }
+    setSelectedHostel(hostelId);
+    setSelectionStage('building');
+    fetchBuildings(hostelId);
   };
 
   const handleSelectFloor = (buildingId: string, floor: BuildingFloor) => {
     const key = `${buildingId}:${floor.floorNumber}`;
-    if (selectedFloorKey === key) {
-      setSelectedFloorKey(null);
-      setFloorRooms([]);
-      setSelectedRoom(null);
-    } else {
-      setSelectedFloorKey(key);
-      fetchRooms(selectedHostel!, floor.floorNumber, buildingId);
-    }
+    setSelectedFloorKey(key);
+    setSelectionStage('room');
+    fetchRooms(selectedHostel!, floor.floorNumber, buildingId);
   };
 
   const handleSelectRoom = (room: Room) => {
     setSelectedRoom(room);
+  };
+
+  const goBackToHostels = () => {
+    setSelectionStage('hostel');
+    setSelectedHostel(null);
+    setBuildings([]);
+    setSelectedFloorKey(null);
+    setFloorRooms([]);
+    setSelectedRoom(null);
+  };
+
+  const goBackToBuildings = () => {
+    setSelectionStage('building');
+    setSelectedFloorKey(null);
+    setFloorRooms([]);
+    setSelectedRoom(null);
   };
 
   // Derive selectedFloor info from selectedFloorKey
@@ -507,6 +520,7 @@ const PublicBookingPage: React.FC = () => {
 
   const resetBooking = () => {
     setCurrentStep(1);
+    setSelectionStage('hostel');
     setSelectedHostel(null);
     setBuildings([]);
     setSelectedFloorKey(null);
@@ -735,107 +749,158 @@ const PublicBookingPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Select Guest House */}
+                {/* Unified Select Accommodation Section */}
                 <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-6">
                   <h3 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
                     <svg className="w-5 h-5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
                     </svg>
-                    Select Guest House
+                    Select Accommodation
                   </h3>
 
-                  <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
-                    {guestHostels.length > 0 ? guestHostels.map(hostel => (
-                      <button
-                        key={hostel.hostelid}
-                        onClick={() => handleSelectHostel(hostel.hostelid)}
-                        className={`p-4 rounded-xl text-left transition-all ${
-                          selectedHostel === hostel.hostelid
-                            ? 'bg-amber-500/20 border-2 border-amber-500'
-                            : 'bg-slate-900/50 border-2 border-transparent hover:border-slate-600'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <h4 className="font-semibold text-white">{hostel.hostelname}</h4>
-                            <p className="text-sm text-slate-400">{hostel.hostelcode}</p>
-                          </div>
-                          <span className="text-xs px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-400">
-                            {hostel.totalrooms} rooms
-                          </span>
-                        </div>
-                      </button>
-                    )) : (
-                      <div className="col-span-2 text-center py-8 text-slate-500">
-                        Loading guest houses...
-                      </div>
+                  {/* Breadcrumb Trail */}
+                  <div className="flex items-center gap-1.5 text-sm mb-5 flex-wrap">
+                    <button
+                      onClick={selectionStage !== 'hostel' ? goBackToHostels : undefined}
+                      className={`transition-colors ${
+                        selectionStage === 'hostel'
+                          ? 'text-white font-semibold'
+                          : 'text-amber-500 hover:text-amber-400 underline underline-offset-2 cursor-pointer'
+                      }`}
+                    >
+                      Guest House
+                    </button>
+                    {(selectionStage === 'building' || selectionStage === 'room') && (
+                      <>
+                        <svg className="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                        <button
+                          onClick={selectionStage !== 'building' ? goBackToBuildings : undefined}
+                          className={`transition-colors ${
+                            selectionStage === 'building'
+                              ? 'text-white font-semibold'
+                              : 'text-amber-500 hover:text-amber-400 underline underline-offset-2 cursor-pointer'
+                          }`}
+                        >
+                          {hostels.find(h => h.hostelid === selectedHostel)?.hostelname || 'Building'}
+                        </button>
+                      </>
+                    )}
+                    {selectionStage === 'room' && selectedFloorInfo && (
+                      <>
+                        <svg className="w-3.5 h-3.5 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+                        </svg>
+                        <span className="text-white font-semibold">
+                          {selectedFloorInfo.floor.floorName || `Floor ${selectedFloorInfo.floor.floorNumber}`}
+                        </span>
+                      </>
                     )}
                   </div>
-                </div>
 
-                {/* Building Cards (shown after hostel selected) — same as admin view */}
-                <AnimatePresence>
-                  {selectedHostel && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      className="overflow-hidden space-y-4"
-                    >
-                      {loadingBuildings ? (
-                        <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-6">
-                          <div className="flex items-center justify-center py-8 gap-2 text-slate-400">
+                  {/* Stage Content */}
+                  <AnimatePresence mode="wait">
+                    {/* Stage 1: Hostel Grid */}
+                    {selectionStage === 'hostel' && (
+                      <motion.div
+                        key="hostel-stage"
+                        initial={{ opacity: 0, x: -20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: 20 }}
+                        transition={{ duration: 0.2 }}
+                      >
+                        <div className="grid sm:grid-cols-2 gap-3 sm:gap-4">
+                          {guestHostels.length > 0 ? guestHostels.map(hostel => (
+                            <button
+                              key={hostel.hostelid}
+                              onClick={() => handleSelectHostel(hostel.hostelid)}
+                              className="p-4 rounded-xl text-left transition-all bg-slate-900/50 border-2 border-transparent hover:border-slate-600 hover:bg-slate-800/50"
+                            >
+                              <div className="flex items-start justify-between">
+                                <div>
+                                  <h4 className="font-semibold text-white">{hostel.hostelname}</h4>
+                                  <p className="text-sm text-slate-400">{hostel.hostelcode}</p>
+                                </div>
+                                <span className="text-xs px-2 py-1 rounded-full bg-emerald-500/20 text-emerald-400">
+                                  {hostel.totalrooms} rooms
+                                </span>
+                              </div>
+                            </button>
+                          )) : (
+                            <div className="col-span-2 text-center py-8 text-slate-500">
+                              Loading guest houses...
+                            </div>
+                          )}
+                        </div>
+                      </motion.div>
+                    )}
+
+                    {/* Stage 2: Building Cards with Floor Timelines */}
+                    {selectionStage === 'building' && (
+                      <motion.div
+                        key="building-stage"
+                        initial={{ opacity: 0, x: 20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -20 }}
+                        transition={{ duration: 0.2 }}
+                      >
+                        <button
+                          onClick={goBackToHostels}
+                          className="flex items-center gap-1.5 text-sm text-slate-400 hover:text-white transition-colors mb-4"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                          </svg>
+                          Back to Guest Houses
+                        </button>
+
+                        {loadingBuildings ? (
+                          <div className="flex items-center justify-center py-12 gap-2 text-slate-400">
                             <svg className="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
                               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
                             </svg>
                             Loading buildings...
                           </div>
-                        </div>
-                      ) : buildings.length > 0 ? (
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                          {buildings.map(building => {
-                            const sortedFloors = [...building.floors].sort((a, b) => (b.displayOrder ?? b.floorNumber) - (a.displayOrder ?? a.floorNumber));
-                            return (
-                              <div key={building.id} className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-4 sm:p-5">
-                                {/* Building Header */}
-                                <div className="flex items-center gap-3 mb-4">
-                                  <div className="w-10 h-10 rounded-full bg-teal-500/20 flex items-center justify-center">
-                                    <svg className="w-5 h-5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                                    </svg>
+                        ) : buildings.length > 0 ? (
+                          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                            {buildings.map(building => {
+                              const sortedFloors = [...building.floors].sort((a, b) => (b.displayOrder ?? b.floorNumber) - (a.displayOrder ?? a.floorNumber));
+                              return (
+                                <div key={building.id} className="bg-slate-900/40 rounded-xl border border-slate-700/50 p-4">
+                                  {/* Building Header */}
+                                  <div className="flex items-center gap-3 mb-4">
+                                    <div className="w-10 h-10 rounded-full bg-teal-500/20 flex items-center justify-center">
+                                      <svg className="w-5 h-5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                                      </svg>
+                                    </div>
+                                    <div>
+                                      <p className="text-lg font-semibold text-white">{building.buildingName}</p>
+                                      <p className="text-sm text-slate-400">{building.buildingCode}</p>
+                                    </div>
                                   </div>
-                                  <div>
-                                    <p className="text-lg font-semibold text-white">{building.buildingName}</p>
-                                    <p className="text-sm text-slate-400">{building.buildingCode}</p>
-                                  </div>
-                                </div>
 
-                                {/* Floors — vertical timeline like admin */}
-                                <div className="relative pl-4 space-y-2">
-                                  <div className="absolute left-1 top-0 bottom-0 w-1 rounded-full bg-slate-700" />
-                                  {sortedFloors.map(floor => {
-                                    const floorKey = `${building.id}:${floor.floorNumber}`;
-                                    const isSelected = selectedFloorKey === floorKey;
-                                    const isGround = floor.floorNumber === 0 || (floor.floorName || '').toLowerCase().includes('ground');
-                                    const floorTitle = floor.floorName || (isGround ? 'Ground Floor' : `Floor ${floor.floorNumber}`);
-                                    const floorLevel = isGround ? 'Ground' : `Level ${floor.floorNumber}`;
+                                  {/* Floors — vertical timeline */}
+                                  <div className="relative pl-4 space-y-2">
+                                    <div className="absolute left-1 top-0 bottom-0 w-1 rounded-full bg-slate-700" />
+                                    {sortedFloors.map(floor => {
+                                      const isGround = floor.floorNumber === 0 || (floor.floorName || '').toLowerCase().includes('ground');
+                                      const floorTitle = floor.floorName || (isGround ? 'Ground Floor' : `Floor ${floor.floorNumber}`);
+                                      const floorLevel = isGround ? 'Ground' : `Level ${floor.floorNumber}`;
 
-                                    return (
-                                      <div key={floor.id}>
+                                      return (
                                         <button
+                                          key={floor.id}
                                           onClick={() => handleSelectFloor(building.id, floor)}
-                                          className={`relative w-full rounded-lg border p-3 text-left transition-all group ${
-                                            isSelected
-                                              ? 'border-amber-500 bg-amber-500/10'
-                                              : 'border-slate-700 bg-slate-900/50 hover:border-slate-500 hover:bg-slate-800/50'
-                                          }`}
+                                          className="relative w-full rounded-lg border border-slate-700 bg-slate-900/50 hover:border-slate-500 hover:bg-slate-800/50 p-3 text-left transition-all"
                                         >
-                                          <div className={`absolute -left-3 top-5 w-5 h-5 rounded-full border-2 ${isSelected ? 'bg-amber-500 border-amber-500' : 'bg-slate-800 border-blue-500'}`} />
+                                          <div className="absolute -left-3 top-5 w-5 h-5 rounded-full border-2 bg-slate-800 border-blue-500" />
                                           <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2">
-                                              <div className={`w-7 h-7 rounded-full flex items-center justify-center ${isSelected ? 'bg-amber-500/20' : 'bg-blue-500/20'}`}>
-                                                <svg className={`w-4 h-4 ${isSelected ? 'text-amber-400' : 'text-blue-400'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <div className="w-7 h-7 rounded-full flex items-center justify-center bg-blue-500/20">
+                                                <svg className="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
                                                 </svg>
                                               </div>
@@ -851,123 +916,184 @@ const PublicBookingPage: React.FC = () => {
                                               {floor.bedCount > 0 && (
                                                 <span className="text-xs text-slate-500">{floor.bedCount} Beds</span>
                                               )}
-                                              <svg className={`w-4 h-4 transition-transform ${isSelected ? 'rotate-90 text-amber-400' : 'text-slate-500'}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                              <svg className="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                                               </svg>
                                             </div>
                                           </div>
                                         </button>
-
-                                        {/* Rooms grid — inline under the selected floor */}
-                                        <AnimatePresence>
-                                          {isSelected && (
-                                            <motion.div
-                                              initial={{ opacity: 0, height: 0 }}
-                                              animate={{ opacity: 1, height: 'auto' }}
-                                              exit={{ opacity: 0, height: 0 }}
-                                              className="overflow-hidden"
-                                            >
-                                              <div className="mt-2 ml-4 p-3 rounded-lg bg-slate-900/70 border border-slate-700/50">
-                                                {loadingRooms ? (
-                                                  <div className="flex items-center justify-center py-4 gap-2 text-slate-400 text-sm">
-                                                    <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                                                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
-                                                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                                                    </svg>
-                                                    Loading rooms...
-                                                  </div>
-                                                ) : floorRooms.length > 0 ? (
-                                                  <>
-                                                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                                                      {floorRooms.map(room => {
-                                                        const isAvailable = room.status === 'Available';
-                                                        const isRoomSelected = selectedRoom?.id === room.id;
-                                                        return (
-                                                          <button
-                                                            key={room.id}
-                                                            onClick={() => isAvailable && handleSelectRoom(room)}
-                                                            disabled={!isAvailable}
-                                                            className={`p-2.5 rounded-lg text-center transition-all ${
-                                                              isRoomSelected
-                                                                ? 'bg-amber-500/20 border-2 border-amber-500 ring-1 ring-amber-500/30'
-                                                                : isAvailable
-                                                                ? 'bg-slate-800/50 border border-slate-700 hover:border-slate-500'
-                                                                : 'bg-slate-800/30 border border-slate-700/50 opacity-40 cursor-not-allowed'
-                                                            }`}
-                                                          >
-                                                            <div className={`text-sm font-bold ${isRoomSelected ? 'text-amber-500' : isAvailable ? 'text-white' : 'text-slate-600'}`}>
-                                                              {room.roomNumber}
-                                                            </div>
-                                                            <div className={`text-[10px] ${isAvailable ? 'text-emerald-400' : 'text-red-400'}`}>
-                                                              {room.status}
-                                                            </div>
-                                                            {room.bedCount > 0 && (
-                                                              <div className="text-[10px] text-slate-500">{room.bedCount} bed{room.bedCount > 1 ? 's' : ''}</div>
-                                                            )}
-                                                            {room.defaultTariff ? (
-                                                              <div className="text-[10px] text-amber-500/70">₹{room.defaultTariff}/n</div>
-                                                            ) : null}
-                                                          </button>
-                                                        );
-                                                      })}
-                                                    </div>
-                                                    {/* Legend */}
-                                                    <div className="flex items-center gap-3 mt-3 pt-2 border-t border-slate-700/50">
-                                                      <div className="flex items-center gap-1 text-[10px]">
-                                                        <div className="w-2.5 h-2.5 rounded bg-slate-800/50 border border-slate-700" />
-                                                        <span className="text-slate-500">Available</span>
-                                                      </div>
-                                                      <div className="flex items-center gap-1 text-[10px]">
-                                                        <div className="w-2.5 h-2.5 rounded bg-amber-500/20 border border-amber-500" />
-                                                        <span className="text-slate-500">Selected</span>
-                                                      </div>
-                                                      <div className="flex items-center gap-1 text-[10px]">
-                                                        <div className="w-2.5 h-2.5 rounded bg-slate-800/30 opacity-40" />
-                                                        <span className="text-slate-500">Occupied</span>
-                                                      </div>
-                                                    </div>
-                                                  </>
-                                                ) : (
-                                                  <div className="text-center py-4 text-slate-500 text-sm">
-                                                    No rooms on this floor.
-                                                  </div>
-                                                )}
-                                              </div>
-                                            </motion.div>
-                                          )}
-                                        </AnimatePresence>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-
-                                {/* Building Stats Footer */}
-                                <div className="grid grid-cols-3 gap-3 mt-4 pt-3 border-t border-slate-700/50">
-                                  <div className="text-center">
-                                    <p className="text-lg font-bold text-white">{building.floorCount}</p>
-                                    <p className="text-xs text-slate-500">Floors</p>
+                                      );
+                                    })}
                                   </div>
-                                  <div className="text-center">
-                                    <p className="text-lg font-bold text-white">{building.totalRooms}</p>
-                                    <p className="text-xs text-slate-500">Rooms</p>
-                                  </div>
-                                  <div className="text-center">
-                                    <p className="text-lg font-bold text-white">{building.totalBeds}</p>
-                                    <p className="text-xs text-slate-500">Beds</p>
+
+                                  {/* Building Stats Footer */}
+                                  <div className="grid grid-cols-3 gap-3 mt-4 pt-3 border-t border-slate-700/50">
+                                    <div className="text-center">
+                                      <p className="text-lg font-bold text-white">{building.floorCount}</p>
+                                      <p className="text-xs text-slate-500">Floors</p>
+                                    </div>
+                                    <div className="text-center">
+                                      <p className="text-lg font-bold text-white">{building.totalRooms}</p>
+                                      <p className="text-xs text-slate-500">Rooms</p>
+                                    </div>
+                                    <div className="text-center">
+                                      <p className="text-lg font-bold text-white">{building.totalBeds}</p>
+                                      <p className="text-xs text-slate-500">Beds</p>
+                                    </div>
                                   </div>
                                 </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="text-center py-12 text-slate-500">
+                            No buildings configured for this guest house.
+                          </div>
+                        )}
+                      </motion.div>
+                    )}
+
+                    {/* Stage 3: Theater-Style Room Grid */}
+                    {selectionStage === 'room' && (
+                      <motion.div
+                        key="room-stage"
+                        initial={{ opacity: 0, x: 20 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        exit={{ opacity: 0, x: -20 }}
+                        transition={{ duration: 0.2 }}
+                      >
+                        <button
+                          onClick={goBackToBuildings}
+                          className="flex items-center gap-1.5 text-sm text-slate-400 hover:text-white transition-colors mb-4"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
+                          </svg>
+                          Back to {selectedFloorInfo?.building.buildingName || 'Floors'}
+                        </button>
+
+                        {/* Floor Header */}
+                        {selectedFloorInfo && (
+                          <div className="flex items-center gap-2 mb-4 text-sm text-slate-400">
+                            <svg className="w-4 h-4 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                            </svg>
+                            <span className="text-white font-medium">{selectedFloorInfo.building.buildingName}</span>
+                            <span className="text-slate-600">&middot;</span>
+                            <span>{selectedFloorInfo.floor.floorName || `Floor ${selectedFloorInfo.floor.floorNumber}`}</span>
+                            {!loadingRooms && (
+                              <>
+                                <span className="text-slate-600">&middot;</span>
+                                <span className="text-emerald-400">{floorRooms.filter(r => r.status === 'Available').length} Available</span>
+                              </>
+                            )}
+                          </div>
+                        )}
+
+                        {loadingRooms ? (
+                          <div className="flex items-center justify-center py-12 gap-2 text-slate-400">
+                            <svg className="animate-spin w-5 h-5" fill="none" viewBox="0 0 24 24">
+                              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                            </svg>
+                            Loading rooms...
+                          </div>
+                        ) : floorRooms.length > 0 ? (
+                          <>
+                            {/* Theater-style room tiles */}
+                            <div className="flex flex-wrap gap-2">
+                              {floorRooms.map(room => {
+                                const isAvailable = room.status === 'Available';
+                                const isRoomSelected = selectedRoom?.id === room.id;
+                                const colors = roomStatusColors[room.status] || roomStatusColors.Available;
+                                return (
+                                  <button
+                                    key={room.id}
+                                    onClick={() => isAvailable && handleSelectRoom(room)}
+                                    disabled={!isAvailable}
+                                    title={`${room.roomNumber} - ${room.status}${room.roomTypeName ? ` (${room.roomTypeName})` : ''}`}
+                                    className={`w-[72px] h-[72px] rounded-xl border-2 flex flex-col items-center justify-center gap-0.5 transition-all ${
+                                      isRoomSelected
+                                        ? `${colors.bg} ${colors.border} ring-2 ring-amber-500 ring-offset-2 ring-offset-slate-900 scale-105`
+                                        : isAvailable
+                                        ? `${colors.bg} ${colors.border} hover:scale-105 hover:shadow-md cursor-pointer`
+                                        : `${colors.bg} ${colors.border} opacity-40 cursor-not-allowed`
+                                    }`}
+                                  >
+                                    <span className={`text-sm font-bold leading-none ${isRoomSelected ? 'text-amber-400' : colors.text}`}>
+                                      {room.roomNumber}
+                                    </span>
+                                    <span className="text-[10px] text-slate-500 leading-none">
+                                      {room.bedCount > 0 ? `${room.bedCount} Bed` : ''}
+                                    </span>
+                                    {room.defaultTariff ? (
+                                      <span className="text-[9px] text-amber-500/70 leading-none">
+                                        ₹{room.defaultTariff}
+                                      </span>
+                                    ) : null}
+                                  </button>
+                                );
+                              })}
+                            </div>
+
+                            {/* Legend */}
+                            <div className="flex flex-wrap items-center gap-3 mt-4 pt-3 border-t border-slate-700/50">
+                              {Object.entries(roomStatusColors).map(([status, colors]) => (
+                                <div key={status} className="flex items-center gap-1.5">
+                                  <div className={`w-3 h-3 rounded border ${colors.bg} ${colors.border}`} />
+                                  <span className="text-xs text-slate-400">{status}</span>
+                                </div>
+                              ))}
+                              <div className="flex items-center gap-1.5">
+                                <div className="w-3 h-3 rounded border-2 border-amber-500 ring-1 ring-amber-500/50 bg-amber-500/15" />
+                                <span className="text-xs text-slate-400">Selected</span>
                               </div>
-                            );
-                          })}
+                            </div>
+                          </>
+                        ) : (
+                          <div className="text-center py-12 text-slate-500">
+                            No rooms on this floor.
+                          </div>
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+
+                  {/* Selected Room Summary Chip */}
+                  {selectedRoom && (
+                    <div className="mt-4 pt-4 border-t border-slate-700/50">
+                      <div className="flex items-center justify-between bg-amber-500/10 border border-amber-500/30 rounded-xl px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="w-8 h-8 rounded-lg bg-amber-500/20 flex items-center justify-center">
+                            <svg className="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                            </svg>
+                          </div>
+                          <div>
+                            <span className="text-white font-semibold">Room {selectedRoom.roomNumber}</span>
+                            <span className="text-slate-400 text-sm">
+                              {selectedRoom.roomTypeName ? ` - ${selectedRoom.roomTypeName}` : ''}
+                              {selectedRoom.bedCount > 0 ? ` · ${selectedRoom.bedCount} Bed${selectedRoom.bedCount > 1 ? 's' : ''}` : ''}
+                              {selectedRoom.defaultTariff ? ` · ₹${selectedRoom.defaultTariff}/night` : ''}
+                            </span>
+                          </div>
                         </div>
-                      ) : (
-                        <div className="bg-slate-800/50 backdrop-blur rounded-2xl border border-slate-700/50 p-6 text-center text-slate-500">
-                          No buildings configured for this guest house.
-                        </div>
-                      )}
-                    </motion.div>
+                        <button
+                          onClick={() => {
+                            setSelectedRoom(null);
+                            if (selectionStage !== 'room') setSelectionStage('room');
+                          }}
+                          className="text-xs text-slate-400 hover:text-white transition-colors flex items-center gap-1"
+                        >
+                          <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                          </svg>
+                          Change
+                        </button>
+                      </div>
+                    </div>
                   )}
-                </AnimatePresence>
+                </div>
               </div>
 
               <div className="lg:col-span-1">
