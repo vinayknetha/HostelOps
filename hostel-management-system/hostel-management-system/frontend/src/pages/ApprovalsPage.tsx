@@ -82,6 +82,43 @@ interface ApprovalHistoryItem {
   createdat: string;
 }
 
+interface TimelineLevel {
+  level: number;
+  name: string;
+  requiredRole: string;
+  isRequired: boolean;
+  status: 'pending' | 'awaiting' | 'approved' | 'rejected';
+  approval: {
+    action: string;
+    approverName: string;
+    approverEmail: string;
+    comments: string;
+    actionAt: string;
+  } | null;
+}
+
+interface TimelineNotification {
+  id: string;
+  channel: string;
+  subject: string;
+  status: string;
+  recipientName: string;
+  recipientEmail: string;
+  recipientRole: string;
+  sentAt: string | null;
+  deliveredAt: string | null;
+  readAt: string | null;
+  failureReason: string | null;
+  createdAt: string;
+}
+
+interface TimelineData {
+  currentLevel: number;
+  bookingStatus: string;
+  levels: TimelineLevel[];
+  notifications: TimelineNotification[];
+}
+
 const formatDate = (dateString: string) => {
   if (!dateString) return '-';
   return new Date(dateString).toLocaleDateString('en-IN', {
@@ -157,28 +194,61 @@ const ApprovalLevelIndicator: React.FC<{ currentLevel: number }> = ({ currentLev
 
 const ApprovalHistoryModal: React.FC<{
   booking: PendingApproval | null;
-  history: ApprovalHistoryItem[];
+  timeline: TimelineData | null;
   isLoading: boolean;
   onClose: () => void;
-}> = ({ booking, history, isLoading, onClose }) => {
+}> = ({ booking, timeline, isLoading, onClose }) => {
   if (!booking) return null;
-  
-  // Normalize booking number for display
+
   const bookingNumber = booking.bookingnumber || booking.BookingNumber || '---';
-  const currentLevel = booking.currentapprovallevel || booking.CurrentApprovalLevel || 1;
+
+  const levelStatusIcon = (status: string) => {
+    switch (status) {
+      case 'approved': return <Icons.Check className="w-4 h-4 text-white" />;
+      case 'rejected': return <Icons.X className="w-4 h-4 text-white" />;
+      case 'awaiting': return <Icons.Clock className="w-4 h-4 text-white" />;
+      default: return <span className="text-xs font-bold text-slate-400">—</span>;
+    }
+  };
+
+  const levelStatusStyle = (status: string) => {
+    switch (status) {
+      case 'approved': return 'bg-emerald-500 border-emerald-400';
+      case 'rejected': return 'bg-red-500 border-red-400';
+      case 'awaiting': return 'bg-amber-500 border-amber-400 animate-pulse';
+      default: return 'bg-slate-300 dark:bg-slate-600 border-slate-200 dark:border-slate-500';
+    }
+  };
+
+  const channelIcon = (channel: string) => {
+    switch (channel) {
+      case 'Email': return <Icons.Mail className="w-3.5 h-3.5" />;
+      case 'SMS': return <Icons.Phone className="w-3.5 h-3.5" />;
+      case 'InApp': return <Icons.Bell className="w-3.5 h-3.5" />;
+      default: return <Icons.Send className="w-3.5 h-3.5" />;
+    }
+  };
+
+  const notifStatusBadge = (n: TimelineNotification) => {
+    if (n.readAt) return { color: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400', label: 'Read' };
+    if (n.deliveredAt) return { color: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400', label: 'Delivered' };
+    if (n.status === 'Sent') return { color: 'bg-sky-100 text-sky-700 dark:bg-sky-900/30 dark:text-sky-400', label: 'Sent' };
+    if (n.status === 'Failed') return { color: 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400', label: 'Failed' };
+    return { color: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300', label: n.status || 'Pending' };
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" onClick={onClose}>
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl max-w-lg w-full max-h-[80vh] overflow-auto"
+        className="bg-white dark:bg-slate-800 rounded-2xl shadow-xl max-w-2xl w-full max-h-[85vh] overflow-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="p-6 border-b border-slate-200 dark:border-slate-700">
           <div className="flex items-start justify-between">
             <div>
-              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Approval History</h2>
+              <h2 className="text-xl font-bold text-slate-900 dark:text-white">Booking Timeline</h2>
               <p className="text-slate-500 dark:text-slate-400">{bookingNumber}</p>
             </div>
             <button
@@ -191,65 +261,113 @@ const ApprovalHistoryModal: React.FC<{
         </div>
 
         <div className="p-6">
-          <div className="mb-6">
-            <p className="text-sm text-slate-500 dark:text-slate-400 mb-2">Current Progress</p>
-            <ApprovalLevelIndicator currentLevel={currentLevel} />
-          </div>
-
           {isLoading ? (
             <div className="flex justify-center py-8">
               <Spinner size="md" />
             </div>
-          ) : history.length === 0 ? (
-            <div className="text-center py-8 text-slate-500 dark:text-slate-400">
-              <Icons.Clock className="w-12 h-12 mx-auto mb-2 opacity-50" />
-              <p>No approval actions yet</p>
-              <p className="text-sm">Awaiting first level approval</p>
-            </div>
+          ) : !timeline ? (
+            <div className="text-center py-8 text-slate-500">Failed to load timeline</div>
           ) : (
-            <div className="space-y-4">
-              {history.map((item) => (
-                <div
-                  key={item.approvalid}
-                  className={`p-4 rounded-lg border ${
-                    item.action === 'Approved'
-                      ? 'bg-emerald-50 dark:bg-emerald-900/20 border-emerald-200 dark:border-emerald-700/50'
-                      : 'bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-700/50'
-                  }`}
-                >
-                  <div className="flex items-start justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <div
-                        className={`w-6 h-6 rounded-full flex items-center justify-center ${
-                          item.action === 'Approved' ? 'bg-emerald-500' : 'bg-red-500'
-                        }`}
-                      >
-                        {item.action === 'Approved' ? (
-                          <Icons.Check className="w-3 h-3 text-white" />
-                        ) : (
-                          <Icons.X className="w-3 h-3 text-white" />
-                        )}
+            <div className="space-y-6">
+              {/* Approval Levels Progress */}
+              <div>
+                <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-4">Approval Progress</h3>
+                <div className="space-y-0">
+                  {timeline.levels.map((level, index) => (
+                    <div key={level.level} className="relative">
+                      {/* Vertical connector line */}
+                      {index < timeline.levels.length - 1 && (
+                        <div className={`absolute left-[15px] top-[32px] w-0.5 h-full ${
+                          level.status === 'approved' ? 'bg-emerald-400' : 'bg-slate-200 dark:bg-slate-600'
+                        }`} />
+                      )}
+                      <div className="flex items-start gap-3 pb-6 relative">
+                        {/* Status circle */}
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 border-2 ${levelStatusStyle(level.status)}`}>
+                          {levelStatusIcon(level.status)}
+                        </div>
+                        {/* Level details */}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-semibold text-slate-900 dark:text-white">{level.name}</span>
+                            {level.requiredRole && (
+                              <span className="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400">
+                                {level.requiredRole}
+                              </span>
+                            )}
+                            {level.status === 'awaiting' && (
+                              <span className="text-xs px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 font-medium">
+                                Awaiting
+                              </span>
+                            )}
+                          </div>
+                          {level.approval && (
+                            <div className="mt-1.5 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-700/50 text-sm">
+                              <div className="flex items-center gap-2">
+                                <Badge variant={level.approval.action === 'Approved' ? 'success' : 'error'} size="sm">
+                                  {level.approval.action}
+                                </Badge>
+                                <span className="text-slate-600 dark:text-slate-300">
+                                  by {level.approval.approverName}
+                                </span>
+                              </div>
+                              {level.approval.comments && (
+                                <p className="text-slate-500 dark:text-slate-400 mt-1 italic text-xs">"{level.approval.comments}"</p>
+                              )}
+                              <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">{formatDateTime(level.approval.actionAt)}</p>
+                            </div>
+                          )}
+                          {level.status === 'pending' && (
+                            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Pending previous level</p>
+                          )}
+                        </div>
                       </div>
-                      <span className="font-medium text-slate-900 dark:text-white">
-                        {item.approverlevelname}
-                      </span>
                     </div>
-                    <Badge
-                      variant={item.action === 'Approved' ? 'success' : 'error'}
-                      size="sm"
-                    >
-                      {item.action}
-                    </Badge>
-                  </div>
-                  <p className="text-sm text-slate-600 dark:text-slate-300">By: {item.approvername}</p>
-                  {item.comments && (
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-2 italic">"{item.comments}"</p>
-                  )}
-                  <p className="text-xs text-slate-500 mt-2">
-                    {formatDateTime(item.createdat)}
-                  </p>
+                  ))}
                 </div>
-              ))}
+              </div>
+
+              {/* Notifications */}
+              <div>
+                <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-3">
+                  Notifications Sent ({timeline.notifications.length})
+                </h3>
+                {timeline.notifications.length === 0 ? (
+                  <p className="text-sm text-slate-400 dark:text-slate-500">No notifications sent yet</p>
+                ) : (
+                  <div className="space-y-2">
+                    {timeline.notifications.map((n) => {
+                      const badge = notifStatusBadge(n);
+                      return (
+                        <div key={n.id} className="flex items-start gap-3 p-3 rounded-lg bg-slate-50 dark:bg-slate-700/30 border border-slate-100 dark:border-slate-700">
+                          <div className="flex-shrink-0 mt-0.5 text-slate-400 dark:text-slate-500">
+                            {channelIcon(n.channel)}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-medium text-slate-700 dark:text-slate-200 truncate">
+                                {n.recipientName}
+                              </span>
+                              {n.recipientRole && (
+                                <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-100 dark:bg-purple-900/30 text-purple-600 dark:text-purple-400">
+                                  {n.recipientRole}
+                                </span>
+                              )}
+                              <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${badge.color}`}>
+                                {badge.label}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-400 dark:text-slate-500 mt-0.5">
+                              {n.channel} &middot; {formatDateTime(n.createdAt)}
+                              {n.readAt && ` · Read ${formatDateTime(n.readAt)}`}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -431,7 +549,7 @@ const ApprovalsPage: React.FC = () => {
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedBooking, setSelectedBooking] = useState<PendingApproval | null>(null);
-  const [approvalHistory, setApprovalHistory] = useState<ApprovalHistoryItem[]>([]);
+  const [timelineData, setTimelineData] = useState<TimelineData | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
   
@@ -443,13 +561,13 @@ const ApprovalsPage: React.FC = () => {
   
   useEffect(() => {
     if (bookingFilter && approvals.length > 0) {
-      const matchingApproval = approvals.find(a => 
+      const matchingApproval = approvals.find(a =>
         (a.bookingnumber || a.BookingNumber) === bookingFilter
       );
       if (matchingApproval) {
         setSelectedBooking(matchingApproval);
         const bookingId = matchingApproval.bookingid || matchingApproval.id || matchingApproval.Id || '';
-        loadApprovalHistory(bookingId);
+        loadTimeline(bookingId);
       }
     }
   }, [bookingFilter, approvals]);
@@ -469,17 +587,16 @@ const ApprovalsPage: React.FC = () => {
     }
   };
 
-  const loadApprovalHistory = async (bookingId: string) => {
+  const loadTimeline = async (bookingId: string) => {
     if (!bookingId) return;
     setHistoryLoading(true);
     try {
-      const response = await authFetch(`/api/v1/approvals/history/${bookingId}`);
+      const response = await authFetch(`/api/v1/approvals/timeline/${bookingId}`);
       const jsonData = await response.json();
-      // Handle wrapped responses { success: true, data: [...] }
-      const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
-      setApprovalHistory(data);
+      setTimelineData(jsonData?.data || null);
     } catch (error) {
-      console.error('Failed to load approval history:', error);
+      console.error('Failed to load timeline:', error);
+      setTimelineData(null);
     } finally {
       setHistoryLoading(false);
     }
@@ -488,7 +605,7 @@ const ApprovalsPage: React.FC = () => {
   const handleViewHistory = (approval: PendingApproval) => {
     setSelectedBooking(approval);
     const bookingId = approval.bookingid || approval.id || approval.Id || '';
-    loadApprovalHistory(bookingId);
+    loadTimeline(bookingId);
   };
 
   const handleApprove = async (bookingId: string) => {
@@ -710,7 +827,7 @@ const ApprovalsPage: React.FC = () => {
         {selectedBooking && (
           <ApprovalHistoryModal
             booking={selectedBooking}
-            history={approvalHistory}
+            timeline={timelineData}
             isLoading={historyLoading}
             onClose={() => setSelectedBooking(null)}
           />

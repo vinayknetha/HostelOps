@@ -2522,6 +2522,116 @@ app.get('/api/approvals/history/:bookingId', async (req, res) => {
   } catch (error) { console.error('Error fetching approval history:', error); res.status(500).json({ success: false, message: 'Failed to fetch approval history' }); }
 });
 
+// Full booking timeline: approval actions + notifications + level config
+app.get('/api/approvals/timeline/:bookingId', async (req, res) => {
+  try {
+    const { bookingId } = req.params;
+
+    // Fetch approval history
+    const approvals = await pool.query(
+      `SELECT ah.approvalid, ah.levelorder, ah.action, ah.comments, ah.actionat,
+              COALESCE(al.levelname, 'Level ' || ah.levelorder) as levelname,
+              CONCAT(u.firstname, ' ', u.lastname) as approvername, u.email as approveremail
+       FROM approvalhistory ah
+       LEFT JOIN users u ON ah.approveruserid = u.userid
+       LEFT JOIN approvallevels al ON ah.levelid = al.levelid
+       WHERE ah.bookingid = $1
+       ORDER BY ah.levelorder ASC, ah.actionat ASC`, [bookingId]
+    );
+
+    // Fetch notifications for this booking
+    const notifications = await pool.query(
+      `SELECT n.notificationid, n.channel, n.subject, n.status, n.sentat, n.deliveredat,
+              n.readat, n.failurereason, n.createdat, n.recipientemail,
+              CONCAT(u.firstname, ' ', u.lastname) as recipientname,
+              r.rolename as recipientrole
+       FROM notifications n
+       LEFT JOIN users u ON n.recipientuserid = u.userid
+       LEFT JOIN userroles ur ON u.userid = ur.userid
+       LEFT JOIN roles r ON ur.roleid = r.roleid
+       WHERE n.referenceid = $1
+       ORDER BY n.createdat ASC`, [bookingId]
+    );
+
+    // Fetch approval levels config
+    const levels = await pool.query(
+      `SELECT DISTINCT ON (al.levelorder) al.levelorder, al.levelname, al.isrequired,
+              r.rolename as approverrolename
+       FROM approvallevels al
+       LEFT JOIN roles r ON al.approverroleid = r.roleid
+       WHERE al.approverroleid IS NOT NULL
+       ORDER BY al.levelorder, al.createdat ASC`
+    );
+
+    // Fetch booking current state
+    const booking = await pool.query(
+      'SELECT currentapprovallevel, status FROM bookings WHERE bookingid = $1', [bookingId]
+    );
+
+    const currentLevel = booking.rows[0]?.currentapprovallevel || 1;
+    const bookingStatus = booking.rows[0]?.status || 'Pending';
+
+    // Build level status map
+    const approvalsByLevel: Record<number, any> = {};
+    for (const a of approvals.rows) {
+      approvalsByLevel[a.levelorder] = a;
+    }
+
+    const levelStatuses = levels.rows.map((l: any) => {
+      const approval = approvalsByLevel[l.levelorder];
+      let status = 'pending';
+      if (approval) {
+        status = approval.action.toLowerCase(); // 'approved' or 'rejected'
+      } else if (l.levelorder === currentLevel && (bookingStatus === 'Pending' || bookingStatus === 'PendingApproval')) {
+        status = 'awaiting';
+      } else if (l.levelorder < currentLevel) {
+        status = 'approved';
+      }
+
+      return {
+        level: l.levelorder,
+        name: l.levelname,
+        requiredRole: l.approverrolename,
+        isRequired: l.isrequired,
+        status,
+        approval: approval ? {
+          action: approval.action,
+          approverName: approval.approvername,
+          approverEmail: approval.approveremail,
+          comments: approval.comments,
+          actionAt: approval.actionat,
+        } : null,
+      };
+    });
+
+    res.json({
+      success: true,
+      data: {
+        currentLevel,
+        bookingStatus,
+        levels: levelStatuses,
+        notifications: notifications.rows.map((n: any) => ({
+          id: n.notificationid,
+          channel: n.channel,
+          subject: n.subject,
+          status: n.status,
+          recipientName: n.recipientname?.trim() || n.recipientemail,
+          recipientEmail: n.recipientemail,
+          recipientRole: n.recipientrole,
+          sentAt: n.sentat,
+          deliveredAt: n.deliveredat,
+          readAt: n.readat,
+          failureReason: n.failurereason,
+          createdAt: n.createdat,
+        })),
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching approval timeline:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch timeline' });
+  }
+});
+
 // =============================================================================
 // HOSTEL SUB-RESOURCES (floors, notices, statistics, create hostel)
 // =============================================================================
