@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useTenantBranding } from '../hooks/useTenantBranding';
 
 interface DemoBooking {
   bookingnumber: string;
@@ -63,6 +64,7 @@ interface BookingDetails {
 }
 
 const BookingStatusPage: React.FC = () => {
+  const { logoUrl, institutionName, tagline } = useTenantBranding();
   const [email, setEmail] = useState('');
   const [bookingId, setBookingId] = useState('');
   const [booking, setBooking] = useState<BookingDetails | null>(null);
@@ -189,12 +191,18 @@ const BookingStatusPage: React.FC = () => {
       <nav className="bg-slate-900/95 backdrop-blur-lg shadow-2xl py-4">
         <div className="max-w-7xl mx-auto px-6 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow-lg">
-              <span className="text-slate-900 font-black text-lg">N</span>
-            </div>
+            {logoUrl ? (
+              <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center shadow-lg p-1">
+                <img src={logoUrl} alt={institutionName} className="w-full h-full object-contain" />
+              </div>
+            ) : (
+              <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow-lg">
+                <span className="text-slate-900 font-black text-lg">{institutionName.charAt(0)}</span>
+              </div>
+            )}
             <div>
-              <h1 className="text-white font-bold text-lg tracking-tight">NITC Hostels</h1>
-              <p className="text-amber-400/80 text-xs font-medium">Guest Management System</p>
+              <h1 className="text-white font-bold text-lg tracking-tight">{institutionName}</h1>
+              <p className="text-amber-400/80 text-xs font-medium">{tagline}</p>
             </div>
           </Link>
           <Link to="/" className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm">

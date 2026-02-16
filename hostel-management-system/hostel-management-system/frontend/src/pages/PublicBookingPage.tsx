@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { useTenantBranding } from '../hooks/useTenantBranding';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface Hostel {
@@ -103,6 +104,7 @@ const COUNTRY_CODES = [
 ];
 
 const PublicBookingPage: React.FC = () => {
+  const { logoUrl, institutionName } = useTenantBranding();
   const [currentStep, setCurrentStep] = useState(1);
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [roomTypes, setRoomTypes] = useState<RoomType[]>([]);
@@ -470,13 +472,19 @@ const PublicBookingPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
           <div className="flex items-center justify-between">
             <Link to="/" className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
-                <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-                </svg>
-              </div>
+              {logoUrl ? (
+                <div className="w-10 h-10 bg-white rounded-xl flex items-center justify-center p-1 shadow-lg">
+                  <img src={logoUrl} alt={institutionName} className="w-full h-full object-contain" />
+                </div>
+              ) : (
+                <div className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center">
+                  <svg className="w-6 h-6 text-slate-900" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                  </svg>
+                </div>
+              )}
               <div className="hidden sm:block">
-                <h1 className="text-xl font-bold text-white">NITC Hostels</h1>
+                <h1 className="text-xl font-bold text-white">{institutionName}</h1>
                 <p className="text-xs text-slate-400">Guest Booking Portal</p>
               </div>
             </Link>

@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button, Input, Icons } from '../components/ui';
 import { useAuthStore } from '../store';
+import { useTenantBranding } from '../hooks/useTenantBranding';
 
 // Validation schema
 const loginSchema = z.object({
@@ -19,6 +20,7 @@ type LoginFormData = z.infer<typeof loginSchema>;
 const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const { login, logout } = useAuthStore();
+  const { logoUrl, institutionName } = useTenantBranding();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -84,11 +86,17 @@ const LoginPage: React.FC = () => {
           >
             {/* Logo */}
             <div className="flex items-center gap-4 mb-12">
-              <div className="w-16 h-16 bg-white/10 backdrop-blur rounded-2xl flex items-center justify-center">
-                <Icons.Building2 className="w-10 h-10 text-white" />
-              </div>
+              {logoUrl ? (
+                <div className="w-16 h-16 bg-white rounded-2xl flex items-center justify-center p-2">
+                  <img src={logoUrl} alt={institutionName} className="w-full h-full object-contain" />
+                </div>
+              ) : (
+                <div className="w-16 h-16 bg-white/10 backdrop-blur rounded-2xl flex items-center justify-center">
+                  <Icons.Building2 className="w-10 h-10 text-white" />
+                </div>
+              )}
               <div>
-                <h1 className="text-3xl font-bold text-white">NITC Hostels</h1>
+                <h1 className="text-3xl font-bold text-white">{institutionName}</h1>
                 <p className="text-primary-200">Management System</p>
               </div>
             </div>
@@ -145,11 +153,17 @@ const LoginPage: React.FC = () => {
         >
           {/* Mobile logo */}
           <div className="lg:hidden flex items-center justify-center gap-3 mb-8">
-            <div className="w-12 h-12 bg-primary-600 rounded-xl flex items-center justify-center">
-              <Icons.Building2 className="w-7 h-7 text-white" />
-            </div>
+            {logoUrl ? (
+              <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center p-1.5 shadow">
+                <img src={logoUrl} alt={institutionName} className="w-full h-full object-contain" />
+              </div>
+            ) : (
+              <div className="w-12 h-12 bg-primary-600 rounded-xl flex items-center justify-center">
+                <Icons.Building2 className="w-7 h-7 text-white" />
+              </div>
+            )}
             <div>
-              <h1 className="text-xl font-bold text-neutral-900 dark:text-white">NITC Hostels</h1>
+              <h1 className="text-xl font-bold text-neutral-900 dark:text-white">{institutionName}</h1>
               <p className="text-xs text-neutral-500">Management System</p>
             </div>
           </div>
