@@ -131,8 +131,8 @@ const BookingsPage: React.FC = () => {
 
       const counts = {
         all: data.length,
-        active: data.filter(b => b.status === 'Confirmed' || b.status === 'Checked In').length,
-        pending: data.filter(b => b.status === 'Pending').length,
+        active: data.filter(b => b.status === 'Confirmed' || b.status === 'Checked In' || b.status === 'PaymentPending').length,
+        pending: data.filter(b => b.status === 'Pending' || b.status === 'PendingApproval').length,
         completed: data.filter(b => b.status === 'Completed').length,
         cancelled: data.filter(b => b.status === 'Cancelled' || b.status === 'Rejected').length,
       };
@@ -143,7 +143,7 @@ const BookingsPage: React.FC = () => {
       if (activeFilter === 'active') {
         filteredBookings = filteredBookings.filter(b => b.status === 'Confirmed' || b.status === 'Checked In');
       } else if (activeFilter === 'pending') {
-        filteredBookings = filteredBookings.filter(b => b.status === 'Pending');
+        filteredBookings = filteredBookings.filter(b => b.status === 'Pending' || b.status === 'PendingApproval');
       } else if (activeFilter === 'completed') {
         filteredBookings = filteredBookings.filter(b => b.status === 'Completed');
       } else if (activeFilter === 'cancelled') {

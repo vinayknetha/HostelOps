@@ -1530,17 +1530,19 @@ app.get('/api/approvals', async (req, res) => {
 app.get('/api/bookings/:id/approval-history', async (req, res) => {
   try {
     const result = await pool.query(`
-      SELECT 
+      SELECT
         ah.approvalid,
         ah.bookingid,
         ah.levelorder as approvallevel,
         ah.action,
         ah.comments,
         ah.actionat as createdat,
-        CONCAT(u.firstname, ' ', u.lastname) as approvername
+        CONCAT(u.firstname, ' ', u.lastname) as approvername,
+        COALESCE(al.levelname, 'Level ' || ah.levelorder) as approverlevelname
       FROM approvalhistory ah
       LEFT JOIN users u ON ah.approveruserid = u.userid
-      WHERE ah.bookingid = $1 
+      LEFT JOIN approvallevels al ON ah.levelid = al.levelid
+      WHERE ah.bookingid = $1
       ORDER BY ah.levelorder ASC, ah.actionat ASC
     `, [req.params.id]);
     res.json(result.rows);
@@ -1617,7 +1619,11 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
       
       if (guest) {
         const tenantId = await getTenantId(pool);
-        
+
+        // Fetch institution name from config
+        const configRes = await client.query("SELECT configvalue FROM systemconfigurations WHERE configkey = 'institution_name'");
+        const institutionName = configRes.rows[0]?.configvalue || 'Guest House Management';
+
         await client.query(`
           INSERT INTO notifications (
             notificationid, tenantid, channel, recipientemail,
@@ -1630,7 +1636,7 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
           tenantId,
           guest.email,
           `Payment Required - Booking ${booking.bookingnumber}`,
-          `Dear ${guest.firstname || 'Guest'},\n\nYour booking ${booking.bookingnumber} has been approved!\n\nPlease complete your payment within 48 hours to confirm your reservation.\n\nTotal Amount: Rs. ${booking.totalamount}\n\nPayment Link: ${paymentLink}\n\nBest regards,\nNIT Calicut Guest House`,
+          `Dear ${guest.firstname || 'Guest'},\n\nYour booking ${booking.bookingnumber} has been approved!\n\nPlease complete your payment within 48 hours to confirm your reservation.\n\nTotal Amount: Rs. ${booking.totalamount}\n\nPayment Link: ${paymentLink}\n\nBest regards,\n${institutionName}`,
           bookingId
         ]);
       }

@@ -531,14 +531,14 @@ const BookingDetailPage: React.FC = () => {
                   status={booking.status}
                 />
               </div>
-              {booking.status === 'Pending' && (
+              {(booking.status === 'Pending' || booking.status === 'PendingApproval') && (
                 <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-center">
-                  <p className="text-amber-600 dark:text-amber-400 text-sm">
-                    Awaiting Level {booking.currentapprovallevel || 1} Approval
+                  <p className="text-amber-600 dark:text-amber-400 text-sm font-medium">
+                    Awaiting {APPROVAL_LEVELS.find(l => l.level === (booking.currentapprovallevel || 1))?.name || `Level ${booking.currentapprovallevel || 1}`} Approval
                   </p>
                 </div>
               )}
-              {booking.status === 'Confirmed' && (
+              {(booking.status === 'Confirmed' || booking.status === 'PaymentPending') && (
                 <div className="p-3 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-center">
                   <p className="text-emerald-600 dark:text-emerald-400 text-sm">All approvals completed</p>
                 </div>
