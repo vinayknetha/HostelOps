@@ -1245,20 +1245,21 @@ app.get('/api/users/:id', async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT u.userid, u.email, u.firstname, u.lastname, u.phone,
-             u.department, u.designation, u.profileimageurl, u.isactive,
-             u.hostelid, h.hostelname,
-             array_agg(r.rolename) FILTER (WHERE r.rolename IS NOT NULL) as roles
+             u.department, u.designation, u.employeeid, u.profileimageurl, u.isactive, u.lastloginat,
+             COALESCE(json_agg(json_build_object('id', ur.userroleid, 'code', r.rolecode, 'name', r.rolename)) FILTER (WHERE r.roleid IS NOT NULL), '[]') as roles,
+             (SELECT hw.hostelid FROM hostelwardens hw WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelid,
+             (SELECT h2.hostelname FROM hostelwardens hw2 JOIN hostels h2 ON h2.hostelid = hw2.hostelid WHERE hw2.userid = u.userid AND hw2.isprimary = true LIMIT 1) as assigned_hostelname
       FROM users u
-      LEFT JOIN hostels h ON u.hostelid = h.hostelid
       LEFT JOIN userroles ur ON u.userid = ur.userid
       LEFT JOIN roles r ON ur.roleid = r.roleid
       WHERE u.userid = $1
-      GROUP BY u.userid, h.hostelname
+      GROUP BY u.userid
     `, [req.params.id]);
     if (result.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'User not found' });
     }
     const u = result.rows[0];
+    const roles = typeof u.roles === 'string' ? JSON.parse(u.roles) : (u.roles || []);
     res.json({
       success: true,
       data: {
@@ -1266,15 +1267,17 @@ app.get('/api/users/:id', async (req, res) => {
         email: u.email,
         firstName: u.firstname,
         lastName: u.lastname,
-        displayName: `${u.firstname || ''} ${u.lastname || ''}`.trim(),
+        fullName: `${u.firstname || ''} ${u.lastname || ''}`.trim(),
         phone: u.phone,
         department: u.department,
         designation: u.designation,
+        employeeId: u.employeeid,
         profileImageUrl: u.profileimageurl,
-        hostelId: u.hostelid,
-        hostelName: u.hostelname,
         isActive: u.isactive,
-        roles: u.roles || [],
+        lastLoginAt: u.lastloginat,
+        roles,
+        assignedHostel: u.assigned_hostelid ? { id: u.assigned_hostelid, name: u.assigned_hostelname } : null,
+        assignedHostelName: u.assigned_hostelname || null,
       },
     });
   } catch (error) {
