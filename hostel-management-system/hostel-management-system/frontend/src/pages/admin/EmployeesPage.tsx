@@ -744,7 +744,7 @@ const AddEmployeeModal: React.FC<{ onClose: () => void; onSave: () => void }> = 
               className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white"
             >
               <option value="">Select a role...</option>
-              {roles.map(role => (
+              {roles.filter(role => role.code !== 'SUPER_ADMIN').map(role => (
                 <option key={role.id} value={role.id}>{role.name}</option>
               ))}
             </select>
