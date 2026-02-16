@@ -1434,29 +1434,61 @@ app.post('/api/users', async (req, res) => {
 });
 
 app.put('/api/users/:id', async (req, res) => {
+  const client = await pool.connect();
   try {
-    const { firstname, lastname, phone, department, designation, isactive, hostelid } = req.body;
-    const result = await pool.query(`
-      UPDATE users 
+    const { firstname, lastname, phone, department, designation, isactive, hostelid, assignedHostelId } = req.body;
+    const userId = req.params.id;
+    const effectiveHostelId = assignedHostelId !== undefined ? assignedHostelId : hostelid;
+
+    await client.query('BEGIN');
+
+    const result = await client.query(`
+      UPDATE users
       SET firstname = COALESCE($1, firstname),
           lastname = COALESCE($2, lastname),
           phone = COALESCE($3, phone),
           department = COALESCE($4, department),
           designation = COALESCE($5, designation),
           isactive = COALESCE($6, isactive),
-          hostelid = COALESCE($7, hostelid),
+          hostelid = $7,
           updatedat = NOW()
       WHERE userid = $8
       RETURNING *
-    `, [firstname, lastname, phone, department, designation, isactive, hostelid || null, req.params.id]);
-    
+    `, [firstname, lastname, phone, department, designation, isactive,
+        effectiveHostelId && effectiveHostelId !== '00000000-0000-0000-0000-000000000000' ? effectiveHostelId : null,
+        userId]);
+
     if (result.rows.length === 0) {
+      await client.query('ROLLBACK');
+      client.release();
       return res.status(404).json({ error: 'User not found' });
     }
+
+    // Update hostelwardens (the source of truth for assigned hostel)
+    if (effectiveHostelId !== undefined) {
+      // Remove existing primary assignment
+      await client.query('DELETE FROM hostelwardens WHERE userid = $1 AND isprimary = true', [userId]);
+
+      // Insert new assignment if a valid hostel was provided
+      if (effectiveHostelId && effectiveHostelId !== '00000000-0000-0000-0000-000000000000') {
+        await client.query(
+          `INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, isprimary, assignedat)
+           VALUES (gen_random_uuid(), $1, $2, true, NOW())
+           ON CONFLICT DO NOTHING`,
+          [effectiveHostelId, userId]
+        );
+      }
+    }
+
+    await client.query('COMMIT');
+
     res.json(result.rows[0]);
   } catch (error) {
+    await client.query('ROLLBACK');
     console.error('Error updating user:', error);
     res.status(500).json({ error: 'Failed to update user' });
+  } finally {
+    client.release();
   }
 });
 
