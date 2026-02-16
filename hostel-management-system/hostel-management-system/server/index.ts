@@ -1472,9 +1472,9 @@ app.put('/api/users/:id', async (req, res) => {
       // Insert new assignment if a valid hostel was provided
       if (effectiveHostelId && effectiveHostelId !== '00000000-0000-0000-0000-000000000000') {
         await client.query(
-          `INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, isprimary, assignedat)
-           VALUES (gen_random_uuid(), $1, $2, true, NOW())
-           ON CONFLICT DO NOTHING`,
+          `INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat)
+           VALUES (gen_random_uuid(), $1, $2, 'Warden', true, NOW())
+           ON CONFLICT (hostelid, userid) DO UPDATE SET isprimary = true, updatedat = NOW()`,
           [effectiveHostelId, userId]
         );
       }
