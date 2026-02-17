@@ -4025,18 +4025,44 @@ app.get('/api/reports/occupancy/trend', async (req, res) => {
 app.get('/api/reports/revenue', async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
-    const result = await pool.query(
+    const byMethod = await pool.query(
       `SELECT COALESCE(SUM(amount), 0) as total,
-              COALESCE(SUM(amount) FILTER (WHERE createdat >= date_trunc('month', CURRENT_DATE)), 0) as monthly,
               paymentmethod, COUNT(*) as count
        FROM payments WHERE tenantid = $1 AND status = 'Completed'
        GROUP BY paymentmethod`, [tenantId]
     );
-    const total = result.rows.reduce((s: number, r: any) => s + parseFloat(r.total), 0);
+    const total = byMethod.rows.reduce((s: number, r: any) => s + parseFloat(r.total), 0);
+
+    // Monthly revenue trend (last 6 months from bookings totalamount)
+    const monthlyTrend = await pool.query(
+      `SELECT to_char(date_trunc('month', b.createdat), 'Mon') as month,
+              EXTRACT(YEAR FROM b.createdat) as year,
+              EXTRACT(MONTH FROM b.createdat) as monthnum,
+              COUNT(*) as bookings,
+              COALESCE(SUM(b.totalamount), 0) as revenue
+       FROM bookings b
+       WHERE b.tenantid = $1
+         AND b.createdat >= date_trunc('month', CURRENT_DATE) - INTERVAL '5 months'
+         AND b.status NOT IN ('Cancelled', 'Rejected')
+       GROUP BY date_trunc('month', b.createdat), to_char(date_trunc('month', b.createdat), 'Mon'), EXTRACT(YEAR FROM b.createdat), EXTRACT(MONTH FROM b.createdat)
+       ORDER BY year, monthnum`, [tenantId]
+    );
+
+    // Today's revenue
+    const todayRevenue = await pool.query(
+      `SELECT COALESCE(SUM(totalamount), 0) as total
+       FROM bookings WHERE tenantid = $1 AND DATE(createdat) = CURRENT_DATE
+         AND status NOT IN ('Cancelled', 'Rejected')`, [tenantId]
+    );
+
     res.json({ success: true, data: {
       totalRevenue: total,
-      byMethod: result.rows.map((r: any) => ({
+      todayRevenue: parseFloat(todayRevenue.rows[0].total),
+      byMethod: byMethod.rows.map((r: any) => ({
         method: r.paymentmethod, total: parseFloat(r.total), count: parseInt(r.count),
+      })),
+      monthlyTrend: monthlyTrend.rows.map((r: any) => ({
+        month: r.month, revenue: parseFloat(r.revenue), bookings: parseInt(r.bookings),
       })),
     }});
   } catch (error) { console.error('Error fetching revenue report:', error); res.status(500).json({ success: false, message: 'Failed to fetch revenue report' }); }
@@ -4059,9 +4085,76 @@ app.get('/api/reports/bookings/by-department', async (req, res) => {
 
 app.get('/api/reports/export/:reportType', async (req, res) => {
   try {
-    // Stub: CSV/Excel export would be built here. Return JSON for now.
-    res.json({ success: true, data: { message: `Export for ${req.params.reportType} not yet implemented` } });
-  } catch (error) { res.status(500).json({ success: false, message: 'Export failed' }); }
+    const tenantId = await getTenantId(pool);
+    const reportType = req.params.reportType;
+    let csvRows: string[] = [];
+
+    if (reportType === 'bookings') {
+      csvRows.push('Booking Number,Status,Guest Name,Guest Email,Hostel,Check-in,Check-out,Guests,Department,Purpose,Amount,Payment Status,Created');
+      const result = await pool.query(
+        `SELECT b.bookingnumber, b.status, g.firstname, g.lastname, g.email,
+                b.checkindate, b.checkoutdate, b.numberofguests, b.department,
+                b.purpose, b.totalamount, b.paymentstatus, b.createdat,
+                COALESCE((SELECT string_agg(DISTINCT h.hostelname, ', ') FROM bookingrooms br JOIN rooms r ON br.roomid = r.roomid JOIN hostels h ON r.hostelid = h.hostelid WHERE br.bookingid = b.bookingid), '') as hostelname
+         FROM bookings b LEFT JOIN guests g ON b.guestid = g.guestid
+         WHERE b.tenantid = $1 ORDER BY b.createdat DESC`, [tenantId]
+      );
+      for (const r of result.rows) {
+        const escape = (v: any) => `"${String(v || '').replace(/"/g, '""')}"`;
+        csvRows.push([
+          escape(r.bookingnumber), escape(r.status),
+          escape(`${r.firstname || ''} ${r.lastname || ''}`.trim()),
+          escape(r.email), escape(r.hostelname),
+          escape(r.checkindate ? new Date(r.checkindate).toISOString().split('T')[0] : ''),
+          escape(r.checkoutdate ? new Date(r.checkoutdate).toISOString().split('T')[0] : ''),
+          r.numberofguests || 1, escape(r.department), escape(r.purpose),
+          r.totalamount || 0, escape(r.paymentstatus),
+          escape(r.createdat ? new Date(r.createdat).toISOString().split('T')[0] : ''),
+        ].join(','));
+      }
+    } else if (reportType === 'revenue') {
+      csvRows.push('Month,Bookings,Revenue');
+      const result = await pool.query(
+        `SELECT to_char(date_trunc('month', b.createdat), 'Mon YYYY') as month,
+                COUNT(*) as bookings, COALESCE(SUM(b.totalamount), 0) as revenue
+         FROM bookings b WHERE b.tenantid = $1 AND b.status NOT IN ('Cancelled', 'Rejected')
+         GROUP BY date_trunc('month', b.createdat), to_char(date_trunc('month', b.createdat), 'Mon YYYY')
+         ORDER BY date_trunc('month', b.createdat)`, [tenantId]
+      );
+      for (const r of result.rows) {
+        csvRows.push(`"${r.month}",${r.bookings},${parseFloat(r.revenue).toFixed(2)}`);
+      }
+    } else if (reportType === 'occupancy') {
+      csvRows.push('Hostel,Total Rooms,Total Beds,Occupied,Occupancy Rate %');
+      const result = await pool.query(
+        `SELECT h.hostelname, COUNT(r.roomid) as totalrooms,
+                SUM(r.bedcount) as totalbeds, SUM(r.currentoccupancy) as occupied
+         FROM rooms r JOIN hostels h ON r.hostelid = h.hostelid
+         WHERE r.tenantid = $1 GROUP BY h.hostelid, h.hostelname ORDER BY h.hostelname`, [tenantId]
+      );
+      for (const r of result.rows) {
+        const rate = parseInt(r.totalbeds) > 0 ? Math.round(parseInt(r.occupied) / parseInt(r.totalbeds) * 100) : 0;
+        csvRows.push(`"${r.hostelname}",${r.totalrooms},${r.totalbeds},${r.occupied},${rate}`);
+      }
+    } else if (reportType === 'departments') {
+      csvRows.push('Department,Bookings,Total Amount');
+      const result = await pool.query(
+        `SELECT COALESCE(department, 'Unknown') as department, COUNT(*) as count,
+                COALESCE(SUM(totalamount), 0) as total
+         FROM bookings WHERE tenantid = $1 GROUP BY department ORDER BY count DESC`, [tenantId]
+      );
+      for (const r of result.rows) {
+        csvRows.push(`"${r.department}",${r.count},${parseFloat(r.total).toFixed(2)}`);
+      }
+    } else {
+      return res.status(400).json({ success: false, message: `Unknown report type: ${reportType}` });
+    }
+
+    const csv = csvRows.join('\n');
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader('Content-Disposition', `attachment; filename="${reportType}-report-${new Date().toISOString().split('T')[0]}.csv"`);
+    res.send(csv);
+  } catch (error) { console.error('Error exporting report:', error); res.status(500).json({ success: false, message: 'Export failed' }); }
 });
 
 // =============================================================================
