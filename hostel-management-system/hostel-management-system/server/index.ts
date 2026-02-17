@@ -12,7 +12,12 @@ import * as XLSX from 'xlsx';
 import bcrypt from 'bcryptjs';
 import { signAccessToken, signRefreshToken, verifyToken, verifyRefreshToken } from './utils/jwt.js';
 import { getTenantId } from './utils/tenant.js';
-import { authMiddleware } from './middleware/auth.js';
+import { authMiddleware, requireRole } from './middleware/auth.js';
+
+// Role groups for RBAC
+const ADMIN: string[] = ['SUPER_ADMIN', 'TENANT_ADMIN'];
+const HOSTEL_MGMT: string[] = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'];
+const STAFF: string[] = ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'];
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -732,7 +737,7 @@ app.get('/api/hostels/:id/gallery', async (req, res) => {
   }
 });
 
-app.post('/api/hostels/:id/gallery', async (req, res) => {
+app.post('/api/hostels/:id/gallery', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { imageData, title, mimeType, fileName, isPrimary } = req.body;
     const tenantId = await getTenantId(pool);
@@ -810,7 +815,7 @@ app.get('/api/hostels/:id/approvers', async (req, res) => {
   }
 });
 
-app.post('/api/hostels/:id/approvers', async (req, res) => {
+app.post('/api/hostels/:id/approvers', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { userId, approvalLevel } = req.body;
     const hostelId = req.params.id;
@@ -848,7 +853,7 @@ app.post('/api/hostels/:id/approvers', async (req, res) => {
   }
 });
 
-app.delete('/api/hostels/:id/approvers/:approverId', async (req, res) => {
+app.delete('/api/hostels/:id/approvers/:approverId', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { id: hostelId, approverId } = req.params;
     
@@ -885,7 +890,7 @@ app.delete('/api/hostels/:id/approvers/:approverId', async (req, res) => {
 });
 
 // Get available users for approver selection
-app.get('/api/users/available-approvers', async (req, res) => {
+app.get('/api/users/available-approvers', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -1013,7 +1018,7 @@ app.get('/api/rooms', async (req, res) => {
   }
 });
 
-app.get('/api/rooms/stats', async (req, res) => {
+app.get('/api/rooms/stats', requireRole(...STAFF), async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT
@@ -1221,7 +1226,7 @@ app.get('/api/guests', async (req, res) => {
   }
 });
 
-app.get('/api/users/:id', async (req, res) => {
+app.get('/api/users/:id', requireRole(...ADMIN), async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT u.userid, u.email, u.firstname, u.lastname, u.phone,
@@ -1266,7 +1271,7 @@ app.get('/api/users/:id', async (req, res) => {
   }
 });
 
-app.get('/api/users', async (req, res) => {
+app.get('/api/users', requireRole(...ADMIN), async (req, res) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
     const pageSize = parseInt(req.query.pageSize as string) || 50;
@@ -1364,7 +1369,7 @@ app.get('/api/users', async (req, res) => {
   }
 });
 
-app.post('/api/users', async (req, res) => {
+app.post('/api/users', requireRole(...ADMIN), async (req, res) => {
   const client = await pool.connect();
   try {
     const { email, firstname, lastname, phone, department, designation, hostelid, password, roleId } = req.body;
@@ -1413,7 +1418,7 @@ app.post('/api/users', async (req, res) => {
   }
 });
 
-app.put('/api/users/:id', async (req, res) => {
+app.put('/api/users/:id', requireRole(...ADMIN), async (req, res) => {
   const client = await pool.connect();
   try {
     const { firstname, lastname, phone, department, designation, isactive, hostelid, assignedHostelId } = req.body;
@@ -1893,7 +1898,7 @@ app.get('/api/dashboard/recent-bookings', async (req, res) => {
   }
 });
 
-app.patch('/api/bookings/:id/status', async (req, res) => {
+app.patch('/api/bookings/:id/status', requireRole(...STAFF), async (req, res) => {
   try {
     const { status } = req.body;
     const result = await pool.query(
@@ -2041,7 +2046,7 @@ app.post('/api/bookings', async (req, res) => {
   }
 });
 
-app.post('/api/bookings/bulk', async (req, res) => {
+app.post('/api/bookings/bulk', requireRole(...HOSTEL_MGMT), async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -2643,7 +2648,7 @@ app.get('/api/approvals/timeline/:bookingId', async (req, res) => {
 // HOSTEL SUB-RESOURCES (floors, notices, statistics, create hostel)
 // =============================================================================
 
-app.post('/api/hostels', async (req, res) => {
+app.post('/api/hostels', requireRole(...ADMIN), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const { code, name, type, campus, description, address, imageUrl, wardenId, caretakerId, convenerId, contactPhone, contactEmail } = req.body;
@@ -2660,7 +2665,7 @@ app.post('/api/hostels', async (req, res) => {
   } catch (error) { console.error('Error creating hostel:', error); res.status(500).json({ success: false, message: 'Failed to create hostel' }); }
 });
 
-app.put('/api/hostels/:id', async (req, res) => {
+app.put('/api/hostels/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { id } = req.params;
     const { name, code, type, campus, description, address, imageUrl, wardenId, caretakerId, convenerId, contactPhone, contactEmail, isActive, isFeatured, latitude, longitude } = req.body;
@@ -2721,7 +2726,7 @@ app.get('/api/hostels/:id/floors', async (req, res) => {
   } catch (error) { console.error('Error fetching floors:', error); res.status(500).json({ success: false, message: 'Failed to fetch floors' }); }
 });
 
-app.post('/api/hostels/:id/floors', async (req, res) => {
+app.post('/api/hostels/:id/floors', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const hostelId = req.params.id;
     const tenantId = await getTenantId(pool);
@@ -2849,7 +2854,7 @@ app.get('/api/hostels/:id/buildings-with-floors', async (req, res) => {
 });
 
 // POST /api/hostels/:id/buildings-and-floors — Bulk save buildings + floors
-app.post('/api/hostels/:id/buildings-and-floors', async (req, res) => {
+app.post('/api/hostels/:id/buildings-and-floors', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const hostelId = req.params.id;
     const tenantId = await getTenantId(pool);
@@ -2965,7 +2970,7 @@ app.post('/api/hostels/:id/buildings-and-floors', async (req, res) => {
 });
 
 // DELETE /api/hostels/:hostelId/buildings/:buildingId — Soft delete
-app.delete('/api/hostels/:hostelId/buildings/:buildingId', async (req, res) => {
+app.delete('/api/hostels/:hostelId/buildings/:buildingId', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { hostelId, buildingId } = req.params;
     // Check if this would leave 0 active buildings
@@ -2996,7 +3001,7 @@ app.get('/api/hostels/:id/notices', async (req, res) => {
   } catch (error) { console.error('Error fetching notices:', error); res.status(500).json({ success: false, message: 'Failed to fetch notices' }); }
 });
 
-app.post('/api/hostels/:id/notices', async (req, res) => {
+app.post('/api/hostels/:id/notices', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const hostelId = req.params.id;
     const tenantId = await getTenantId(pool);
@@ -3015,7 +3020,7 @@ app.post('/api/hostels/:id/notices', async (req, res) => {
   } catch (error) { console.error('Error creating notice:', error); res.status(500).json({ success: false, message: 'Failed to create notice' }); }
 });
 
-app.put('/api/hostels/:hostelId/notices/:noticeId', async (req, res) => {
+app.put('/api/hostels/:hostelId/notices/:noticeId', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { hostelId, noticeId } = req.params;
     const { title, content, type, isPinned, publishDate, expiryDate, imageUrl } = req.body;
@@ -3043,7 +3048,7 @@ app.put('/api/hostels/:hostelId/notices/:noticeId', async (req, res) => {
   } catch (error) { console.error('Error updating notice:', error); res.status(500).json({ success: false, message: 'Failed to update notice' }); }
 });
 
-app.delete('/api/hostels/:hostelId/notices/:noticeId', async (req, res) => {
+app.delete('/api/hostels/:hostelId/notices/:noticeId', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { hostelId, noticeId } = req.params;
     const result = await pool.query('DELETE FROM hostelnotices WHERE id = $1 AND hostelid = $2 RETURNING id', [noticeId, hostelId]);
@@ -3101,7 +3106,7 @@ app.get('/api/amenities', async (req, res) => {
   } catch (error) { console.error('Error fetching amenities:', error); res.status(500).json({ success: false, message: 'Failed to fetch amenities' }); }
 });
 
-app.post('/api/amenities', async (req, res) => {
+app.post('/api/amenities', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const { category, name, code, description, icon, displayOrder } = req.body;
@@ -3117,7 +3122,7 @@ app.post('/api/amenities', async (req, res) => {
   } catch (error) { console.error('Error creating amenity:', error); res.status(500).json({ success: false, message: 'Failed to create amenity' }); }
 });
 
-app.put('/api/amenities/:id', async (req, res) => {
+app.put('/api/amenities/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { id } = req.params;
     const { category, name, code, description, icon, displayOrder, isActive } = req.body;
@@ -3158,7 +3163,7 @@ app.get('/api/amenities/hostel/:hostelId', async (req, res) => {
   } catch (error) { console.error('Error fetching hostel amenities:', error); res.status(500).json({ success: false, message: 'Failed to fetch hostel amenities' }); }
 });
 
-app.post('/api/amenities/hostel/:hostelId', async (req, res) => {
+app.post('/api/amenities/hostel/:hostelId', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const hostelId = req.params.hostelId;
     const { amenityIds } = req.body;
@@ -3237,7 +3242,7 @@ app.get('/api/rooms/:id', async (req, res) => {
   } catch (error) { console.error('Error fetching room:', error); res.status(500).json({ success: false, message: 'Failed to fetch room' }); }
 });
 
-app.post('/api/rooms', async (req, res) => {
+app.post('/api/rooms', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const { hostelId, roomTypeId, roomNumber, floor, block, bedCount, dailyRate, status, notes, description, buildingId, roomCategory } = req.body;
@@ -3268,7 +3273,7 @@ app.post('/api/rooms', async (req, res) => {
   }
 });
 
-app.put('/api/rooms/:id', async (req, res) => {
+app.put('/api/rooms/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { id } = req.params;
     const { roomNumber, floor, block, bedCount, dailyRate, status, notes, description, roomTypeId, isActive, buildingId, roomCategory } = req.body;
@@ -3333,7 +3338,7 @@ app.put('/api/rooms/:id', async (req, res) => {
   } catch (error) { console.error('Error updating room:', error); res.status(500).json({ success: false, message: 'Failed to update room' }); }
 });
 
-app.put('/api/rooms/:id/amenities', async (req, res) => {
+app.put('/api/rooms/:id/amenities', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { amenities } = req.body;
     await pool.query('UPDATE rooms SET amenities = $1, updatedat = NOW() WHERE roomid = $2', [JSON.stringify(amenities), req.params.id]);
@@ -3341,7 +3346,7 @@ app.put('/api/rooms/:id/amenities', async (req, res) => {
   } catch (error) { console.error('Error updating room amenities:', error); res.status(500).json({ success: false, message: 'Failed to update room amenities' }); }
 });
 
-app.get('/api/rooms/:id/bookings', async (req, res) => {
+app.get('/api/rooms/:id/bookings', requireRole(...STAFF), async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT b.bookingid, b.bookingnumber, b.bookingtype, b.status,
@@ -3369,7 +3374,7 @@ app.get('/api/rooms/:id/bookings', async (req, res) => {
   }
 });
 
-app.get('/api/rooms/:id/activity', async (req, res) => {
+app.get('/api/rooms/:id/activity', requireRole(...STAFF), async (req, res) => {
   try {
     const result = await pool.query(
       'SELECT * FROM roomactivity WHERE roomid = $1 ORDER BY createdat DESC',
@@ -3387,7 +3392,7 @@ app.get('/api/rooms/:id/activity', async (req, res) => {
   }
 });
 
-app.delete('/api/rooms/:id', async (req, res) => {
+app.delete('/api/rooms/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { id } = req.params;
     const result = await pool.query('DELETE FROM rooms WHERE roomid = $1 RETURNING roomnumber', [id]);
@@ -3404,7 +3409,7 @@ app.delete('/api/rooms/:id', async (req, res) => {
 
 // rooms/available moved before rooms/:id to avoid Express route conflict
 
-app.post('/api/rooms/availability/check', async (req, res) => {
+app.post('/api/rooms/availability/check', requireRole(...STAFF), async (req, res) => {
   try {
     const { hostelId, checkInDate, checkOutDate, numberOfBeds } = req.body;
     let query = `SELECT r.roomid, r.roomnumber, r.floornumber, r.bedcount, r.currentoccupancy, r.dailyrate, r.status
@@ -3422,7 +3427,7 @@ app.post('/api/rooms/availability/check', async (req, res) => {
   } catch (error) { console.error('Error checking availability:', error); res.status(500).json({ success: false, message: 'Failed to check availability' }); }
 });
 
-app.post('/api/rooms/types', async (req, res) => {
+app.post('/api/rooms/types', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const { typeName, typeCode, description, defaultTariff, maxOccupancy } = req.body;
@@ -3439,7 +3444,7 @@ app.post('/api/rooms/types', async (req, res) => {
 // GUESTS ENDPOINTS (CRUD, search)
 // =============================================================================
 
-app.post('/api/guests', async (req, res) => {
+app.post('/api/guests', requireRole(...STAFF), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const { firstName, lastName, email, phone, alternatePhone, gender, dateOfBirth, idProofType, idProofNumber, address, city, state, country, pinCode, organization, designation } = req.body;
@@ -3492,7 +3497,7 @@ app.get('/api/guests/:id', async (req, res) => {
   } catch (error) { console.error('Error fetching guest:', error); res.status(500).json({ success: false, message: 'Failed to fetch guest' }); }
 });
 
-app.put('/api/guests/:id', async (req, res) => {
+app.put('/api/guests/:id', requireRole(...STAFF), async (req, res) => {
   try {
     const { id } = req.params;
     const fields = ['firstName:firstname', 'lastName:lastname', 'email:email', 'phone:phone', 'alternatePhone:alternatephone', 'gender:gender', 'dateOfBirth:dateofbirth', 'idProofType:idprooftype', 'idProofNumber:idproofnumber', 'address:address', 'city:city', 'state:state', 'country:country', 'pinCode:pincode', 'organization:organization', 'designation:designation'];
@@ -3519,21 +3524,21 @@ app.put('/api/guests/:id', async (req, res) => {
 // USERS ENDPOINTS (activate, deactivate, delete)
 // =============================================================================
 
-app.post('/api/users/:id/activate', async (req, res) => {
+app.post('/api/users/:id/activate', requireRole(...ADMIN), async (req, res) => {
   try {
     await pool.query('UPDATE users SET isactive = true, updatedat = NOW() WHERE userid = $1', [req.params.id]);
     res.json({ success: true, data: { message: 'User activated' } });
   } catch (error) { console.error('Error activating user:', error); res.status(500).json({ success: false, message: 'Failed to activate user' }); }
 });
 
-app.post('/api/users/:id/deactivate', async (req, res) => {
+app.post('/api/users/:id/deactivate', requireRole(...ADMIN), async (req, res) => {
   try {
     await pool.query('UPDATE users SET isactive = false, updatedat = NOW() WHERE userid = $1', [req.params.id]);
     res.json({ success: true, data: { message: 'User deactivated' } });
   } catch (error) { console.error('Error deactivating user:', error); res.status(500).json({ success: false, message: 'Failed to deactivate user' }); }
 });
 
-app.delete('/api/users/:id', async (req, res) => {
+app.delete('/api/users/:id', requireRole(...ADMIN), async (req, res) => {
   try {
     const userId = req.params.id;
     // Remove role assignments, then hostel references, then user
@@ -3551,7 +3556,7 @@ app.delete('/api/users/:id', async (req, res) => {
 // BOOKING ENDPOINTS (update, cancel, check-in/out, my, public, calculate-cost)
 // =============================================================================
 
-app.put('/api/bookings/:id', async (req, res) => {
+app.put('/api/bookings/:id', requireRole(...STAFF), async (req, res) => {
   try {
     const { id } = req.params;
     const { checkInDate, checkOutDate, purpose, numberOfGuests, department, invitedBy, internalNotes, hostelId, totalAmount, status } = req.body;
@@ -3587,7 +3592,7 @@ app.post('/api/bookings/:id/cancel', async (req, res) => {
   } catch (error) { console.error('Error cancelling booking:', error); res.status(500).json({ success: false, message: 'Failed to cancel booking' }); }
 });
 
-app.post('/api/bookings/:id/check-in', async (req, res) => {
+app.post('/api/bookings/:id/check-in', requireRole(...STAFF), async (req, res) => {
   try {
     const result = await pool.query(
       `UPDATE bookings SET status = 'CheckedIn', checkedinat = NOW(), updatedat = NOW()
@@ -3598,7 +3603,7 @@ app.post('/api/bookings/:id/check-in', async (req, res) => {
   } catch (error) { console.error('Error checking in:', error); res.status(500).json({ success: false, message: 'Failed to check in' }); }
 });
 
-app.post('/api/bookings/:id/check-out', async (req, res) => {
+app.post('/api/bookings/:id/check-out', requireRole(...STAFF), async (req, res) => {
   try {
     const result = await pool.query(
       `UPDATE bookings SET status = 'CheckedOut', checkedoutat = NOW(), updatedat = NOW()
@@ -3610,7 +3615,7 @@ app.post('/api/bookings/:id/check-out', async (req, res) => {
 });
 
 // Assign a room to an existing booking
-app.post('/api/bookings/:id/assign-room', async (req, res) => {
+app.post('/api/bookings/:id/assign-room', requireRole(...STAFF), async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -3720,7 +3725,7 @@ app.post('/api/bookings/:id/assign-room', async (req, res) => {
 });
 
 // Remove a room assignment from a booking
-app.delete('/api/bookings/:id/rooms/:roomId', async (req, res) => {
+app.delete('/api/bookings/:id/rooms/:roomId', requireRole(...STAFF), async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -3756,7 +3761,7 @@ app.delete('/api/bookings/:id/rooms/:roomId', async (req, res) => {
 });
 
 // Get rooms assigned to a booking (with details)
-app.get('/api/bookings/:id/rooms', async (req, res) => {
+app.get('/api/bookings/:id/rooms', requireRole(...STAFF), async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT br.bookingroomid, br.roomid, br.checkindate, br.checkoutdate,
@@ -3954,7 +3959,7 @@ app.get('/api/config/roles', async (req, res) => {
   } catch (error) { console.error('Error fetching roles:', error); res.status(500).json({ success: false, message: 'Failed to fetch roles' }); }
 });
 
-app.post('/api/config/upload-logo', imageUpload.single('logo'), async (req, res) => {
+app.post('/api/config/upload-logo', requireRole(...ADMIN), imageUpload.single('logo'), async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ success: false, message: 'No logo file provided' });
     // Convert to base64 data URL and store in tenant
@@ -3970,7 +3975,7 @@ app.post('/api/config/upload-logo', imageUpload.single('logo'), async (req, res)
 // REPORTS ENDPOINTS
 // =============================================================================
 
-app.get('/api/reports/dashboard', async (req, res) => {
+app.get('/api/reports/dashboard', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const { startDate, endDate, hostelId } = req.query;
@@ -4001,7 +4006,7 @@ app.get('/api/reports/dashboard', async (req, res) => {
   } catch (error) { console.error('Error fetching report dashboard:', error); res.status(500).json({ success: false, message: 'Failed to fetch report' }); }
 });
 
-app.get('/api/reports/occupancy/trend', async (req, res) => {
+app.get('/api/reports/occupancy/trend', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const { hostelId } = req.query;
@@ -4022,7 +4027,7 @@ app.get('/api/reports/occupancy/trend', async (req, res) => {
   } catch (error) { console.error('Error fetching occupancy trend:', error); res.status(500).json({ success: false, message: 'Failed to fetch occupancy trend' }); }
 });
 
-app.get('/api/reports/revenue', async (req, res) => {
+app.get('/api/reports/revenue', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const byMethod = await pool.query(
@@ -4068,7 +4073,7 @@ app.get('/api/reports/revenue', async (req, res) => {
   } catch (error) { console.error('Error fetching revenue report:', error); res.status(500).json({ success: false, message: 'Failed to fetch revenue report' }); }
 });
 
-app.get('/api/reports/bookings/by-department', async (req, res) => {
+app.get('/api/reports/bookings/by-department', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const result = await pool.query(
@@ -4083,7 +4088,7 @@ app.get('/api/reports/bookings/by-department', async (req, res) => {
   } catch (error) { console.error('Error fetching department report:', error); res.status(500).json({ success: false, message: 'Failed to fetch department report' }); }
 });
 
-app.get('/api/reports/export/:reportType', async (req, res) => {
+app.get('/api/reports/export/:reportType', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const reportType = req.params.reportType;
@@ -4316,7 +4321,7 @@ app.patch('/api/notifications/mark-all-read', async (req, res) => {
   }
 });
 
-app.get('/api/notification-templates', async (req, res) => {
+app.get('/api/notification-templates', requireRole(...ADMIN), async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -4337,7 +4342,7 @@ app.get('/api/notification-templates', async (req, res) => {
   }
 });
 
-app.put('/api/notification-templates/:id', async (req, res) => {
+app.put('/api/notification-templates/:id', requireRole(...ADMIN), async (req, res) => {
   try {
     const { name, subject, body, active } = req.body;
     const result = await pool.query(`

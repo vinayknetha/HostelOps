@@ -166,21 +166,25 @@
 
 ---
 
-## 4. Backend Role-Based Access Control
+## 4. Backend Role-Based Access Control — DONE
 
-### Current State
-- `requireRole()` middleware exists in `server/middleware/auth.ts` but is **never used**
-- `authMiddleware` only validates JWT — does NOT check roles
-- **All role enforcement is frontend-only** — any authenticated user can call any API endpoint
-- This is a security gap: a WARDEN could call admin-only endpoints directly
+### Implementation
+- `requireRole()` middleware applied to **49 endpoints** across 3 access tiers
+- Role groups defined in `server/index.ts`:
+  - `ADMIN` = SUPER_ADMIN, TENANT_ADMIN (user CRUD, hostel creation, config, notification templates)
+  - `HOSTEL_MGMT` = + HOSTEL_ADMIN (hostel edit, rooms, buildings, floors, notices, gallery, approvers, amenities, reports, bulk bookings, room types)
+  - `STAFF` = + WARDEN, CARETAKER (booking edit/status, check-in/out, room assignment, guest create/edit, room stats/activity)
+- Endpoints left open for **any authenticated user**: view bookings, create booking, cancel booking, approvals, dashboard, notifications, payments, guest search, profile
+- Endpoints left **fully public** (via auth.ts `PUBLIC_GET_PATTERNS`): GET hostels, rooms, amenities, config/roles, statistics, gallery, notices, buildings-with-floors, payment tokens
 
-### What's Needed
+### What's Still Needed
 | Component | Status | Priority |
 |-----------|--------|----------|
-| Apply `requireRole()` to admin-only endpoints (user CRUD, hostel CRUD) | Not Started | **Critical** |
-| Apply `requireRole()` to approval endpoints (level-appropriate roles) | Not Started | High |
-| Apply `requireRole()` to report endpoints | Not Started | Medium |
-| Hostel-scoped access (WARDEN/CARETAKER can only access their hostel's data) | Not Started | High |
+| Apply `requireRole()` to admin-only endpoints | Done | — |
+| Apply `requireRole()` to hostel management endpoints | Done | — |
+| Apply `requireRole()` to staff operation endpoints | Done | — |
+| Apply `requireRole()` to report endpoints | Done | — |
+| Hostel-scoped access (WARDEN/CARETAKER can only access their hostel's data) | Not Started | Medium |
 | Audit log for sensitive operations | Not Started | Low |
 
 ---
@@ -205,16 +209,14 @@
 | Assign Room to Booking | ✅ | ✅ | ✅ | ✅ | **Production Ready** (POST assign-room, DELETE rooms/:id, GET rooms) |
 | User Mgmt for HOSTEL_ADMIN | ✅ | ✅ | ❌ | ❌ | **Backend Ready, UI Blocked** |
 | Bulk Bookings UI | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
-| Backend RBAC | ❌ | ❌ | — | — | **Not Implemented (Security Gap)** |
-
-**Critical Priority:**
-- Backend role-based access control (security gap)
+| Backend RBAC | — | ✅ | — | ✅ | **Production Ready** (49 endpoints protected across 3 tiers) |
 
 **High Priority:**
 - User Management access for HOSTEL_ADMIN
-- Hostel-specific booking scoping for HOSTEL_ADMIN
+- Hostel-scoped access (WARDEN/CARETAKER restricted to their hostel's data)
 
 **Medium Priority:**
 - Hostel Policies
+- Audit log for sensitive operations
 - Bulk Bookings UI
 - Report Export
