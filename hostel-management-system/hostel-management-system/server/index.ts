@@ -566,18 +566,8 @@ app.get('/api/hostels', async (req, res) => {
         c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last,
         cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last,
         (SELECT COUNT(*) FROM buildings b WHERE b.hostelid = h.hostelid AND b.isactive = true) AS buildingcount,
-        COALESCE((
-          SELECT SUM(f.roomcount)
-          FROM hostelfloors f
-          JOIN buildings b ON f.buildingid = b.buildingid
-          WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
-        ), 0) AS floor_totalrooms,
-        COALESCE((
-          SELECT SUM(f.bedcount)
-          FROM hostelfloors f
-          JOIN buildings b ON f.buildingid = b.buildingid
-          WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
-        ), 0) AS floor_totalbeds
+        COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.hostelid = h.hostelid AND r.isactive = true), 0) AS actual_totalrooms,
+        COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.hostelid = h.hostelid AND r.isactive = true), 0) AS actual_totalbeds
       FROM hostels h
       LEFT JOIN users w ON h.wardenid = w.userid
       LEFT JOIN users c ON h.caretakerid = c.userid
@@ -623,8 +613,8 @@ app.get('/api/hostels', async (req, res) => {
       imageUrl: h.imageurl,
       contactPhone: h.contactphone,
       contactEmail: h.contactemail,
-      totalRooms: Number(h.floor_totalrooms) || Number(h.totalrooms) || 0,
-      totalBeds: Number(h.floor_totalbeds) || Number(h.totalbeds) || 0,
+      totalRooms: Number(h.actual_totalrooms) || 0,
+      totalBeds: Number(h.actual_totalbeds) || 0,
       isActive: h.isactive,
       wardenId: h.wardenid,
       caretakerId: h.caretakerid,
@@ -652,18 +642,8 @@ app.get('/api/hostels/:id', async (req, res) => {
         c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last,
         cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last,
         (SELECT COUNT(*) FROM buildings b WHERE b.hostelid = h.hostelid AND b.isactive = true) AS buildingcount,
-        COALESCE((
-          SELECT SUM(f.roomcount)
-          FROM hostelfloors f
-          JOIN buildings b ON f.buildingid = b.buildingid
-          WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
-        ), 0) AS floor_totalrooms,
-        COALESCE((
-          SELECT SUM(f.bedcount)
-          FROM hostelfloors f
-          JOIN buildings b ON f.buildingid = b.buildingid
-          WHERE b.hostelid = h.hostelid AND f.isactive = true AND b.isactive = true
-        ), 0) AS floor_totalbeds
+        COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.hostelid = h.hostelid AND r.isactive = true), 0) AS actual_totalrooms,
+        COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.hostelid = h.hostelid AND r.isactive = true), 0) AS actual_totalbeds
       FROM hostels h
       LEFT JOIN users w ON h.wardenid = w.userid
       LEFT JOIN users c ON h.caretakerid = c.userid
@@ -689,8 +669,8 @@ app.get('/api/hostels/:id', async (req, res) => {
       campus: h.campus != null ? (CAMPUS_MAP[h.campus] || String(h.campus)) : undefined,
       description: h.description, address: h.address, imageUrl: h.imageurl,
       contactPhone: h.contactphone, contactEmail: h.contactemail,
-      totalRooms: Number(h.floor_totalrooms) || Number(h.totalrooms) || 0,
-      totalBeds: Number(h.floor_totalbeds) || Number(h.totalbeds) || 0, isActive: h.isactive,
+      totalRooms: Number(h.actual_totalrooms) || 0,
+      totalBeds: Number(h.actual_totalbeds) || 0, isActive: h.isactive,
       buildingCount: parseInt(h.buildingcount) || 0,
       isFeatured: h.isfeatured || false,
       wardenId: h.wardenid, caretakerId: h.caretakerid, convenerId: h.convener_id,
@@ -2778,16 +2758,8 @@ app.get('/api/hostels/:id/buildings', async (req, res) => {
     const result = await pool.query(`
       SELECT b.*,
         (SELECT COUNT(*) FROM hostelfloors f WHERE f.buildingid = b.buildingid AND f.isactive = true) AS floorcount,
-        COALESCE((
-          SELECT SUM(f.roomcount)
-          FROM hostelfloors f
-          WHERE f.buildingid = b.buildingid AND f.isactive = true
-        ), 0) AS totalrooms,
-        COALESCE((
-          SELECT SUM(f.bedcount)
-          FROM hostelfloors f
-          WHERE f.buildingid = b.buildingid AND f.isactive = true
-        ), 0) AS totalbeds
+        COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.buildingid = b.buildingid AND r.isactive = true), 0) AS totalrooms,
+        COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.buildingid = b.buildingid AND r.isactive = true), 0) AS totalbeds
       FROM buildings b
       WHERE b.hostelid = $1 AND b.isactive = true
       ORDER BY b.displayorder, b.buildingname
@@ -2796,7 +2768,7 @@ app.get('/api/hostels/:id/buildings', async (req, res) => {
       id: b.buildingid, hostelId: b.hostelid, buildingName: b.buildingname,
       buildingCode: b.buildingcode, description: b.description,
       buildingType: b.buildingtype, yearEstablished: b.yearestablished,
-      totalRooms: b.totalrooms || 0, totalBeds: b.totalbeds || 0,
+      totalRooms: Number(b.totalrooms) || 0, totalBeds: Number(b.totalbeds) || 0,
       floorCount: parseInt(b.floorcount) || 0, displayOrder: b.displayorder,
       isActive: b.isactive,
     })) });
@@ -2808,23 +2780,18 @@ app.get('/api/hostels/:id/buildings-with-floors', async (req, res) => {
   try {
     const buildingsResult = await pool.query(`
       SELECT b.*,
-        COALESCE((
-          SELECT SUM(f.roomcount)
-          FROM hostelfloors f
-          WHERE f.buildingid = b.buildingid AND f.isactive = true
-        ), 0) AS totalrooms,
-        COALESCE((
-          SELECT SUM(f.bedcount)
-          FROM hostelfloors f
-          WHERE f.buildingid = b.buildingid AND f.isactive = true
-        ), 0) AS totalbeds
+        COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.buildingid = b.buildingid AND r.isactive = true), 0) AS totalrooms,
+        COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.buildingid = b.buildingid AND r.isactive = true), 0) AS totalbeds
       FROM buildings b
       WHERE b.hostelid = $1 AND b.isactive = true
       ORDER BY b.displayorder, b.buildingname
     `, [req.params.id]);
 
     const floorsResult = await pool.query(`
-      SELECT f.* FROM hostelfloors f
+      SELECT f.*,
+        COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.buildingid = f.buildingid AND r.floornumber = f.floornumber AND r.isactive = true), 0) AS actual_roomcount,
+        COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.buildingid = f.buildingid AND r.floornumber = f.floornumber AND r.isactive = true), 0) AS actual_bedcount
+      FROM hostelfloors f
       JOIN buildings b ON f.buildingid = b.buildingid
       WHERE f.hostelid = $1 AND f.isactive = true
       ORDER BY f.displayorder, f.floornumber
@@ -2836,7 +2803,7 @@ app.get('/api/hostels/:id/buildings-with-floors', async (req, res) => {
       if (!floorsByBuilding[bid]) floorsByBuilding[bid] = [];
       floorsByBuilding[bid].push({
         id: f.id, buildingId: f.buildingid, floorNumber: f.floornumber,
-        floorName: f.floorname, roomCount: f.roomcount || 0, bedCount: f.bedcount || 0,
+        floorName: f.floorname, roomCount: Number(f.actual_roomcount) || 0, bedCount: Number(f.actual_bedcount) || 0,
         displayOrder: f.displayorder, isActive: f.isactive,
       });
     }
@@ -2933,25 +2900,20 @@ app.post('/api/hostels/:id/buildings-and-floors', async (req, res) => {
       }
     }
 
-    // Return saved state
+    // Return saved state — count from rooms table for accuracy
     const buildingsResult = await pool.query(`
       SELECT b.*,
-        COALESCE((
-          SELECT SUM(f.roomcount)
-          FROM hostelfloors f
-          WHERE f.buildingid = b.buildingid AND f.isactive = true
-        ), 0) AS totalrooms,
-        COALESCE((
-          SELECT SUM(f.bedcount)
-          FROM hostelfloors f
-          WHERE f.buildingid = b.buildingid AND f.isactive = true
-        ), 0) AS totalbeds
+        COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.buildingid = b.buildingid AND r.isactive = true), 0) AS totalrooms,
+        COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.buildingid = b.buildingid AND r.isactive = true), 0) AS totalbeds
       FROM buildings b
       WHERE b.hostelid = $1 AND b.isactive = true
       ORDER BY b.displayorder
     `, [hostelId]);
     const floorsResult = await pool.query(`
-      SELECT f.* FROM hostelfloors f WHERE f.hostelid = $1 AND f.isactive = true ORDER BY f.displayorder, f.floornumber
+      SELECT f.*,
+        COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.buildingid = f.buildingid AND r.floornumber = f.floornumber AND r.isactive = true), 0) AS actual_roomcount,
+        COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.buildingid = f.buildingid AND r.floornumber = f.floornumber AND r.isactive = true), 0) AS actual_bedcount
+      FROM hostelfloors f WHERE f.hostelid = $1 AND f.isactive = true ORDER BY f.displayorder, f.floornumber
     `, [hostelId]);
     const floorsByBuilding: Record<string, any[]> = {};
     for (const f of floorsResult.rows) {
@@ -2959,7 +2921,7 @@ app.post('/api/hostels/:id/buildings-and-floors', async (req, res) => {
       if (!floorsByBuilding[bid]) floorsByBuilding[bid] = [];
       floorsByBuilding[bid].push({
         id: f.id, buildingId: f.buildingid, floorNumber: f.floornumber,
-        floorName: f.floorname, roomCount: f.roomcount || 0, bedCount: f.bedcount || 0,
+        floorName: f.floorname, roomCount: Number(f.actual_roomcount) || 0, bedCount: Number(f.actual_bedcount) || 0,
         displayOrder: f.displayorder, isActive: f.isactive,
       });
     }
@@ -2967,7 +2929,7 @@ app.post('/api/hostels/:id/buildings-and-floors', async (req, res) => {
       id: b.buildingid, hostelId: b.hostelid, buildingName: b.buildingname,
       buildingCode: b.buildingcode, description: b.description,
       buildingType: b.buildingtype, yearEstablished: b.yearestablished,
-      totalRooms: b.totalrooms || 0, totalBeds: b.totalbeds || 0,
+      totalRooms: Number(b.totalrooms) || 0, totalBeds: Number(b.totalbeds) || 0,
       floorCount: (floorsByBuilding[b.buildingid] || []).length,
       displayOrder: b.displayorder, isActive: b.isactive,
       floors: floorsByBuilding[b.buildingid] || [],
