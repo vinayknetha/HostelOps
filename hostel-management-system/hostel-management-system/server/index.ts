@@ -4126,7 +4126,7 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       WHERE u.isactive = true
         AND (
           (u.hostelid = $1 AND r.rolename IN ('Hostel Admin', 'Warden', 'Caretaker'))
-          OR (r.rolename IN ('Super Admin', 'Hostel Administrator', 'Tenant Administrator'))
+          OR (r.rolename IN ('Super Admin', 'Hostel Administrator'))
         )
     `, [hostelId]);
 
