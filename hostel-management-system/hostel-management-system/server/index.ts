@@ -1226,7 +1226,7 @@ app.get('/api/guests', async (req, res) => {
   }
 });
 
-app.get('/api/users/:id', requireRole(...ADMIN), async (req, res) => {
+app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT u.userid, u.email, u.firstname, u.lastname, u.phone,
@@ -1271,7 +1271,7 @@ app.get('/api/users/:id', requireRole(...ADMIN), async (req, res) => {
   }
 });
 
-app.get('/api/users', requireRole(...ADMIN), async (req, res) => {
+app.get('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const page = parseInt(req.query.page as string) || 1;
     const pageSize = parseInt(req.query.pageSize as string) || 50;
@@ -1369,7 +1369,7 @@ app.get('/api/users', requireRole(...ADMIN), async (req, res) => {
   }
 });
 
-app.post('/api/users', requireRole(...ADMIN), async (req, res) => {
+app.post('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
   const client = await pool.connect();
   try {
     const { email, firstname, lastname, phone, department, designation, hostelid, password, roleId } = req.body;
@@ -1418,7 +1418,7 @@ app.post('/api/users', requireRole(...ADMIN), async (req, res) => {
   }
 });
 
-app.put('/api/users/:id', requireRole(...ADMIN), async (req, res) => {
+app.put('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   const client = await pool.connect();
   try {
     const { firstname, lastname, phone, department, designation, isactive, hostelid, assignedHostelId } = req.body;
@@ -2648,7 +2648,7 @@ app.get('/api/approvals/timeline/:bookingId', async (req, res) => {
 // HOSTEL SUB-RESOURCES (floors, notices, statistics, create hostel)
 // =============================================================================
 
-app.post('/api/hostels', requireRole(...ADMIN), async (req, res) => {
+app.post('/api/hostels', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
     const { code, name, type, campus, description, address, imageUrl, wardenId, caretakerId, convenerId, contactPhone, contactEmail } = req.body;
@@ -2709,6 +2709,58 @@ app.put('/api/hostels/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
     const h = result.rows[0];
     res.json({ success: true, data: { id: h.hostelid, code: h.hostelcode, name: h.hostelname, type: h.hosteltype, description: h.description, address: h.address, imageUrl: h.imageurl, contactPhone: h.contactphone, contactEmail: h.contactemail, isActive: h.isactive, isFeatured: h.isfeatured || false } });
   } catch (error) { console.error('Error updating hostel:', error); res.status(500).json({ success: false, message: 'Failed to update hostel' }); }
+});
+
+app.delete('/api/hostels/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const { id } = req.params;
+    const hostel = await client.query('SELECT hostelid, hostelname, hostelcode FROM hostels WHERE hostelid = $1', [id]);
+    if (hostel.rows.length === 0) { client.release(); return res.status(404).json({ success: false, message: 'Hostel not found' }); }
+
+    await client.query('BEGIN');
+
+    // Find rooms to cascade through bookings
+    const rooms = await client.query('SELECT roomid FROM rooms WHERE hostelid = $1', [id]);
+    const roomIds = rooms.rows.map((r: any) => r.roomid);
+
+    if (roomIds.length > 0) {
+      // Find bookings linked via these rooms
+      const br = await client.query('SELECT DISTINCT bookingid FROM bookingrooms WHERE roomid = ANY($1)', [roomIds]);
+      const bookingIds = br.rows.map((r: any) => r.bookingid);
+
+      if (bookingIds.length > 0) {
+        await client.query('DELETE FROM approvalhistory WHERE bookingid = ANY($1)', [bookingIds]);
+        await client.query('DELETE FROM notifications WHERE bookingid = ANY($1)', [bookingIds]);
+        await client.query('DELETE FROM bookingrooms WHERE roomid = ANY($1)', [roomIds]);
+        // Delete orphaned bookings (no remaining room assignments)
+        for (const bkId of bookingIds) {
+          const remaining = await client.query('SELECT count(*) as cnt FROM bookingrooms WHERE bookingid = $1', [bkId]);
+          if (parseInt(remaining.rows[0].cnt) === 0) {
+            await client.query('DELETE FROM bookings WHERE bookingid = $1', [bkId]);
+          }
+        }
+      }
+
+      await client.query('DELETE FROM rooms WHERE hostelid = $1', [id]);
+    }
+
+    await client.query('DELETE FROM hostelfloors WHERE hostelid = $1', [id]);
+    await client.query('DELETE FROM buildings WHERE hostelid = $1', [id]);
+    await client.query('DELETE FROM hostelwardens WHERE hostelid = $1', [id]);
+    await client.query('DELETE FROM hostels WHERE hostelid = $1', [id]);
+
+    await client.query('COMMIT');
+    client.release();
+
+    console.log(`Deleted hostel: ${hostel.rows[0].hostelname} (${hostel.rows[0].hostelcode})`);
+    res.json({ success: true, message: `Hostel "${hostel.rows[0].hostelname}" deleted` });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    client.release();
+    console.error('Error deleting hostel:', error);
+    res.status(500).json({ success: false, message: 'Failed to delete hostel' });
+  }
 });
 
 app.get('/api/hostels/:id/floors', async (req, res) => {
@@ -3524,21 +3576,21 @@ app.put('/api/guests/:id', requireRole(...STAFF), async (req, res) => {
 // USERS ENDPOINTS (activate, deactivate, delete)
 // =============================================================================
 
-app.post('/api/users/:id/activate', requireRole(...ADMIN), async (req, res) => {
+app.post('/api/users/:id/activate', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     await pool.query('UPDATE users SET isactive = true, updatedat = NOW() WHERE userid = $1', [req.params.id]);
     res.json({ success: true, data: { message: 'User activated' } });
   } catch (error) { console.error('Error activating user:', error); res.status(500).json({ success: false, message: 'Failed to activate user' }); }
 });
 
-app.post('/api/users/:id/deactivate', requireRole(...ADMIN), async (req, res) => {
+app.post('/api/users/:id/deactivate', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     await pool.query('UPDATE users SET isactive = false, updatedat = NOW() WHERE userid = $1', [req.params.id]);
     res.json({ success: true, data: { message: 'User deactivated' } });
   } catch (error) { console.error('Error deactivating user:', error); res.status(500).json({ success: false, message: 'Failed to deactivate user' }); }
 });
 
-app.delete('/api/users/:id', requireRole(...ADMIN), async (req, res) => {
+app.delete('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const userId = req.params.id;
     // Remove role assignments, then hostel references, then user

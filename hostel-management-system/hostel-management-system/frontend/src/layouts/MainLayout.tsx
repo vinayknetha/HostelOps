@@ -67,7 +67,7 @@ const navigationItems = [
     label: 'Employees',
     icon: Icons.UsersRound,
     path: '/admin/employees',
-    roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
   },
   {
     label: 'Settings',

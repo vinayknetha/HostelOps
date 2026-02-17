@@ -236,7 +236,7 @@ const App: React.FC = () => {
                 <Route
                   path="/admin/employees"
                   element={
-                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN']}>
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN']}>
                       <EmployeesPage />
                     </ProtectedRoute>
                   }
@@ -244,7 +244,7 @@ const App: React.FC = () => {
                 <Route
                   path="/admin/employees/:id"
                   element={
-                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN']}>
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN']}>
                       <EmployeeDetailPage />
                     </ProtectedRoute>
                   }
