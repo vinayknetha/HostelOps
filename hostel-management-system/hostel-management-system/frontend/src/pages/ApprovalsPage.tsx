@@ -72,15 +72,6 @@ interface PendingApproval {
   };
 }
 
-interface ApprovalHistoryItem {
-  approvalid: string;
-  approvallevel: number;
-  approverlevelname: string;
-  approvername: string;
-  action: string;
-  comments: string;
-  createdat: string;
-}
 
 interface TimelineLevel {
   level: number;
