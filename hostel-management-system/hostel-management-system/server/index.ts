@@ -1623,21 +1623,48 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
     }
     
     await client.query(`
-      UPDATE bookings 
-      SET currentapprovallevel = $1, 
-          status = $2::varchar, 
+      UPDATE bookings
+      SET currentapprovallevel = $1,
+          status = $2::varchar,
           approvedat = CASE WHEN $2::varchar = 'PaymentPending' THEN NOW() ELSE approvedat END,
           updatedat = NOW()
       WHERE bookingid = $3
     `, [newLevel, newStatus, bookingId]);
-    
+
+    // Notify next-level approvers if booking is not fully approved yet
+    if (newStatus !== 'PaymentPending' && newLevel <= 3) {
+      try {
+        const hostelResult = await client.query(
+          `SELECT r.hostelid FROM bookingrooms br JOIN rooms r ON br.roomid = r.roomid WHERE br.bookingid = $1 LIMIT 1`,
+          [bookingId]
+        );
+        const bkHostelId = hostelResult.rows[0]?.hostelid;
+        if (bkHostelId) {
+          const guestResult = await client.query(
+            'SELECT g.firstname, g.lastname, g.organization FROM guests g WHERE g.guestid = $1', [booking.guestid]
+          );
+          const guest = guestResult.rows[0];
+          const gName = guest ? `${guest.firstname || ''} ${guest.lastname || ''}`.trim() : '';
+          const origin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
+
+          await createNotificationsForBooking(
+            client, bookingId, booking.bookingnumber, bkHostelId,
+            gName, booking.purpose || '', booking.checkindate, booking.checkoutdate,
+            guest?.organization || '', origin, newLevel
+          );
+        }
+      } catch (notifErr) {
+        console.error('Non-fatal: failed to create next-level notifications', notifErr);
+      }
+    }
+
     await client.query('COMMIT');
-    
+
     const updatedBooking = await pool.query('SELECT * FROM bookings WHERE bookingid = $1', [bookingId]);
-    res.json({ 
+    res.json({
       booking: updatedBooking.rows[0],
-      message: newStatus === 'PaymentPending' 
-        ? 'Booking fully approved! Payment link sent to guest.' 
+      message: newStatus === 'PaymentPending'
+        ? 'Booking fully approved! Payment link sent to guest.'
         : `Approved at level ${currentLevel}. Pending level ${newLevel} approval.`,
       fullyApproved: newStatus === 'PaymentPending',
       paymentLink: paymentLink
@@ -4064,7 +4091,7 @@ app.put('/api/notification-templates/:id', async (req, res) => {
   }
 });
 
-async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string, purpose: string = '', checkInDate: string = '', checkOutDate: string = '', organization: string = '', baseUrl: string = '') {
+async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string, purpose: string = '', checkInDate: string = '', checkOutDate: string = '', organization: string = '', baseUrl: string = '', approvalLevel: number = 1) {
   try {
     const tenantId = await getTenantId(pool);
 
@@ -4080,17 +4107,60 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
     );
     const template = templateResult.rows[0];
 
-    const usersResult = await client.query(`
-      SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, r.rolename
-      FROM users u
-      JOIN userroles ur ON u.userid = ur.userid
-      JOIN roles r ON ur.roleid = r.roleid
-      WHERE u.isactive = true
-        AND (
-          (u.hostelid = $1 AND r.rolename IN ('Hostel Admin', 'Warden', 'Caretaker'))
-          OR (r.rolename IN ('Super Admin', 'Hostel Administrator'))
-        )
-    `, [hostelId]);
+    // Look up which role approves at the current level
+    const levelResult = await client.query(`
+      SELECT al.approverroleid, r.rolecode, r.rolename
+      FROM approvallevels al
+      JOIN roles r ON al.approverroleid = r.roleid
+      WHERE al.levelorder = $1
+      LIMIT 1
+    `, [approvalLevel]);
+
+    let usersResult;
+
+    if (levelResult.rows.length > 0) {
+      const approverRoleId = levelResult.rows[0].approverroleid;
+      const roleCode = levelResult.rows[0].rolecode;
+
+      // For hostel-specific roles, also filter by hostelid
+      const hostelSpecificRoles = ['HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'];
+
+      if (hostelSpecificRoles.includes(roleCode)) {
+        usersResult = await client.query(`
+          SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, r.rolename
+          FROM users u
+          JOIN userroles ur ON u.userid = ur.userid
+          JOIN roles r ON ur.roleid = r.roleid
+          WHERE u.isactive = true
+            AND r.roleid = $1 AND u.hostelid = $2
+        `, [approverRoleId, hostelId]);
+      } else {
+        usersResult = await client.query(`
+          SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, r.rolename
+          FROM users u
+          JOIN userroles ur ON u.userid = ur.userid
+          JOIN roles r ON ur.roleid = r.roleid
+          WHERE u.isactive = true
+            AND r.roleid = $1
+        `, [approverRoleId]);
+      }
+
+      console.log(`Level ${approvalLevel} approver role: ${levelResult.rows[0].rolename} (${roleCode}) — found ${usersResult.rows.length} users`);
+    } else {
+      // Fallback: if approvallevels not configured for this level, use original broad query
+      console.warn(`No approverroleid configured for level ${approvalLevel}, falling back to broad notification`);
+      usersResult = await client.query(`
+        SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, r.rolename
+        FROM users u
+        JOIN userroles ur ON u.userid = ur.userid
+        JOIN roles r ON ur.roleid = r.roleid
+        WHERE u.isactive = true
+          AND (
+            (u.hostelid = $1 AND r.rolename IN ('Hostel Admin', 'Warden', 'Caretaker'))
+            OR (r.rolename IN ('Super Admin', 'Hostel Administrator'))
+          )
+      `, [hostelId]);
+    }
 
     // Reusable function to replace all template variables in a string
     const replaceTemplateVars = (text: string, extraVars: Record<string, string> = {}) => {
@@ -4138,7 +4208,7 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       ]);
     }
     
-    console.log(`Created ${usersResult.rows.length} notifications for booking ${bookingNumber}`);
+    console.log(`Created ${usersResult.rows.length} notifications for booking ${bookingNumber} (level ${approvalLevel})`);
   } catch (error) {
     console.error('Error creating notifications:', error);
   }
