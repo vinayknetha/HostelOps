@@ -3609,6 +3609,179 @@ app.post('/api/bookings/:id/check-out', async (req, res) => {
   } catch (error) { console.error('Error checking out:', error); res.status(500).json({ success: false, message: 'Failed to check out' }); }
 });
 
+// Assign a room to an existing booking
+app.post('/api/bookings/:id/assign-room', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const bookingId = req.params.id;
+    const { roomId } = req.body;
+    if (!roomId) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, message: 'roomId is required' });
+    }
+
+    // Fetch booking details
+    const bookingResult = await client.query(
+      'SELECT bookingid, checkindate, checkoutdate, numberofguests, totalamount FROM bookings WHERE bookingid = $1',
+      [bookingId]
+    );
+    if (bookingResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+    const booking = bookingResult.rows[0];
+
+    // Fetch room details
+    const roomResult = await client.query(
+      `SELECT r.roomid, r.roomnumber, r.bedcount, r.dailyrate, r.status, r.isactive,
+              rt.defaulttariff
+       FROM rooms r LEFT JOIN roomtypes rt ON r.roomtypeid = rt.roomtypeid
+       WHERE r.roomid = $1`,
+      [roomId]
+    );
+    if (roomResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, message: 'Room not found' });
+    }
+    const room = roomResult.rows[0];
+    if (!room.isactive || room.status !== 'Available') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, message: `Room ${room.roomnumber} is not available (status: ${room.status})` });
+    }
+
+    // Check if this room is already assigned to this booking
+    const existingAssignment = await client.query(
+      'SELECT bookingroomid FROM bookingrooms WHERE bookingid = $1 AND roomid = $2',
+      [bookingId, roomId]
+    );
+    if (existingAssignment.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ success: false, message: `Room ${room.roomnumber} is already assigned to this booking` });
+    }
+
+    // Check for date overlap with other bookings on the same room
+    const checkIn = booking.checkindate;
+    const checkOut = booking.checkoutdate;
+    const overlap = await client.query(
+      `SELECT b.bookingnumber FROM bookingrooms br
+       JOIN bookings b ON b.bookingid = br.bookingid
+       WHERE br.roomid = $1
+         AND b.bookingid != $2
+         AND b.status IN ('Pending', 'Confirmed', 'PendingApproval', 'PaymentPending', 'CheckedIn', 'Checked In')
+         AND br.checkindate < $4 AND br.checkoutdate > $3`,
+      [roomId, bookingId, checkIn, checkOut]
+    );
+    if (overlap.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({
+        success: false,
+        message: `Room ${room.roomnumber} is already booked for overlapping dates (booking ${overlap.rows[0].bookingnumber})`
+      });
+    }
+
+    // Calculate rate
+    const dailyRate = parseFloat(room.dailyrate) || parseFloat(room.defaulttariff) || 0;
+    const nights = Math.ceil((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / (1000 * 60 * 60 * 24)) || 1;
+    const roomTotal = dailyRate * nights;
+
+    // Get allocator info from JWT if available
+    const authUser = (req as any).user;
+    const allocatedBy = authUser?.userId || authUser?.id || null;
+
+    // Insert bookingrooms entry
+    await client.query(
+      `INSERT INTO bookingrooms (bookingroomid, bookingid, roomid, checkindate, checkoutdate, numberofbeds, dailyrate, totalamount, status, allocatedat, allocatedby, createdat)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 'Reserved', NOW(), $8, NOW())`,
+      [bookingId, roomId, checkIn, checkOut, room.bedcount || 1, dailyRate, roomTotal, allocatedBy]
+    );
+
+    // Recalculate total amount on the booking from all assigned rooms
+    const totalResult = await client.query(
+      'SELECT COALESCE(SUM(totalamount), 0) as total FROM bookingrooms WHERE bookingid = $1',
+      [bookingId]
+    );
+    const newTotal = parseFloat(totalResult.rows[0].total) || 0;
+    await client.query('UPDATE bookings SET totalamount = $1, updatedat = NOW() WHERE bookingid = $2', [newTotal, bookingId]);
+
+    await client.query('COMMIT');
+    res.json({
+      success: true,
+      message: `Room ${room.roomnumber} assigned to booking`,
+      data: { roomNumber: room.roomnumber, dailyRate, nights, roomTotal, bookingTotal: newTotal }
+    });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error assigning room:', error);
+    res.status(500).json({ success: false, message: 'Failed to assign room' });
+  } finally {
+    client.release();
+  }
+});
+
+// Remove a room assignment from a booking
+app.delete('/api/bookings/:id/rooms/:roomId', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const { id: bookingId, roomId } = req.params;
+
+    // Delete the assignment
+    const deleteResult = await client.query(
+      'DELETE FROM bookingrooms WHERE bookingid = $1 AND roomid = $2 RETURNING bookingroomid',
+      [bookingId, roomId]
+    );
+    if (deleteResult.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, message: 'Room assignment not found' });
+    }
+
+    // Recalculate total amount on the booking
+    const totalResult = await client.query(
+      'SELECT COALESCE(SUM(totalamount), 0) as total FROM bookingrooms WHERE bookingid = $1',
+      [bookingId]
+    );
+    const newTotal = parseFloat(totalResult.rows[0].total) || 0;
+    await client.query('UPDATE bookings SET totalamount = $1, updatedat = NOW() WHERE bookingid = $2', [newTotal, bookingId]);
+
+    await client.query('COMMIT');
+    res.json({ success: true, message: 'Room removed from booking', data: { bookingTotal: newTotal } });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error removing room assignment:', error);
+    res.status(500).json({ success: false, message: 'Failed to remove room assignment' });
+  } finally {
+    client.release();
+  }
+});
+
+// Get rooms assigned to a booking (with details)
+app.get('/api/bookings/:id/rooms', async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT br.bookingroomid, br.roomid, br.checkindate, br.checkoutdate,
+             br.numberofbeds, br.dailyrate, br.totalamount, br.status,
+             r.roomnumber, r.floornumber, r.bedcount, r.blockname,
+             h.hostelname, h.hostelid, h.hostelcode,
+             rt.typename as roomtypename
+      FROM bookingrooms br
+      JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      LEFT JOIN roomtypes rt ON r.roomtypeid = rt.roomtypeid
+      WHERE br.bookingid = $1
+      ORDER BY r.roomnumber
+    `, [req.params.id]);
+    res.json({ success: true, data: result.rows.map((r: any) => ({
+      id: r.bookingroomid, roomId: r.roomid, roomNumber: r.roomnumber,
+      floor: r.floornumber, block: r.blockname, bedCount: r.bedcount,
+      dailyRate: parseFloat(r.dailyrate) || 0, totalAmount: parseFloat(r.totalamount) || 0,
+      status: r.status, hostelName: r.hostelname, hostelId: r.hostelid,
+      hostelCode: r.hostelcode, roomTypeName: r.roomtypename,
+      checkInDate: r.checkindate, checkOutDate: r.checkoutdate,
+    })) });
+  } catch (error) { console.error('Error fetching booking rooms:', error); res.status(500).json({ success: false, message: 'Failed to fetch booking rooms' }); }
+});
+
 // bookings/my moved before bookings/:id to avoid Express route conflict
 
 app.post('/api/bookings/public', async (req, res) => {

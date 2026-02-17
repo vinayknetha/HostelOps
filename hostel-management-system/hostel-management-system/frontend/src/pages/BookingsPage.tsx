@@ -94,8 +94,8 @@ const BookingsPage: React.FC = () => {
   const [hostelName, setHostelName] = useState<string | null>(null);
   const pageSize = 10;
 
-  const isWarden = hasAnyRole(['WARDEN', 'CARETAKER']);
-  const hostelId = isWarden ? user?.hostelId : null;
+  const isHostelScoped = hasAnyRole(['HOSTEL_ADMIN', 'WARDEN', 'CARETAKER']);
+  const hostelId = isHostelScoped ? user?.hostelId : null;
 
   const [activeFilter, setActiveFilter] = useState(searchParams.get('status') || 'all');
   const [searchQuery, setSearchQuery] = useState('');

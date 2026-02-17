@@ -172,6 +172,24 @@ const BookingDetailPage: React.FC = () => {
   const [approvalHistory, setApprovalHistory] = useState<ApprovalHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [editForm, setEditForm] = useState({
+    checkInDate: '',
+    checkOutDate: '',
+    purpose: '',
+    numberOfGuests: 1,
+    department: '',
+    specialRequests: '',
+  });
+
+  // Room assignment state
+  const [assignedRooms, setAssignedRooms] = useState<any[]>([]);
+  const [showRoomPicker, setShowRoomPicker] = useState(false);
+  const [availableRooms, setAvailableRooms] = useState<any[]>([]);
+  const [roomsLoading, setRoomsLoading] = useState(false);
+  const [assigningRoom, setAssigningRoom] = useState<string | null>(null);
+  const [removingRoom, setRemovingRoom] = useState<string | null>(null);
 
   // NITC Role-based permissions (per NITC role matrix)
   const isAdmin = hasAnyRole(['HOSTEL_ADMIN', 'TENANT_ADMIN', 'SUPER_ADMIN']);
@@ -296,6 +314,194 @@ const BookingDetailPage: React.FC = () => {
     }
   };
 
+  const handleCheckIn = async () => {
+    if (!confirm('Confirm guest check-in?')) return;
+    try {
+      const response = await authFetch(`/api/v1/bookings/${id}/check-in`, {
+        method: 'POST',
+      });
+      if (response.ok) {
+        toast.success('Guest checked in successfully');
+        loadBookingDetail();
+      } else {
+        const err = await response.json().catch(() => null);
+        toast.error(err?.message || 'Failed to check in');
+      }
+    } catch (error) {
+      toast.error('Failed to check in');
+    }
+  };
+
+  const handleCheckOut = async () => {
+    if (!confirm('Confirm guest check-out?')) return;
+    try {
+      const response = await authFetch(`/api/v1/bookings/${id}/check-out`, {
+        method: 'POST',
+      });
+      if (response.ok) {
+        toast.success('Guest checked out successfully');
+        loadBookingDetail();
+      } else {
+        const err = await response.json().catch(() => null);
+        toast.error(err?.message || 'Failed to check out');
+      }
+    } catch (error) {
+      toast.error('Failed to check out');
+    }
+  };
+
+  const startEditing = () => {
+    if (!booking) return;
+    setEditForm({
+      checkInDate: booking.checkindate ? new Date(booking.checkindate).toISOString().split('T')[0] : '',
+      checkOutDate: booking.checkoutdate ? new Date(booking.checkoutdate).toISOString().split('T')[0] : '',
+      purpose: booking.purpose || '',
+      numberOfGuests: booking.numberofguests || 1,
+      department: booking.invitedbydepartment || '',
+      specialRequests: booking.specialrequests || '',
+    });
+    setIsEditing(true);
+  };
+
+  const cancelEditing = () => {
+    setIsEditing(false);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editForm.checkInDate || !editForm.checkOutDate) {
+      toast.error('Check-in and check-out dates are required');
+      return;
+    }
+    if (new Date(editForm.checkOutDate) <= new Date(editForm.checkInDate)) {
+      toast.error('Check-out must be after check-in');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      const response = await authFetch(`/api/v1/bookings/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          checkInDate: editForm.checkInDate,
+          checkOutDate: editForm.checkOutDate,
+          purpose: editForm.purpose,
+          numberOfGuests: editForm.numberOfGuests,
+          department: editForm.department,
+        }),
+      });
+
+      if (response.ok) {
+        toast.success('Booking updated successfully');
+        setIsEditing(false);
+        loadBookingDetail();
+      } else {
+        const err = await response.json().catch(() => null);
+        toast.error(err?.message || 'Failed to update booking');
+      }
+    } catch (error) {
+      toast.error('Failed to update booking');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  // Room assignment functions
+  const loadAssignedRooms = async () => {
+    try {
+      const response = await authFetch(`/api/v1/bookings/${id}/rooms`);
+      if (response.ok) {
+        const jsonData = await response.json();
+        setAssignedRooms(jsonData?.data || []);
+      }
+    } catch (error) {
+      console.error('Failed to load assigned rooms:', error);
+    }
+  };
+
+  const loadAvailableRooms = async () => {
+    if (!booking) return;
+    setRoomsLoading(true);
+    try {
+      // Get hostelId from assigned rooms or from the booking's hostel context
+      const hostelId = assignedRooms[0]?.hostelId || booking.hostelid;
+      const response = await authFetch('/api/v1/rooms/availability/check', {
+        method: 'POST',
+        body: JSON.stringify({
+          hostelId: hostelId || undefined,
+          checkInDate: booking.checkindate,
+          checkOutDate: booking.checkoutdate,
+        }),
+      });
+      if (response.ok) {
+        const jsonData = await response.json();
+        // Filter out rooms already assigned to this booking
+        const assignedRoomIds = new Set(assignedRooms.map(r => r.roomId));
+        setAvailableRooms((jsonData?.data || []).filter((r: any) => !assignedRoomIds.has(r.id)));
+      }
+    } catch (error) {
+      console.error('Failed to load available rooms:', error);
+    } finally {
+      setRoomsLoading(false);
+    }
+  };
+
+  const handleAssignRoom = async (roomId: string) => {
+    setAssigningRoom(roomId);
+    try {
+      const response = await authFetch(`/api/v1/bookings/${id}/assign-room`, {
+        method: 'POST',
+        body: JSON.stringify({ roomId }),
+      });
+      if (response.ok) {
+        const result = await response.json();
+        toast.success(result.message || 'Room assigned successfully');
+        loadAssignedRooms();
+        loadBookingDetail();
+        // Refresh available rooms list
+        setAvailableRooms(prev => prev.filter(r => r.id !== roomId));
+      } else {
+        const err = await response.json().catch(() => null);
+        toast.error(err?.message || 'Failed to assign room');
+      }
+    } catch (error) {
+      toast.error('Failed to assign room');
+    } finally {
+      setAssigningRoom(null);
+    }
+  };
+
+  const handleRemoveRoom = async (roomId: string) => {
+    if (!confirm('Remove this room from the booking?')) return;
+    setRemovingRoom(roomId);
+    try {
+      const response = await authFetch(`/api/v1/bookings/${id}/rooms/${roomId}`, {
+        method: 'DELETE',
+      });
+      if (response.ok) {
+        toast.success('Room removed from booking');
+        loadAssignedRooms();
+        loadBookingDetail();
+      } else {
+        const err = await response.json().catch(() => null);
+        toast.error(err?.message || 'Failed to remove room');
+      }
+    } catch (error) {
+      toast.error('Failed to remove room');
+    } finally {
+      setRemovingRoom(null);
+    }
+  };
+
+  const openRoomPicker = () => {
+    setShowRoomPicker(true);
+    loadAvailableRooms();
+  };
+
+  // Load assigned rooms on mount
+  useEffect(() => {
+    if (id) loadAssignedRooms();
+  }, [id]);
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-24">
@@ -313,6 +519,7 @@ const BookingDetailPage: React.FC = () => {
   const status = statusConfig[booking.status] || { variant: 'neutral' as const, label: booking.status };
   const payment = paymentStatusConfig[booking.paymentstatus] || { variant: 'neutral' as const, label: booking.paymentstatus };
   const isPending = booking.status === 'Pending' || booking.status === 'PendingApproval';
+  const isEditable = isAdmin && !['Cancelled', 'Rejected', 'CheckedOut', 'Completed'].includes(booking.status);
   // Level-aware approval: check if current user's role matches the required role for the current approval level
   const currentLevel = booking.currentapprovallevel || 1;
   const levelConfig = APPROVAL_LEVELS.find(l => l.level === currentLevel);
@@ -400,57 +607,149 @@ const BookingDetailPage: React.FC = () => {
           {/* Stay Details */}
           <Card>
             <CardContent className="p-6">
-              <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4 flex items-center gap-2">
-                <Icons.Calendar className="w-5 h-5 text-amber-500" />
-                Stay Details
-              </h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div>
-                  <p className="text-sm text-neutral-500 dark:text-slate-500">Hostel</p>
-                  <p className="text-neutral-900 dark:text-white font-medium">{booking.hostelname || 'Guest House'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-neutral-500 dark:text-slate-500">Room(s)</p>
-                  <p className="text-neutral-900 dark:text-white font-medium">{booking.roomnumbers || 'To be assigned'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-neutral-500 dark:text-slate-500">Check-in</p>
-                  <p className="text-neutral-900 dark:text-white font-medium">{formatDate(booking.checkindate)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-neutral-500 dark:text-slate-500">Check-out</p>
-                  <p className="text-neutral-900 dark:text-white font-medium">{formatDate(booking.checkoutdate)}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-neutral-500 dark:text-slate-500">Duration</p>
-                  <p className="text-neutral-900 dark:text-white font-medium">{nights} night{nights !== 1 ? 's' : ''}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-neutral-500 dark:text-slate-500">Guests</p>
-                  <p className="text-neutral-900 dark:text-white font-medium">{booking.numberofguests || 1}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-neutral-500 dark:text-slate-500">Booking Type</p>
-                  <p className="text-neutral-900 dark:text-white font-medium">{booking.bookingtype || 'Regular'}</p>
-                </div>
-                <div>
-                  <p className="text-sm text-neutral-500 dark:text-slate-500">Total Amount</p>
-                  <p className="text-neutral-900 dark:text-white font-bold text-lg">{formatCurrency(booking.totalamount)}</p>
-                </div>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+                  <Icons.Calendar className="w-5 h-5 text-amber-500" />
+                  Stay Details
+                </h3>
+                {isEditable && !isEditing && (
+                  <Button variant="ghost" size="sm" onClick={startEditing}>
+                    <Icons.Pencil className="w-4 h-4 mr-1" />
+                    Edit
+                  </Button>
+                )}
               </div>
 
-              {booking.purpose && (
-                <div className="mt-4 pt-4 border-t border-neutral-200 dark:border-slate-700">
-                  <p className="text-sm text-neutral-500 dark:text-slate-500 mb-1">Purpose of Visit</p>
-                  <p className="text-neutral-900 dark:text-white">{booking.purpose}</p>
-                </div>
-              )}
+              {isEditing ? (
+                /* Edit Mode */
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-500 dark:text-slate-400 mb-1">Check-in Date</label>
+                      <input
+                        type="date"
+                        value={editForm.checkInDate}
+                        onChange={(e) => setEditForm({ ...editForm, checkInDate: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-500 dark:text-slate-400 mb-1">Check-out Date</label>
+                      <input
+                        type="date"
+                        value={editForm.checkOutDate}
+                        onChange={(e) => setEditForm({ ...editForm, checkOutDate: e.target.value })}
+                        min={editForm.checkInDate || undefined}
+                        className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                      />
+                    </div>
+                  </div>
 
-              {booking.specialrequests && (
-                <div className="mt-4 p-3 bg-neutral-100 dark:bg-slate-800/50 rounded-lg">
-                  <p className="text-sm text-neutral-500 dark:text-slate-500 mb-1">Special Requests</p>
-                  <p className="text-neutral-700 dark:text-slate-300">{booking.specialrequests}</p>
+                  {editForm.checkInDate && editForm.checkOutDate && (
+                    <div className="text-sm text-neutral-500 dark:text-slate-400">
+                      Duration: {calculateNights(editForm.checkInDate, editForm.checkOutDate)} night(s)
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-500 dark:text-slate-400 mb-1">Number of Guests</label>
+                      <input
+                        type="number"
+                        min="1"
+                        value={editForm.numberOfGuests}
+                        onChange={(e) => setEditForm({ ...editForm, numberOfGuests: parseInt(e.target.value) || 1 })}
+                        className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-sm font-medium text-neutral-500 dark:text-slate-400 mb-1">Department</label>
+                      <input
+                        type="text"
+                        value={editForm.department}
+                        onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
+                        className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-500 dark:text-slate-400 mb-1">Purpose of Visit</label>
+                    <textarea
+                      value={editForm.purpose}
+                      onChange={(e) => setEditForm({ ...editForm, purpose: e.target.value })}
+                      rows={2}
+                      className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-neutral-900 dark:text-white focus:ring-2 focus:ring-amber-500 focus:border-transparent resize-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-2">
+                    <Button
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                      size="sm"
+                      onClick={handleSaveEdit}
+                      isLoading={isSaving}
+                    >
+                      <Icons.Save className="w-4 h-4 mr-1" />
+                      Save Changes
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={cancelEditing} disabled={isSaving}>
+                      Cancel
+                    </Button>
+                  </div>
                 </div>
+              ) : (
+                /* View Mode */
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-slate-500">Hostel</p>
+                      <p className="text-neutral-900 dark:text-white font-medium">{booking.hostelname || 'Guest House'}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-slate-500">Room(s)</p>
+                      <p className="text-neutral-900 dark:text-white font-medium">{booking.roomnumbers || 'To be assigned'}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-slate-500">Check-in</p>
+                      <p className="text-neutral-900 dark:text-white font-medium">{formatDate(booking.checkindate)}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-slate-500">Check-out</p>
+                      <p className="text-neutral-900 dark:text-white font-medium">{formatDate(booking.checkoutdate)}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-slate-500">Duration</p>
+                      <p className="text-neutral-900 dark:text-white font-medium">{nights} night{nights !== 1 ? 's' : ''}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-slate-500">Guests</p>
+                      <p className="text-neutral-900 dark:text-white font-medium">{booking.numberofguests || 1}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-slate-500">Booking Type</p>
+                      <p className="text-neutral-900 dark:text-white font-medium">{booking.bookingtype || 'Regular'}</p>
+                    </div>
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-slate-500">Total Amount</p>
+                      <p className="text-neutral-900 dark:text-white font-bold text-lg">{formatCurrency(booking.totalamount)}</p>
+                    </div>
+                  </div>
+
+                  {booking.purpose && (
+                    <div className="mt-4 pt-4 border-t border-neutral-200 dark:border-slate-700">
+                      <p className="text-sm text-neutral-500 dark:text-slate-500 mb-1">Purpose of Visit</p>
+                      <p className="text-neutral-900 dark:text-white">{booking.purpose}</p>
+                    </div>
+                  )}
+
+                  {booking.specialrequests && (
+                    <div className="mt-4 p-3 bg-neutral-100 dark:bg-slate-800/50 rounded-lg">
+                      <p className="text-sm text-neutral-500 dark:text-slate-500 mb-1">Special Requests</p>
+                      <p className="text-neutral-700 dark:text-slate-300">{booking.specialrequests}</p>
+                    </div>
+                  )}
+                </>
               )}
             </CardContent>
           </Card>
@@ -478,6 +777,155 @@ const BookingDetailPage: React.FC = () => {
               </CardContent>
             </Card>
           )}
+
+          {/* Room Assignment */}
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+                  <Icons.DoorOpen className="w-5 h-5 text-amber-500" />
+                  Room Assignment
+                </h3>
+                {isEditable && (
+                  <Button variant="ghost" size="sm" onClick={openRoomPicker}>
+                    <Icons.Plus className="w-4 h-4 mr-1" />
+                    Assign Room
+                  </Button>
+                )}
+              </div>
+
+              {assignedRooms.length === 0 ? (
+                <div className="text-center py-6 text-neutral-400 dark:text-slate-500">
+                  <Icons.DoorClosed className="w-10 h-10 mx-auto mb-2 opacity-40" />
+                  <p className="text-sm">No rooms assigned yet</p>
+                  {isEditable && (
+                    <Button variant="ghost" size="sm" className="mt-2 text-amber-600 dark:text-amber-400" onClick={openRoomPicker}>
+                      Assign a room
+                    </Button>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {assignedRooms.map((room) => (
+                    <div
+                      key={room.roomId}
+                      className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-slate-800/50 rounded-lg border border-neutral-200 dark:border-slate-700"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
+                          <span className="text-amber-600 dark:text-amber-400 font-bold text-sm">{room.roomNumber}</span>
+                        </div>
+                        <div>
+                          <p className="text-neutral-900 dark:text-white font-medium text-sm">
+                            {room.roomTypeName || 'Room'} {room.roomNumber}
+                          </p>
+                          <p className="text-neutral-500 dark:text-slate-400 text-xs">
+                            {room.hostelName}{room.floor ? ` · Floor ${room.floor}` : ''}{room.block ? ` · ${room.block}` : ''} · {room.bedCount} bed{room.bedCount !== 1 ? 's' : ''}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-neutral-900 dark:text-white font-medium text-sm">
+                          {formatCurrency(room.dailyRate)}/night
+                        </span>
+                        {isEditable && (
+                          <button
+                            onClick={() => handleRemoveRoom(room.roomId)}
+                            disabled={removingRoom === room.roomId}
+                            className="p-1 text-neutral-400 hover:text-red-500 dark:text-slate-500 dark:hover:text-red-400 transition-colors"
+                            title="Remove room"
+                          >
+                            {removingRoom === room.roomId ? (
+                              <Spinner size="sm" />
+                            ) : (
+                              <Icons.X className="w-4 h-4" />
+                            )}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  <div className="flex justify-between text-sm pt-2 border-t border-neutral-200 dark:border-slate-700">
+                    <span className="text-neutral-500 dark:text-slate-400">
+                      {assignedRooms.length} room{assignedRooms.length !== 1 ? 's' : ''} · {nights} night{nights !== 1 ? 's' : ''}
+                    </span>
+                    <span className="text-neutral-900 dark:text-white font-bold">
+                      Total: {formatCurrency(assignedRooms.reduce((sum, r) => sum + (r.totalAmount || 0), 0))}
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Room Picker Modal */}
+              {showRoomPicker && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" onClick={() => setShowRoomPicker(false)}>
+                  <div
+                    className="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-neutral-200 dark:border-slate-700 w-full max-w-lg mx-4 max-h-[80vh] flex flex-col"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="flex items-center justify-between p-4 border-b border-neutral-200 dark:border-slate-700">
+                      <h4 className="text-lg font-semibold text-neutral-900 dark:text-white">Select Room to Assign</h4>
+                      <button onClick={() => setShowRoomPicker(false)} className="p-1 text-neutral-400 hover:text-neutral-600 dark:text-slate-500 dark:hover:text-slate-300">
+                        <Icons.X className="w-5 h-5" />
+                      </button>
+                    </div>
+                    <div className="p-4 border-b border-neutral-200 dark:border-slate-700">
+                      <p className="text-sm text-neutral-500 dark:text-slate-400">
+                        Available rooms for {formatDate(booking.checkindate)} — {formatDate(booking.checkoutdate)} ({nights} night{nights !== 1 ? 's' : ''})
+                      </p>
+                    </div>
+                    <div className="flex-1 overflow-y-auto p-4">
+                      {roomsLoading ? (
+                        <div className="flex justify-center py-8">
+                          <Spinner size="md" />
+                        </div>
+                      ) : availableRooms.length === 0 ? (
+                        <div className="text-center py-8 text-neutral-400 dark:text-slate-500">
+                          <Icons.SearchX className="w-10 h-10 mx-auto mb-2 opacity-40" />
+                          <p className="text-sm">No available rooms found</p>
+                        </div>
+                      ) : (
+                        <div className="space-y-2">
+                          {availableRooms.map((room) => (
+                            <button
+                              key={room.id}
+                              onClick={() => handleAssignRoom(room.id)}
+                              disabled={assigningRoom === room.id}
+                              className="w-full flex items-center justify-between p-3 rounded-lg border border-neutral-200 dark:border-slate-700 hover:border-amber-500 dark:hover:border-amber-500 hover:bg-amber-50 dark:hover:bg-amber-500/5 transition-colors text-left disabled:opacity-50"
+                            >
+                              <div className="flex items-center gap-3">
+                                <div className="w-12 h-12 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center">
+                                  <span className="text-emerald-600 dark:text-emerald-400 font-bold text-sm">{room.roomNumber}</span>
+                                </div>
+                                <div>
+                                  <p className="text-neutral-900 dark:text-white font-medium text-sm">
+                                    Room {room.roomNumber}
+                                  </p>
+                                  <p className="text-neutral-500 dark:text-slate-400 text-xs">
+                                    Floor {room.floor || '-'} · {room.bedCount} bed{room.bedCount !== 1 ? 's' : ''} · {room.availableBeds} available
+                                  </p>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span className="text-neutral-900 dark:text-white font-medium text-sm">
+                                  {formatCurrency(room.dailyRate)}/night
+                                </span>
+                                {assigningRoom === room.id ? (
+                                  <Spinner size="sm" />
+                                ) : (
+                                  <Icons.Plus className="w-4 h-4 text-amber-500" />
+                                )}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         {/* Sidebar */}
@@ -504,6 +952,43 @@ const BookingDetailPage: React.FC = () => {
                     Reject Booking
                   </Button>
                 </div>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Check-in / Check-out Actions */}
+          {isAdmin && (booking.status === 'Confirmed' || booking.status === 'PaymentPending') && (
+            <Card>
+              <CardContent className="p-6">
+                <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">Guest Arrival</h3>
+                <Button
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white"
+                  onClick={handleCheckIn}
+                >
+                  <Icons.LogIn className="w-4 h-4 mr-2" />
+                  Check In Guest
+                </Button>
+                <p className="text-xs text-neutral-400 dark:text-slate-500 mt-2 text-center">
+                  All approvals are complete. Mark guest as checked in.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
+          {isAdmin && (booking.status === 'CheckedIn' || booking.status === 'Checked In') && (
+            <Card>
+              <CardContent className="p-6">
+                <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">Guest Departure</h3>
+                <Button
+                  className="w-full bg-indigo-600 hover:bg-indigo-700 text-white"
+                  onClick={handleCheckOut}
+                >
+                  <Icons.LogOut className="w-4 h-4 mr-2" />
+                  Check Out Guest
+                </Button>
+                <p className="text-xs text-neutral-400 dark:text-slate-500 mt-2 text-center">
+                  Mark guest as checked out and complete the stay.
+                </p>
               </CardContent>
             </Card>
           )}
