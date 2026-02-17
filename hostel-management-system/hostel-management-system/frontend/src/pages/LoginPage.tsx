@@ -258,7 +258,6 @@ const LoginPage: React.FC = () => {
             </p>
             <div className="grid grid-cols-4 gap-2">
               {[
-                { role: 'Super Admin', email: 'superadmin@hostels.in', password: 'SuperAdmin@123', icon: Icons.ShieldAlert, color: 'bg-purple-700', desc: 'Platform admin' },
                 { role: 'Tenant Admin', email: 'admin@nitc.ac.in', password: 'Admin@123', icon: Icons.Building, color: 'bg-indigo-600', desc: 'Tenant management' },
                 { role: 'Admin', email: 'hosteladmin@nitc.ac.in', password: 'Admin@123', icon: Icons.Shield, color: 'bg-red-500', desc: 'Full access' },
                 { role: 'Warden', email: 'warden@nitc.ac.in', password: 'Warden@123', icon: Icons.CheckCircle, color: 'bg-amber-500', desc: 'Hostel management' },
