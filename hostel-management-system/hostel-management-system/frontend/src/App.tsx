@@ -24,6 +24,7 @@ const HostelEditPage = lazy(() => import('./pages/HostelEditPage'));
 const PublicBookingPage = lazy(() => import('./pages/PublicBookingPage'));
 const BookingStatusPage = lazy(() => import('./pages/BookingStatusPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const BulkBookingsPage = lazy(() => import('./pages/BulkBookingsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const UserSettingsPage = lazy(() => import('./pages/UserSettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
@@ -204,6 +205,7 @@ const App: React.FC = () => {
                 <Route path="/dashboard" element={<DashboardPage />} />
                 <Route path="/bookings" element={<BookingsPage />} />
                 <Route path="/bookings/new" element={<NewBookingPage />} />
+                <Route path="/bookings/bulk" element={<BulkBookingsPage />} />
                 <Route path="/bookings/:id" element={<BookingDetailPage />} />
                 <Route path="/approvals" element={<ApprovalsPage />} />
                 <Route path="/rooms" element={<RoomsPage />} />

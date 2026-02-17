@@ -256,9 +256,9 @@ const BookingsPage: React.FC = () => {
         description={hostelName ? `Manage bookings for ${hostelName}` : "Manage all guest bookings and reservations"}
         actions={
           <div className="flex items-center gap-3">
-            <Button variant="outline" className="gap-2">
-              <Icons.Download className="w-4 h-4" />
-              Export
+            <Button variant="outline" className="gap-2" onClick={() => navigate('/bookings/bulk')}>
+              <Icons.Users className="w-4 h-4" />
+              Bulk Booking
             </Button>
             <Button className="gap-2" onClick={() => navigate('/newbooking')}>
               <Icons.Plus className="w-4 h-4" />

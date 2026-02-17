@@ -16,7 +16,7 @@
 | 10 | Update Room Availability Status | **YES** | PUT /api/rooms/:id | RoomsPage edit | Admin can edit room status, beds, rate |
 | 11 | Generate Reports | **YES** | 4 endpoints + CSV export | ReportsPage wired to APIs | Dashboard, occupancy, revenue trend, departments, CSV export dropdown |
 | 12 | User Management (Add/Remove Staff) | **API ONLY** | Full CRUD endpoints | Employees page blocked for HOSTEL_ADMIN | Frontend restricts to SUPER_ADMIN/TENANT_ADMIN only |
-| 13 | Bulk Bookings | **API ONLY** | POST /api/bookings/bulk | No UI | Endpoint works but no frontend page |
+| 13 | Bulk Bookings | **YES** | POST /api/bookings/bulk | BulkBookingsPage with CSV import | Multi-guest form, CSV paste, results table |
 
 ---
 
@@ -73,10 +73,14 @@
 - **Backend**: All CRUD endpoints exist and work, just need frontend access
 - **Priority**: High
 
-### 13. Bulk Bookings (UI)
-- **What's needed**: Bulk booking page/modal with CSV upload or multi-guest form
-- **Backend**: `POST /api/bookings/bulk` already works
-- **Priority**: Medium
+### 13. Bulk Bookings (UI) — DONE
+- **Implemented**:
+  - `/bookings/bulk` page with multi-guest form (add/remove rows dynamically)
+  - CSV paste mode: paste CSV text, parse into guest rows with Name, Email, Phone, ID Type, ID Number
+  - Hostel dropdown, date range, purpose, invited-by fields
+  - Validation: checks all required fields, valid emails, at least one guest
+  - Success results table showing guest names, emails, and booking numbers
+  - "Bulk Booking" button on BookingsPage header navigates to this page
 
 ---
 
@@ -200,7 +204,7 @@
 | Modify Booking UI | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
 | Assign Room to Booking | ✅ | ✅ | ✅ | ✅ | **Production Ready** (POST assign-room, DELETE rooms/:id, GET rooms) |
 | User Mgmt for HOSTEL_ADMIN | ✅ | ✅ | ❌ | ❌ | **Backend Ready, UI Blocked** |
-| Bulk Bookings UI | ✅ | ✅ | ❌ | ❌ | **Backend Ready, No UI** |
+| Bulk Bookings UI | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
 | Backend RBAC | ❌ | ❌ | — | — | **Not Implemented (Security Gap)** |
 
 **Critical Priority:**
