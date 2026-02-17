@@ -2257,14 +2257,14 @@ app.post(['/api/auth/login', '/api/v1/auth/login'], async (req, res) => {
     }
 
     const rolesResult = await pool.query(
-      `SELECT r.rolename
+      `SELECT r.rolecode
        FROM userroles ur
        JOIN roles r ON ur.roleid = r.roleid
        WHERE ur.userid = $1`,
       [user.userid]
     );
 
-    const roles = rolesResult.rows.map(r => r.rolename.toUpperCase().replace(/\s+/g, '_'));
+    const roles = rolesResult.rows.map(r => r.rolecode);
     const finalRoles = roles.length > 0 ? roles : ['STAFF'];
 
     const jwtPayload = {
@@ -2328,9 +2328,9 @@ app.post('/api/auth/refresh', async (req, res) => {
     if (user.rows.length === 0) return res.status(401).json({ success: false, message: 'User not found' });
     const u = user.rows[0];
     const rolesResult = await pool.query(
-      `SELECT r.rolename FROM userroles ur JOIN roles r ON ur.roleid = r.roleid WHERE ur.userid = $1`, [u.userid]
+      `SELECT r.rolecode FROM userroles ur JOIN roles r ON ur.roleid = r.roleid WHERE ur.userid = $1`, [u.userid]
     );
-    const roles = rolesResult.rows.map((r: any) => r.rolename.toUpperCase().replace(/\s+/g, '_'));
+    const roles = rolesResult.rows.map((r: any) => r.rolecode);
     const payload = { sub: u.userid, email: u.email, roles: roles.length ? roles : ['STAFF'], tenant_id: u.tenantid, hostel_id: u.hostelid || undefined, org_code: 'nitc' };
     res.json({ success: true, data: { accessToken: signAccessToken(payload), refreshToken: signRefreshToken(payload), expiresAt: new Date(Date.now() + 24*60*60*1000).toISOString() } });
   } catch (error) { console.error('Token refresh error:', error); res.status(500).json({ success: false, message: 'Token refresh failed' }); }
@@ -2372,13 +2372,13 @@ app.get('/api/auth/profile', async (req, res) => {
     );
     if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'User not found' });
     const u = result.rows[0];
-    const rolesResult = await pool.query('SELECT r.rolename, r.rolecode FROM userroles ur JOIN roles r ON ur.roleid = r.roleid WHERE ur.userid = $1', [u.userid]);
+    const rolesResult = await pool.query('SELECT r.rolecode FROM userroles ur JOIN roles r ON ur.roleid = r.roleid WHERE ur.userid = $1', [u.userid]);
     res.json({ success: true, data: {
       id: u.userid, email: u.email, firstName: u.firstname, lastName: u.lastname,
       displayName: `${u.firstname || ''} ${u.lastname || ''}`.trim(), phone: u.phone,
       department: u.department, designation: u.designation, profileImageUrl: u.profileimageurl,
       hostelId: u.hostelid, hostelName: u.hostelname, isActive: u.isactive, createdAt: u.createdat,
-      roles: rolesResult.rows.map((r: any) => r.rolename.toUpperCase().replace(/\s+/g, '_')),
+      roles: rolesResult.rows.map((r: any) => r.rolecode),
     }});
   } catch (error) { console.error('Get profile error:', error); res.status(500).json({ success: false, message: 'Failed to get profile' }); }
 });
