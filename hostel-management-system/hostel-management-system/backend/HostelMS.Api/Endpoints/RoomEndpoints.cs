@@ -6,6 +6,8 @@ using HostelMS.Api.Models;
 using HostelMS.Api.Models.Requests;
 using HostelMS.Api.Extensions;
 using HostelMS.Api.Services;
+using ClosedXML.Excel;
+using System.Data.Common;
 
 namespace HostelMS.Api.Endpoints;
 
@@ -234,6 +236,226 @@ public static class RoomEndpoints
 
             return Results.Created($"/api/v1/rooms/types/{roomType.Id}", ApiResponse<object>.Ok(roomType.ToDto()));
         });
+
+        // GET /api/v1/rooms/export — Download all rooms as xlsx (same format as Hostel-Room-Collection.xlsx)
+        group.MapGet("/export", async (HostelDbContext db) =>
+        {
+            var conn = db.Database.GetDbConnection();
+            await conn.OpenAsync();
+
+            try
+            {
+                // Same query as generate-room-collection-sheet.mjs
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = @"
+                    SELECT h.hostelname, h.hostelcode, h.hostelid,
+                           b.buildingname, b.buildingcode, b.buildingid,
+                           hf.floorname, r.floornumber,
+                           r.roomnumber, r.roomcategory, r.bedcount, r.dailyrate, r.status
+                    FROM rooms r
+                    JOIN hostels h ON r.hostelid = h.hostelid
+                    LEFT JOIN buildings b ON r.buildingid = b.buildingid
+                    LEFT JOIN hostelfloors hf ON hf.buildingid = r.buildingid AND hf.floornumber = r.floornumber
+                    ORDER BY h.hostelname, b.buildingname, r.floornumber, r.roomnumber";
+
+                using var reader = await cmd.ExecuteReaderAsync();
+                var rows = new List<Dictionary<string, object?>>();
+                while (await reader.ReadAsync())
+                {
+                    rows.Add(new Dictionary<string, object?>
+                    {
+                        ["hostelname"] = reader.IsDBNull(reader.GetOrdinal("hostelname")) ? null : reader.GetString(reader.GetOrdinal("hostelname")),
+                        ["hostelcode"] = reader.IsDBNull(reader.GetOrdinal("hostelcode")) ? null : reader.GetString(reader.GetOrdinal("hostelcode")),
+                        ["buildingname"] = reader.IsDBNull(reader.GetOrdinal("buildingname")) ? null : reader.GetString(reader.GetOrdinal("buildingname")),
+                        ["floorname"] = reader.IsDBNull(reader.GetOrdinal("floorname")) ? null : reader.GetString(reader.GetOrdinal("floorname")),
+                        ["floornumber"] = reader.IsDBNull(reader.GetOrdinal("floornumber")) ? (int?)null : reader.GetInt32(reader.GetOrdinal("floornumber")),
+                        ["roomnumber"] = reader.IsDBNull(reader.GetOrdinal("roomnumber")) ? null : reader.GetString(reader.GetOrdinal("roomnumber")),
+                        ["bedcount"] = reader.IsDBNull(reader.GetOrdinal("bedcount")) ? (int?)null : reader.GetInt32(reader.GetOrdinal("bedcount")),
+                        ["dailyrate"] = reader.IsDBNull(reader.GetOrdinal("dailyrate")) ? (decimal?)null : reader.GetDecimal(reader.GetOrdinal("dailyrate")),
+                        ["status"] = reader.IsDBNull(reader.GetOrdinal("status")) ? null : reader.GetString(reader.GetOrdinal("status")),
+                    });
+                }
+
+                // Group by hostel
+                var byHostel = rows.GroupBy(r => r["hostelname"]?.ToString() ?? "Unknown")
+                    .OrderBy(g => g.Key)
+                    .ToDictionary(g => g.Key, g => new {
+                        Code = g.First()["hostelcode"]?.ToString() ?? "",
+                        Rooms = g.ToList()
+                    });
+
+                const string defaultAmenities = "Wi-Fi, Bed, Mattress, Pillow, Study Table, Chair, Cupboard, Fan, Tubelight, Power Socket, Mirror, Dustbin";
+
+                var campusMap = new Dictionary<string, string>
+                {
+                    ["A-HOSTEL"] = "Central", ["B-HOSTEL"] = "Central", ["C-HOSTEL"] = "Central",
+                    ["D-HOSTEL"] = "Central", ["E-HOSTEL"] = "Central", ["F-HOSTEL"] = "Central",
+                    ["GH"] = "Central", ["ATITHI"] = "Central", ["PGI"] = "Central", ["PGII"] = "Central",
+                    ["PG-I"] = "Central", ["PG-II"] = "Central", ["RSH"] = "Central", ["GHL"] = "Central",
+                    ["MBH1"] = "West", ["MBH2"] = "West", ["MBH-1"] = "West", ["MBH-2"] = "West",
+                    ["LH"] = "West Ladies", ["MHL"] = "West Ladies", ["MBA"] = "West Ladies", ["MBA-HOSTEL"] = "West Ladies",
+                };
+
+                using var workbook = new XLWorkbook();
+
+                // ── Main summary sheet ──
+                var mainSheet = workbook.Worksheets.Add("Main");
+                mainSheet.Cell(1, 1).Value = "NITC Hostels - Room Data Collection Sheet";
+                mainSheet.Cell(1, 1).Style.Font.Bold = true;
+                mainSheet.Cell(1, 1).Style.Font.FontSize = 14;
+                mainSheet.Range(1, 1, 1, 6).Merge();
+
+                mainSheet.Cell(3, 1).Value = "Instructions:";
+                mainSheet.Cell(3, 1).Style.Font.Bold = true;
+                mainSheet.Cell(4, 1).Value = "1. Each hostel has its own tab — click the tab at the bottom to navigate";
+                mainSheet.Cell(5, 1).Value = "2. For each room, fill in: Room Type, Daily Rate (₹), and Amenities";
+                mainSheet.Cell(6, 1).Value = "3. Room Types: Single / Double / Triple / Four-Seated / Suite / Dormitory / Attached AC / Attached Non-AC";
+                mainSheet.Cell(7, 1).Value = "4. Amenities: Default amenities are pre-filled. Add/remove as needed (comma-separated)";
+                mainSheet.Cell(8, 1).Value = "5. Common: " + defaultAmenities;
+                mainSheet.Cell(9, 1).Value = "6. Additional: AC, Geyser, Attached Bathroom, Balcony, TV, Refrigerator, Washing Machine, Water Purifier";
+
+                var mainHeaders = new[] { "Hostel Name", "Code", "Campus", "Total Rooms", "Rooms Filled", "Status" };
+                for (int i = 0; i < mainHeaders.Length; i++)
+                {
+                    mainSheet.Cell(11, i + 1).Value = mainHeaders[i];
+                    mainSheet.Cell(11, i + 1).Style.Font.Bold = true;
+                    mainSheet.Cell(11, i + 1).Style.Fill.BackgroundColor = XLColor.LightGray;
+                }
+
+                int mainRow = 12;
+                foreach (var (hostelName, data) in byHostel)
+                {
+                    mainSheet.Cell(mainRow, 1).Value = hostelName;
+                    mainSheet.Cell(mainRow, 2).Value = data.Code;
+                    mainSheet.Cell(mainRow, 3).Value = campusMap.GetValueOrDefault(data.Code, "");
+                    mainSheet.Cell(mainRow, 4).Value = data.Rooms.Count;
+                    mainSheet.Cell(mainRow, 6).Value = "Pending";
+                    mainRow++;
+                }
+
+                mainSheet.Column(1).Width = 30;
+                mainSheet.Column(2).Width = 14;
+                mainSheet.Column(3).Width = 14;
+                mainSheet.Column(4).Width = 14;
+                mainSheet.Column(5).Width = 14;
+                mainSheet.Column(6).Width = 12;
+
+                // ── Per-hostel sheets ──
+                foreach (var (hostelName, data) in byHostel)
+                {
+                    // Sheet name max 31 chars, strip invalid chars
+                    var sheetName = hostelName.Length > 31 ? hostelName[..31] : hostelName;
+                    sheetName = sheetName.Replace("/", "-").Replace("\\", "-").Replace("*", "").Replace("?", "").Replace("[", "").Replace("]", "");
+
+                    var ws = workbook.Worksheets.Add(sheetName);
+
+                    // Header rows
+                    ws.Cell(1, 1).Value = hostelName;
+                    ws.Cell(1, 1).Style.Font.Bold = true;
+                    ws.Cell(1, 1).Style.Font.FontSize = 14;
+                    ws.Range(1, 1, 1, 5).Merge();
+
+                    ws.Cell(2, 1).Value = $"Code: {data.Code}";
+                    ws.Cell(2, 4).Value = $"Total Rooms: {data.Rooms.Count}";
+
+                    ws.Cell(4, 1).Value = "Fill in the yellow columns (Room Type, Daily Rate, Amenities) for each room.";
+                    ws.Cell(4, 1).Style.Font.Italic = true;
+                    ws.Range(4, 1, 4, 9).Merge();
+
+                    ws.Cell(5, 1).Value = "Room Types: Single / Double / Triple / Four-Seated / Suite / Dormitory / Attached AC / Attached Non-AC";
+                    ws.Range(5, 1, 5, 9).Merge();
+
+                    // Column headers (row 7)
+                    var colHeaders = new[] { "S.No", "Building", "Floor", "Floor No.", "Room Number", "Current Beds", "Room Type (Fill)", "Daily Rate ₹ (Fill)", "Amenities (Fill)", "Status", "Notes" };
+                    for (int i = 0; i < colHeaders.Length; i++)
+                    {
+                        ws.Cell(7, i + 1).Value = colHeaders[i];
+                        ws.Cell(7, i + 1).Style.Font.Bold = true;
+                        ws.Cell(7, i + 1).Style.Fill.BackgroundColor = XLColor.LightGray;
+                        ws.Cell(7, i + 1).Style.Border.BottomBorder = XLBorderStyleValues.Thin;
+                    }
+                    // Highlight fillable columns header
+                    for (int i = 6; i <= 8; i++) // cols G, H, I (1-indexed 7,8,9)
+                    {
+                        ws.Cell(7, i + 1).Style.Fill.BackgroundColor = XLColor.LightYellow;
+                    }
+
+                    // Group rooms by building → floor
+                    var byBuilding = data.Rooms
+                        .GroupBy(r => r["buildingname"]?.ToString() ?? hostelName)
+                        .OrderBy(g => g.Key);
+
+                    int sno = 0;
+                    int dataRow = 8;
+                    foreach (var buildingGroup in byBuilding)
+                    {
+                        var byFloor = buildingGroup
+                            .GroupBy(r => new { Floor = r["floorname"]?.ToString() ?? $"Floor {r["floornumber"] ?? 0}", Num = (int)(r["floornumber"] ?? 0) })
+                            .OrderBy(g => g.Key.Num);
+
+                        foreach (var floorGroup in byFloor)
+                        {
+                            var sortedRooms = floorGroup.OrderBy(r => r["roomnumber"]?.ToString(), StringComparer.OrdinalIgnoreCase);
+                            foreach (var rm in sortedRooms)
+                            {
+                                sno++;
+                                ws.Cell(dataRow, 1).Value = sno;
+                                ws.Cell(dataRow, 2).Value = buildingGroup.Key;
+                                ws.Cell(dataRow, 3).Value = floorGroup.Key.Floor;
+                                ws.Cell(dataRow, 4).Value = (int)(rm["floornumber"] ?? 0);
+                                ws.Cell(dataRow, 5).Value = rm["roomnumber"]?.ToString() ?? "";
+                                ws.Cell(dataRow, 6).Value = (int)(rm["bedcount"] ?? 0);
+                                // Columns G, H are empty (user fills)
+                                ws.Cell(dataRow, 9).Value = defaultAmenities; // Pre-filled amenities
+                                ws.Cell(dataRow, 10).Value = rm["status"]?.ToString() ?? "Available";
+
+                                // Yellow background for fillable cells
+                                ws.Cell(dataRow, 7).Style.Fill.BackgroundColor = XLColor.LightYellow;
+                                ws.Cell(dataRow, 8).Style.Fill.BackgroundColor = XLColor.LightYellow;
+                                ws.Cell(dataRow, 9).Style.Fill.BackgroundColor = XLColor.LightYellow;
+
+                                dataRow++;
+                            }
+                        }
+                    }
+
+                    // Footer
+                    dataRow++;
+                    ws.Cell(dataRow, 1).Value = "Total Rooms:";
+                    ws.Cell(dataRow, 1).Style.Font.Bold = true;
+                    ws.Cell(dataRow, 2).Value = sno;
+                    ws.Cell(dataRow, 2).Style.Font.Bold = true;
+
+                    // Column widths
+                    ws.Column(1).Width = 6;
+                    ws.Column(2).Width = 22;
+                    ws.Column(3).Width = 18;
+                    ws.Column(4).Width = 10;
+                    ws.Column(5).Width = 14;
+                    ws.Column(6).Width = 12;
+                    ws.Column(7).Width = 20;
+                    ws.Column(8).Width = 16;
+                    ws.Column(9).Width = 60;
+                    ws.Column(10).Width = 12;
+                    ws.Column(11).Width = 25;
+                }
+
+                // Write to memory stream
+                using var ms = new MemoryStream();
+                workbook.SaveAs(ms);
+                ms.Position = 0;
+                var bytes = ms.ToArray();
+
+                var timestamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+                return Results.File(bytes,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    $"Hostel-Room-Collection-{timestamp}.xlsx");
+            }
+            finally
+            {
+                await conn.CloseAsync();
+            }
+        }).AllowAnonymous();
 
         return group;
     }

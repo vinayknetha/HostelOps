@@ -1580,6 +1580,32 @@ const RoomsPage: React.FC = () => {
     }
   };
 
+  const [isExporting, setIsExporting] = useState(false);
+  const handleExportAll = async () => {
+    setIsExporting(true);
+    try {
+      const res = await authFetch('/api/v1/rooms/export');
+      if (!res.ok) throw new Error('Export failed');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const disposition = res.headers.get('content-disposition');
+      const filenameMatch = disposition?.match(/filename="([^"]+)"|filename=([^;\s]+)/);
+      a.download = filenameMatch?.[1] || filenameMatch?.[2] || `Hostel-Room-Collection-${new Date().toISOString().slice(0,10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      toast.success('Export downloaded successfully');
+    } catch (err) {
+      console.error('Export error:', err);
+      toast.error('Failed to export rooms');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
@@ -1615,8 +1641,8 @@ const RoomsPage: React.FC = () => {
           }
           actions={
             <div className="flex items-center gap-3">
-              <Button variant="outline" leftIcon={<Icons.Download className="w-4 h-4" />}>
-                Export
+              <Button variant="outline" leftIcon={<Icons.Download className="w-4 h-4" />} onClick={handleExportAll} disabled={isExporting}>
+                {isExporting ? 'Exporting...' : 'Export'}
               </Button>
               <Button variant="primary" leftIcon={<Icons.Plus className="w-4 h-4" />} onClick={() => setShowAddRoom(true)}>
                 Add Room
@@ -1907,8 +1933,8 @@ const RoomsPage: React.FC = () => {
         description="Select a hostel to view and manage its rooms"
         actions={
           <div className="flex items-center gap-3">
-            <Button variant="outline" leftIcon={<Icons.Download className="w-4 h-4" />}>
-              Export All
+            <Button variant="outline" leftIcon={<Icons.Download className="w-4 h-4" />} onClick={handleExportAll} disabled={isExporting}>
+              {isExporting ? 'Exporting...' : 'Export All'}
             </Button>
             <Button variant="primary" leftIcon={<Icons.Plus className="w-4 h-4" />} onClick={() => toast('Select a hostel first, then add rooms from within it.', { icon: '👆' })}>
               Add Room
