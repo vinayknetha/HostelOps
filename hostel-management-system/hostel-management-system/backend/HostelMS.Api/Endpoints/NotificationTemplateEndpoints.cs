@@ -20,6 +20,18 @@ public static class NotificationTemplateEndpoints
                 .OrderBy(t => t.TemplateCode)
                 .ToListAsync();
 
+            if (templates.Count == 0)
+            {
+                var defaults = BuildDefaultTemplates(tenantId);
+                db.NotificationTemplates.AddRange(defaults);
+                await db.SaveChangesAsync();
+
+                templates = await db.NotificationTemplates
+                    .Where(t => t.TenantId == tenantId)
+                    .OrderBy(t => t.TemplateCode)
+                    .ToListAsync();
+            }
+
             var result = templates.Select(t => new
             {
                 id = t.Id,
@@ -126,6 +138,63 @@ public static class NotificationTemplateEndpoints
         });
 
         return group;
+    }
+
+    private static List<NotificationTemplate> BuildDefaultTemplates(Guid tenantId)
+    {
+        return
+        [
+            new NotificationTemplate
+            {
+                TenantId = tenantId,
+                TemplateCode = "BOOKING_CREATED",
+                Name = "Booking Created",
+                Channel = Enums.NotificationChannel.Email,
+                Subject = "Booking Confirmation - {{BookingNumber}}",
+                Body = "<h2>Booking Created</h2><p>Dear {{GuestName}}, your booking {{BookingNumber}} has been created.</p>",
+                IsActive = true
+            },
+            new NotificationTemplate
+            {
+                TenantId = tenantId,
+                TemplateCode = "BOOKING_APPROVED",
+                Name = "Booking Approved",
+                Channel = Enums.NotificationChannel.Email,
+                Subject = "Booking Approved - {{BookingNumber}}",
+                Body = "<h2>Booking Approved</h2><p>Dear {{GuestName}}, your booking {{BookingNumber}} has been approved.</p>",
+                IsActive = true
+            },
+            new NotificationTemplate
+            {
+                TenantId = tenantId,
+                TemplateCode = "PAYMENT_RECEIVED",
+                Name = "Payment Received",
+                Channel = Enums.NotificationChannel.Email,
+                Subject = "Payment Confirmation - {{PaymentNumber}}",
+                Body = "<h2>Payment Received</h2><p>We received ₹{{Amount}} for booking {{BookingNumber}}.</p>",
+                IsActive = true
+            },
+            new NotificationTemplate
+            {
+                TenantId = tenantId,
+                TemplateCode = "BOOKING_SMS",
+                Name = "Booking SMS",
+                Channel = Enums.NotificationChannel.SMS,
+                Subject = null,
+                Body = "Your booking {{BookingNumber}} at NITC Guest House is confirmed.",
+                IsActive = true
+            },
+            new NotificationTemplate
+            {
+                TenantId = tenantId,
+                TemplateCode = "APPROVAL_PENDING",
+                Name = "Approval Pending",
+                Channel = Enums.NotificationChannel.InApp,
+                Subject = "Approval Required",
+                Body = "Booking {{BookingNumber}} requires your approval.",
+                IsActive = true
+            }
+        ];
     }
 }
 
