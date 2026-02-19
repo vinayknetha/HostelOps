@@ -249,6 +249,98 @@ public static class HostelEndpoints
             return Results.Ok(ApiResponse<object>.Ok("Floor deleted"));
         });
 
+        // GET /api/v1/hostels/{id}/buildings-with-floors — Buildings + nested floors
+        group.MapGet("/{id:guid}/buildings-with-floors", async (Guid id, HostelDbContext db) =>
+        {
+            var hostel = await db.Hostels.FindAsync(id);
+            if (hostel is null) return Results.NotFound(ApiResponse<object>.Error("Hostel not found"));
+
+            using var conn = db.Database.GetDbConnection();
+            await conn.OpenAsync();
+
+            // Query buildings
+            var buildings = new List<Dictionary<string, object?>>();
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+                    SELECT b.*,
+                        COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.buildingid = b.buildingid AND r.isactive = true), 0) AS totalrooms,
+                        COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.buildingid = b.buildingid AND r.isactive = true), 0) AS totalbeds
+                    FROM buildings b
+                    WHERE b.hostelid = @hostelId AND b.isactive = true
+                    ORDER BY b.displayorder, b.buildingname";
+                var p1 = cmd.CreateParameter(); p1.ParameterName = "@hostelId"; p1.Value = id; cmd.Parameters.Add(p1);
+
+                using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    var row = new Dictionary<string, object?>();
+                    for (int i = 0; i < reader.FieldCount; i++)
+                        row[reader.GetName(i)] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                    buildings.Add(row);
+                }
+            }
+
+            // Query floors
+            var floorsByBuilding = new Dictionary<string, List<object>>();
+            using (var cmd = conn.CreateCommand())
+            {
+                cmd.CommandText = @"
+                    SELECT f.*,
+                        COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.buildingid = f.buildingid AND r.floornumber = f.floornumber AND r.isactive = true), 0) AS actual_roomcount,
+                        COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.buildingid = f.buildingid AND r.floornumber = f.floornumber AND r.isactive = true), 0) AS actual_bedcount
+                    FROM hostelfloors f
+                    JOIN buildings b ON f.buildingid = b.buildingid
+                    WHERE f.hostelid = @hostelId AND f.isactive = true
+                    ORDER BY f.displayorder, f.floornumber";
+                var p1 = cmd.CreateParameter(); p1.ParameterName = "@hostelId"; p1.Value = id; cmd.Parameters.Add(p1);
+
+                using var reader = await cmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    var bid = reader["buildingid"]?.ToString() ?? "";
+                    if (!floorsByBuilding.ContainsKey(bid))
+                        floorsByBuilding[bid] = new List<object>();
+                    floorsByBuilding[bid].Add(new
+                    {
+                        id = reader["id"],
+                        buildingId = reader["buildingid"],
+                        floorNumber = Convert.ToInt32(reader["floornumber"]),
+                        floorName = reader["floorname"]?.ToString() ?? "",
+                        roomCount = Convert.ToInt32(reader["actual_roomcount"]),
+                        bedCount = Convert.ToInt32(reader["actual_bedcount"]),
+                        displayOrder = Convert.ToInt32(reader["displayorder"]),
+                        isActive = Convert.ToBoolean(reader["isactive"])
+                    });
+                }
+            }
+
+            var result = buildings.Select(b =>
+            {
+                var bid = b.GetValueOrDefault("buildingid")?.ToString() ?? "";
+                var floors = floorsByBuilding.GetValueOrDefault(bid, new List<object>());
+                return new
+                {
+                    id = b.GetValueOrDefault("buildingid"),
+                    hostelId = b.GetValueOrDefault("hostelid"),
+                    buildingName = b.GetValueOrDefault("buildingname")?.ToString() ?? "",
+                    buildingCode = b.GetValueOrDefault("buildingcode")?.ToString() ?? "",
+                    description = b.GetValueOrDefault("description")?.ToString(),
+                    buildingType = b.GetValueOrDefault("buildingtype")?.ToString(),
+                    yearEstablished = b.GetValueOrDefault("yearestablished"),
+                    totalRooms = Convert.ToInt32(b.GetValueOrDefault("totalrooms") ?? 0),
+                    totalBeds = Convert.ToInt32(b.GetValueOrDefault("totalbeds") ?? 0),
+                    roomTypeInfo = b.GetValueOrDefault("roomtypeinfo")?.ToString() ?? "",
+                    floorCount = floors.Count,
+                    displayOrder = Convert.ToInt32(b.GetValueOrDefault("displayorder") ?? 0),
+                    isActive = Convert.ToBoolean(b.GetValueOrDefault("isactive") ?? true),
+                    floors
+                };
+            }).ToList();
+
+            return Results.Ok(ApiResponse<object>.Ok(result));
+        }).AllowAnonymous();
+
         // GET /api/v1/hostels/{id}/gallery - Get gallery images for a hostel
         group.MapGet("/{id}/gallery", async (string id, HostelDbContext db) =>
         {

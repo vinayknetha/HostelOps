@@ -4373,7 +4373,7 @@ app.patch('/api/notifications/mark-all-read', async (req, res) => {
   }
 });
 
-app.get('/api/notification-templates', requireRole(...ADMIN), async (req, res) => {
+app.get('/api/notification-templates', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT 
@@ -4394,7 +4394,7 @@ app.get('/api/notification-templates', requireRole(...ADMIN), async (req, res) =
   }
 });
 
-app.put('/api/notification-templates/:id', requireRole(...ADMIN), async (req, res) => {
+app.put('/api/notification-templates/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const { name, subject, body, active } = req.body;
     const result = await pool.query(`
