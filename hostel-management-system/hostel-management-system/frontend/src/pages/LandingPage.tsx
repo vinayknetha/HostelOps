@@ -516,10 +516,8 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
                   <input
                     type="text"
                     value={eventName}
-                          onChange={(e) => updateGuest(guest.id, 'phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
+                    onChange={(e) => setEventName(e.target.value)}
                     required
-                          inputMode="numeric"
-                          maxLength={10}
                     placeholder="e.g., International Conference on AI 2026"
                     className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none"
                   />
