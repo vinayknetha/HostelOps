@@ -483,6 +483,14 @@ const PublicBookingPage: React.FC = () => {
   const [bookingNumber, setBookingNumber] = useState<string>('');
 
   const handleSubmitBooking = async () => {
+    if (!selectedHostel || !selectedRoom || !checkInDate || !checkOutDate) {
+      alert('Please select hostel, room, and valid check-in/check-out dates.');
+      return;
+    }
+    if (nights <= 0) {
+      alert('Check-out date must be after check-in date.');
+      return;
+    }
     if (!validateStep2()) return;
 
     setIsSubmitting(true);

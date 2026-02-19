@@ -27,6 +27,9 @@ interface CreatedBooking {
   bookingNumber: string;
 }
 
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phoneRegex = /^\d{10}$/;
+
 const emptyGuest = (id: number): GuestRow => ({
   id, name: '', email: '', phone: '', idType: '', idNumber: '',
 });
@@ -129,7 +132,8 @@ const BulkBookingsPage: React.FC = () => {
     if (validGuests.length === 0) return 'At least one guest with name and email is required';
 
     for (const g of validGuests) {
-      if (!g.email.includes('@')) return `Invalid email for ${g.name}: ${g.email}`;
+      if (!emailRegex.test(g.email.trim())) return `Invalid email for ${g.name}: ${g.email}`;
+      if (g.phone.trim() && !phoneRegex.test(g.phone.trim())) return `Phone must be 10 digits for ${g.name}`;
     }
     return null;
   };
@@ -156,7 +160,7 @@ const BulkBookingsPage: React.FC = () => {
           guests: validGuests.map(g => ({
             name: g.name.trim(),
             email: g.email.trim(),
-            phone: g.phone.trim(),
+            phone: g.phone.trim() || null,
             idType: g.idType.trim(),
             idNumber: g.idNumber.trim(),
           })),
@@ -372,10 +376,12 @@ const BulkBookingsPage: React.FC = () => {
                     className={inputClass}
                   />
                   <input
-                    type="text"
+                    type="tel"
                     value={guest.phone}
-                    onChange={(e) => updateGuest(guest.id, 'phone', e.target.value)}
+                    onChange={(e) => updateGuest(guest.id, 'phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
                     placeholder="Phone"
+                    inputMode="numeric"
+                    maxLength={10}
                     className={inputClass}
                   />
                   <select

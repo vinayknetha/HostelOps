@@ -40,6 +40,8 @@ interface Hostel {
   hostelname: string;
 }
 
+const isValidPhone = (value: string) => /^\d{10}$/.test(value);
+
 const EmployeeDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -123,6 +125,18 @@ const EmployeeDetailPage: React.FC = () => {
   };
 
   const handleSave = async () => {
+    const firstName = formData.firstName.trim();
+    const phone = formData.phone.trim();
+
+    if (!firstName) {
+      toast.error('First name is required');
+      return;
+    }
+    if (phone && !isValidPhone(phone)) {
+      toast.error('Phone number must be exactly 10 digits');
+      return;
+    }
+
     setIsSaving(true);
     try {
       // Send empty GUID to clear hostel assignment, or the actual ID, or null to leave unchanged
@@ -133,11 +147,11 @@ const EmployeeDetailPage: React.FC = () => {
       const response = await authFetch(`/api/v1/users/${id}`, {
         method: 'PUT',
         body: JSON.stringify({
-          firstName: formData.firstName,
-          lastName: formData.lastName,
-          phone: formData.phone || null,
-          department: formData.department || null,
-          designation: formData.designation || null,
+          firstName,
+          lastName: formData.lastName.trim(),
+          phone: phone || null,
+          department: formData.department.trim() || null,
+          designation: formData.designation.trim() || null,
           assignedHostelId: hostelIdToSend,
         }),
       });
@@ -372,7 +386,8 @@ const EmployeeDetailPage: React.FC = () => {
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Phone</label>
-                    <input type="text" value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                    <input type="tel" value={formData.phone} onChange={e => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+                      inputMode="numeric" maxLength={10}
                       className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white" />
                   </div>
                   <div>

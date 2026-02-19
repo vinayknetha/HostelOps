@@ -328,19 +328,38 @@ const AddGuestModal: React.FC<{ onClose: () => void; onCreated: () => void }> = 
   const set = (field: string, value: string) => setForm(f => ({ ...f, [field]: value }));
 
   const handleSubmit = async () => {
-    if (!form.firstName.trim() || !form.email.trim() || !form.phone.trim()) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const firstName = form.firstName.trim();
+    const email = form.email.trim();
+    const phone = form.phone.trim();
+    const pinCode = form.pinCode.trim();
+
+    if (!firstName || !email || !phone) {
       toast.error('First name, email and phone are required');
       return;
     }
+    if (!emailRegex.test(email)) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    if (!/^\d{10}$/.test(phone)) {
+      toast.error('Phone number must be exactly 10 digits');
+      return;
+    }
+    if (pinCode && !/^\d{6}$/.test(pinCode)) {
+      toast.error('PIN code must be exactly 6 digits');
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await authFetch('/api/v1/guests', {
         method: 'POST',
         body: JSON.stringify({
-          firstName: form.firstName.trim(),
+          firstName,
           lastName: form.lastName.trim() || null,
-          email: form.email.trim(),
-          phone: form.phone.trim(),
+          email,
+          phone,
           gender: form.gender || null,
           organization: form.organization.trim() || null,
           designation: form.designation.trim() || null,
@@ -350,7 +369,7 @@ const AddGuestModal: React.FC<{ onClose: () => void; onCreated: () => void }> = 
           city: form.city.trim() || null,
           state: form.state.trim() || null,
           country: form.country.trim() || null,
-          pinCode: form.pinCode.trim() || null,
+          pinCode: pinCode || null,
         }),
       });
       const data = await res.json();
@@ -402,7 +421,7 @@ const AddGuestModal: React.FC<{ onClose: () => void; onCreated: () => void }> = 
             </div>
             <div>
               <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Phone *</label>
-              <input type="tel" value={form.phone} onChange={e => set('phone', e.target.value)} className={inputCls} />
+              <input type="tel" value={form.phone} onChange={e => set('phone', e.target.value.replace(/\D/g, '').slice(0, 10))} className={inputCls} inputMode="numeric" maxLength={10} />
             </div>
           </div>
           <div className="grid grid-cols-3 gap-4">
@@ -416,7 +435,7 @@ const AddGuestModal: React.FC<{ onClose: () => void; onCreated: () => void }> = 
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Organization</label>
+              <input type="text" value={form.pinCode} onChange={e => set('pinCode', e.target.value.replace(/\D/g, '').slice(0, 6))} className={inputCls} inputMode="numeric" maxLength={6} />
               <input type="text" value={form.organization} onChange={e => set('organization', e.target.value)} className={inputCls} />
             </div>
             <div>

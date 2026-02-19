@@ -63,6 +63,9 @@ interface BookingDetails {
   payment: PaymentInfo | null;
 }
 
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const bookingIdRegex = /^[A-Za-z0-9-]{4,50}$/;
+
 const BookingStatusPage: React.FC = () => {
   const { logoUrl, institutionName, tagline } = useTenantBranding();
   const [email, setEmail] = useState('');
@@ -98,12 +101,31 @@ const BookingStatusPage: React.FC = () => {
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
+    const trimmedEmail = email.trim();
+    const trimmedBookingId = bookingId.trim();
+
+    if (!trimmedEmail || !trimmedBookingId) {
+      setError('Email and booking ID are required');
+      setBooking(null);
+      return;
+    }
+    if (!emailRegex.test(trimmedEmail)) {
+      setError('Please enter a valid email address');
+      setBooking(null);
+      return;
+    }
+    if (!bookingIdRegex.test(trimmedBookingId)) {
+      setError('Booking ID format is invalid');
+      setBooking(null);
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
     setSearched(true);
 
     try {
-      const response = await fetch(`/api/v1/public/booking-status?email=${encodeURIComponent(email)}&bookingId=${encodeURIComponent(bookingId)}`);
+      const response = await fetch(`/api/v1/public/booking-status?email=${encodeURIComponent(trimmedEmail)}&bookingId=${encodeURIComponent(trimmedBookingId)}`);
       const data = await response.json();
 
       if (!response.ok) {
@@ -225,7 +247,7 @@ const BookingStatusPage: React.FC = () => {
                 <input
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => setEmail(e.target.value.trim())}
                   placeholder="Enter your email"
                   required
                   className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/40 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
@@ -236,8 +258,9 @@ const BookingStatusPage: React.FC = () => {
                 <input
                   type="text"
                   value={bookingId}
-                  onChange={(e) => setBookingId(e.target.value)}
+                  onChange={(e) => setBookingId(e.target.value.trim())}
                   placeholder="e.g., BK-2024-001"
+                  maxLength={50}
                   required
                   className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl text-white placeholder-white/40 focus:ring-2 focus:ring-amber-500 focus:border-transparent"
                 />

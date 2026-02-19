@@ -44,6 +44,9 @@ const roleColors: Record<string, string> = {
   AccountsOfficer: 'bg-teal-100 text-teal-700 dark:bg-teal-900/30 dark:text-teal-400',
 };
 
+const isValidEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+const isValidPhone = (value: string) => /^\d{10}$/.test(value);
+
 const UserDetailsModal: React.FC<{ 
   user: ExtendedUserDto | null; 
   onClose: () => void;
@@ -220,15 +223,27 @@ const EditUserModal: React.FC<{
   };
 
   const handleSave = async () => {
+    const firstName = formData.firstname.trim();
+    const phone = formData.phone.trim();
+
+    if (!firstName) {
+      toast.error('First Name is required');
+      return;
+    }
+    if (phone && !isValidPhone(phone)) {
+      toast.error('Phone number must be exactly 10 digits');
+      return;
+    }
+
     setIsSaving(true);
     try {
       const userId = user.userid || user.id;
       const payload = {
-        firstName: formData.firstname,
-        lastName: formData.lastname,
-        phone: formData.phone || null,
-        department: formData.department || null,
-        designation: formData.designation || null,
+        firstName,
+        lastName: formData.lastname.trim(),
+        phone: phone || null,
+        department: formData.department.trim() || null,
+        designation: formData.designation.trim() || null,
         assignedHostelId: formData.hostelid || null,
       };
       const response = await authFetch(`/api/v1/users/${userId}`, {
@@ -290,9 +305,11 @@ const EditUserModal: React.FC<{
           <div>
             <label className="block text-sm font-medium mb-1">Phone</label>
             <input
-              type="text"
+              type="tel"
               value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              onChange={(e) => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+              inputMode="numeric"
+              maxLength={10}
               className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
             />
           </div>
@@ -418,20 +435,33 @@ const AddUserModal: React.FC<{
   };
 
   const handleSave = async () => {
-    if (!formData.email || !formData.firstname) {
+    const email = formData.email.trim();
+    const firstName = formData.firstname.trim();
+    const phone = formData.phone.trim();
+
+    if (!email || !firstName) {
       toast.error('Email and First Name are required');
       return;
     }
+    if (!isValidEmail(email)) {
+      toast.error('Please enter a valid email address');
+      return;
+    }
+    if (phone && !isValidPhone(phone)) {
+      toast.error('Phone number must be exactly 10 digits');
+      return;
+    }
+
     setIsSaving(true);
     try {
       const payload = {
-        email: formData.email,
+        email,
         password: formData.password,
-        firstName: formData.firstname,
-        lastName: formData.lastname,
-        phone: formData.phone || null,
-        department: formData.department || null,
-        designation: formData.designation || null,
+        firstName,
+        lastName: formData.lastname.trim(),
+        phone: phone || null,
+        department: formData.department.trim() || null,
+        designation: formData.designation.trim() || null,
         assignedHostelId: formData.hostelid || null,
         roleCodes: [],
       };
@@ -505,9 +535,11 @@ const AddUserModal: React.FC<{
           <div>
             <label className="block text-sm font-medium mb-1">Phone</label>
             <input
-              type="text"
+              type="tel"
               value={formData.phone}
-              onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+              onChange={(e) => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
+              inputMode="numeric"
+              maxLength={10}
               className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700"
             />
           </div>

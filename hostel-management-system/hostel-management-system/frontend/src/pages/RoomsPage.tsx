@@ -250,6 +250,14 @@ const RoomModal: React.FC<{
       toast.error('Room number is required');
       return;
     }
+    if (!Number.isFinite(form.bedCount) || form.bedCount < 1) {
+      toast.error('Bed count must be at least 1');
+      return;
+    }
+    if (!isFacility && form.dailyRate != null && form.dailyRate < 0) {
+      toast.error('Daily rate cannot be negative');
+      return;
+    }
     setSaving(true);
     try {
       if (isCreate) {

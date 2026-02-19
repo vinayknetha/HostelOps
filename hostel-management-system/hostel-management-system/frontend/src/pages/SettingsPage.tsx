@@ -114,15 +114,24 @@ const SettingsPage: React.FC = () => {
 
   const handleSaveTemplate = async () => {
     if (!editingTemplate) return;
+
+    const name = editingTemplate.name?.trim() || '';
+    const subject = editingTemplate.subject?.trim() || '';
+    const body = editingTemplate.body?.trim() || '';
+
+    if (!name || !subject || !body) {
+      toast.error('Template name, subject, and body are required');
+      return;
+    }
     
     setIsSaving(true);
     try {
       const response = await authFetch(`/api/v1/notification-templates/${editingTemplate.id}`, {
         method: 'PUT',
         body: JSON.stringify({
-          name: editingTemplate.name,
-          subject: editingTemplate.subject,
-          body: editingTemplate.body,
+          name,
+          subject,
+          body,
           active: editingTemplate.active,
         }),
       });

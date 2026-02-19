@@ -224,18 +224,38 @@ const HostelEditPage: React.FC = () => {
   };
 
   const handleSave = async () => {
+    const code = hostel.hostelCode?.trim() || '';
+    const name = hostel.hostelName?.trim() || '';
+    const type = hostel.gender?.trim() || '';
+    const address = hostel.address?.trim() || '';
+    const contactPhone = hostel.contacts?.[0]?.phone?.trim() || '';
+    const contactEmail = hostel.contacts?.[0]?.email?.trim() || '';
+
+    if (!code || !name || !type || !address) {
+      alert('Code, Name, Type, and Address are required.');
+      return;
+    }
+    if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+      alert('Please enter a valid contact email.');
+      return;
+    }
+    if (contactPhone && !/^\d{10}$/.test(contactPhone.replace(/\D/g, ''))) {
+      alert('Contact phone must contain exactly 10 digits.');
+      return;
+    }
+
     setIsSaving(true);
     try {
       const payload = {
-        code: hostel.hostelCode,
-        name: hostel.hostelName,
+        code,
+        name,
         type: hostel.gender,
-        description: hostel.fullDescription,
-        address: hostel.address,
+        description: hostel.fullDescription?.trim(),
+        address,
         totalRooms: hostel.totalRooms,
         totalBeds: hostel.totalBeds,
-        contactPhone: hostel.contacts?.[0]?.phone,
-        contactEmail: hostel.contacts?.[0]?.email,
+        contactPhone: contactPhone || null,
+        contactEmail: contactEmail || null,
         imageUrl: hostel.heroImage,
         isActive: hostel.isActive,
         isFeatured: hostel.isFeatured,
@@ -1346,14 +1366,25 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     const notice = notices[index];
     if (!hostel.hostelId || !notice.id) return;
 
+    const title = notice.title?.trim() || '';
+    const content = notice.content?.trim() || '';
+    if (!title || !content) {
+      alert('Notice title and content are required.');
+      return;
+    }
+    if (notice.publishDate && notice.expiryDate && new Date(notice.expiryDate) < new Date(notice.publishDate)) {
+      alert('Notice expiry date cannot be before publish date.');
+      return;
+    }
+
     setIsSavingNotice(notice.id);
     try {
       await authFetch(`/api/v1/hostels/${hostel.hostelId}/notices/${notice.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          title: notice.title,
-          content: notice.content,
+          title,
+          content,
           type: notice.type,
           isPinned: notice.isPinned,
           publishDate: notice.publishDate,

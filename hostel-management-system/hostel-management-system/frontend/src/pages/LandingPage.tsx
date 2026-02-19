@@ -174,6 +174,9 @@ interface BulkBookingModalProps {
   onClose: () => void;
 }
 
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phoneRegex = /^\d{10}$/;
+
 const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) => {
   const [hostelId, setHostelId] = useState('');
   const [checkIn, setCheckIn] = useState('');
@@ -339,6 +342,41 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!hostelId) {
+      setUploadError('Please select a guest house');
+      return;
+    }
+    if (!checkIn || !checkOut) {
+      setUploadError('Check-in and check-out dates are required');
+      return;
+    }
+    if (new Date(checkOut) <= new Date(checkIn)) {
+      setUploadError('Check-out date must be after check-in date');
+      return;
+    }
+    if (!eventType.trim() || !eventName.trim() || !invitedBy.trim() || !department.trim()) {
+      setUploadError('Event Type, Event Name, Invited By, and Department are required');
+      return;
+    }
+
+    const validGuests = guests.filter(g => g.name.trim() && g.email.trim());
+    if (validGuests.length === 0) {
+      setUploadError('At least one guest with name and email is required');
+      return;
+    }
+    for (const guest of validGuests) {
+      if (!emailRegex.test(guest.email.trim())) {
+        setUploadError(`Invalid email for ${guest.name || 'guest'}`);
+        return;
+      }
+      if (guest.phone.trim() && !phoneRegex.test(guest.phone.trim())) {
+        setUploadError(`Phone must be 10 digits for ${guest.name || 'guest'}`);
+        return;
+      }
+    }
+
+    setUploadError(null);
     setIsSubmitting(true);
 
     try {
@@ -353,7 +391,14 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
           department,
           eventType,
           eventName,
-          guests
+          guests: validGuests.map(g => ({
+            ...g,
+            name: g.name.trim(),
+            email: g.email.trim(),
+            phone: g.phone.trim(),
+            idType: g.idType.trim(),
+            idNumber: g.idNumber.trim(),
+          }))
         })
       });
 
@@ -471,8 +516,10 @@ const BulkBookingModal: React.FC<BulkBookingModalProps> = ({ isOpen, onClose }) 
                   <input
                     type="text"
                     value={eventName}
-                    onChange={(e) => setEventName(e.target.value)}
+                          onChange={(e) => updateGuest(guest.id, 'phone', e.target.value.replace(/\D/g, '').slice(0, 10))}
                     required
+                          inputMode="numeric"
+                          maxLength={10}
                     placeholder="e.g., International Conference on AI 2026"
                     className="w-full bg-slate-800 border border-white/10 rounded-xl px-4 py-3 text-white placeholder-white/40 focus:border-purple-500 focus:outline-none"
                   />

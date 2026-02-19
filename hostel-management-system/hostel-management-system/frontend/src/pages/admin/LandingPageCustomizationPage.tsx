@@ -59,6 +59,17 @@ interface LandingPageConfig {
   };
 }
 
+const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const phoneRegex = /^[+0-9()\-\s]{7,20}$/;
+const isValidHttpUrl = (value: string) => {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 // Default config matching the hardcoded landing page values
 const DEFAULT_CONFIG: LandingPageConfig = {
   branding: {
@@ -242,6 +253,17 @@ const ImageUpload: React.FC<{
   const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+
+    const allowedTypes = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/svg+xml'];
+    if (!allowedTypes.includes(file.type)) {
+      toast.error('Invalid image type. Use JPG, PNG, WebP, GIF, or SVG.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Image size must be 5MB or less');
+      return;
+    }
+
     setUploading(true);
     try {
       const compressed = await compressImage(file, maxWidth, maxHeight);
@@ -1007,6 +1029,45 @@ const LandingPageCustomizationPage: React.FC = () => {
   };
 
   const saveConfig = async () => {
+    const contacts = config.contact?.contacts || [];
+    for (const contact of contacts) {
+      if (!contact.type?.trim() || !contact.name?.trim()) {
+        toast.error('Each contact must include type and name');
+        return;
+      }
+      if (contact.email?.trim() && !emailRegex.test(contact.email.trim())) {
+        toast.error(`Invalid email for contact: ${contact.name || contact.type}`);
+        return;
+      }
+      if (contact.phone?.trim() && !phoneRegex.test(contact.phone.trim())) {
+        toast.error(`Invalid phone for contact: ${contact.name || contact.type}`);
+        return;
+      }
+    }
+
+    const mapEmbedUrl = config.contact?.mapEmbedUrl?.trim();
+    const mapsLink = config.contact?.mapsLink?.trim();
+    if (mapEmbedUrl && !isValidHttpUrl(mapEmbedUrl)) {
+      toast.error('Map embed URL must be a valid http/https URL');
+      return;
+    }
+    if (mapsLink && !isValidHttpUrl(mapsLink)) {
+      toast.error('Google Maps link must be a valid http/https URL');
+      return;
+    }
+
+    const footerUrls = [
+      ...(config.footer?.quickLinks || []).map(link => link.url?.trim() || ''),
+      ...(config.footer?.legalLinks || []).map(link => link.url?.trim() || ''),
+    ].filter(Boolean);
+    for (const url of footerUrls) {
+      const isRelativePath = url.startsWith('/');
+      if (!isRelativePath && !isValidHttpUrl(url)) {
+        toast.error('Footer links must be valid relative paths or full http/https URLs');
+        return;
+      }
+    }
+
     setIsSaving(true);
     try {
       const res = await authFetch('/api/v1/config/landing-page', {

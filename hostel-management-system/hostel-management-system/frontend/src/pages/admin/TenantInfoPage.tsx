@@ -50,6 +50,7 @@ const TenantInfoPage: React.FC = () => {
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [editForm, setEditForm] = useState<Partial<TenantInfo>>({});
+  const [formErrors, setFormErrors] = useState<Partial<Record<keyof TenantInfo, string>>>({});
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [logoPreview, setLogoPreview] = useState<string | null>(null);
   const [logoError, setLogoError] = useState(false);
@@ -101,11 +102,70 @@ const TenantInfoPage: React.FC = () => {
   };
 
   const handleSave = async () => {
+    const errors: Partial<Record<keyof TenantInfo, string>> = {};
+    const trimmedName = (editForm.name || '').trim();
+    const trimmedCode = (editForm.code || '').trim();
+    const trimmedSubdomain = (editForm.subdomain || '').trim();
+    const trimmedDomain = (editForm.domain || '').trim();
+    const trimmedEmail = (editForm.contactEmail || '').trim();
+    const trimmedPhone = (editForm.contactPhone || '').trim();
+
+    const codeRegex = /^[A-Za-z0-9_-]{2,30}$/;
+    const subdomainRegex = /^(?!-)[a-z0-9-]{2,63}(?<!-)$/;
+    const domainRegex = /^(?=.{1,253}$)(?!-)(?:[a-zA-Z0-9-]{1,63}\.)+[a-zA-Z]{2,63}$/;
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const colorRegex = /^#([A-Fa-f0-9]{3}|[A-Fa-f0-9]{6})$/;
+
+    if (!trimmedName) errors.name = 'Organization name is required';
+    if (!trimmedCode) errors.code = 'Code is required';
+    if (!trimmedSubdomain) errors.subdomain = 'Subdomain is required';
+
+    if (trimmedCode && !codeRegex.test(trimmedCode)) {
+      errors.code = 'Code must be 2-30 characters (letters, numbers, _ or -)';
+    }
+    if (trimmedSubdomain && !subdomainRegex.test(trimmedSubdomain)) {
+      errors.subdomain = 'Subdomain must be 2-63 chars (lowercase letters, numbers, -)';
+    }
+    if (trimmedDomain && !domainRegex.test(trimmedDomain)) {
+      errors.domain = 'Enter a valid domain (e.g. hostel.yourdomain.com)';
+    }
+    if (trimmedEmail && !emailRegex.test(trimmedEmail)) {
+      errors.contactEmail = 'Enter a valid email address';
+    }
+    if (trimmedPhone && !/^\d{10}$/.test(trimmedPhone)) {
+      errors.contactPhone = 'Phone number must be exactly 10 digits';
+    }
+    if (editForm.primaryColor && !colorRegex.test(editForm.primaryColor)) {
+      errors.primaryColor = 'Enter a valid hex color (e.g. #0ea5e9)';
+    }
+    if (editForm.secondaryColor && !colorRegex.test(editForm.secondaryColor)) {
+      errors.secondaryColor = 'Enter a valid hex color (e.g. #0284c7)';
+    }
+    if (editForm.address && editForm.address.length > 500) {
+      errors.address = 'Address should be 500 characters or fewer';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      const firstError = Object.values(errors)[0];
+      if (firstError) toast.error(firstError);
+      return;
+    }
+
+    setFormErrors({});
     setIsSaving(true);
     try {
       const response = await authFetch('/api/v1/config/tenant', {
         method: 'PUT',
-        body: JSON.stringify(editForm),
+        body: JSON.stringify({
+          ...editForm,
+          name: trimmedName,
+          code: trimmedCode,
+          subdomain: trimmedSubdomain,
+          domain: trimmedDomain || null,
+          contactEmail: trimmedEmail || null,
+          contactPhone: trimmedPhone || null,
+        }),
       });
 
       if (response.ok) {
@@ -313,12 +373,16 @@ const TenantInfoPage: React.FC = () => {
                     <input
                       type="text"
                       value={editForm.name || ''}
-                      onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                      onChange={(e) => {
+                        setEditForm({ ...editForm, name: e.target.value });
+                        if (formErrors.name) setFormErrors((prev) => ({ ...prev, name: undefined }));
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                     />
                   ) : (
                     <p className="text-slate-900 dark:text-white font-medium">{tenant?.name}</p>
                   )}
+                  {isEditing && formErrors.name && <p className="text-xs text-red-600 mt-1">{formErrors.name}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-500 mb-1">Code</label>
@@ -326,12 +390,16 @@ const TenantInfoPage: React.FC = () => {
                     <input
                       type="text"
                       value={editForm.code || ''}
-                      onChange={(e) => setEditForm({ ...editForm, code: e.target.value })}
+                      onChange={(e) => {
+                        setEditForm({ ...editForm, code: e.target.value });
+                        if (formErrors.code) setFormErrors((prev) => ({ ...prev, code: undefined }));
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono"
                     />
                   ) : (
                     <p className="text-slate-900 dark:text-white font-mono">{tenant?.code}</p>
                   )}
+                  {isEditing && formErrors.code && <p className="text-xs text-red-600 mt-1">{formErrors.code}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-500 mb-1">Subdomain</label>
@@ -340,7 +408,10 @@ const TenantInfoPage: React.FC = () => {
                       <input
                         type="text"
                         value={editForm.subdomain || ''}
-                        onChange={(e) => setEditForm({ ...editForm, subdomain: e.target.value })}
+                        onChange={(e) => {
+                          setEditForm({ ...editForm, subdomain: e.target.value.toLowerCase().replace(/\s+/g, '') });
+                          if (formErrors.subdomain) setFormErrors((prev) => ({ ...prev, subdomain: undefined }));
+                        }}
                         className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                       />
                       <span className="text-slate-500 text-sm">.hostelmgmt.in</span>
@@ -348,6 +419,7 @@ const TenantInfoPage: React.FC = () => {
                   ) : (
                     <p className="text-slate-900 dark:text-white">{tenant?.subdomain}.hostelmgmt.in</p>
                   )}
+                  {isEditing && formErrors.subdomain && <p className="text-xs text-red-600 mt-1">{formErrors.subdomain}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-500 mb-1">Custom Domain</label>
@@ -355,13 +427,17 @@ const TenantInfoPage: React.FC = () => {
                     <input
                       type="text"
                       value={editForm.domain || ''}
-                      onChange={(e) => setEditForm({ ...editForm, domain: e.target.value })}
+                      onChange={(e) => {
+                        setEditForm({ ...editForm, domain: e.target.value.trim() });
+                        if (formErrors.domain) setFormErrors((prev) => ({ ...prev, domain: undefined }));
+                      }}
                       placeholder="e.g. hostel.yourdomain.com"
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                     />
                   ) : (
                     <p className="text-slate-900 dark:text-white">{tenant?.domain || '-'}</p>
                   )}
+                  {isEditing && formErrors.domain && <p className="text-xs text-red-600 mt-1">{formErrors.domain}</p>}
                 </div>
               </div>
             </CardContent>
@@ -382,12 +458,16 @@ const TenantInfoPage: React.FC = () => {
                     <input
                       type="email"
                       value={editForm.contactEmail || ''}
-                      onChange={(e) => setEditForm({ ...editForm, contactEmail: e.target.value })}
+                      onChange={(e) => {
+                        setEditForm({ ...editForm, contactEmail: e.target.value.trim() });
+                        if (formErrors.contactEmail) setFormErrors((prev) => ({ ...prev, contactEmail: undefined }));
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                     />
                   ) : (
                     <p className="text-slate-900 dark:text-white">{tenant?.contactEmail || '-'}</p>
                   )}
+                  {isEditing && formErrors.contactEmail && <p className="text-xs text-red-600 mt-1">{formErrors.contactEmail}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-500 mb-1">Contact Phone</label>
@@ -395,25 +475,39 @@ const TenantInfoPage: React.FC = () => {
                     <input
                       type="tel"
                       value={editForm.contactPhone || ''}
-                      onChange={(e) => setEditForm({ ...editForm, contactPhone: e.target.value })}
+                      onChange={(e) => {
+                        const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, 10);
+                        setEditForm({ ...editForm, contactPhone: digitsOnly });
+                        if (formErrors.contactPhone) setFormErrors((prev) => ({ ...prev, contactPhone: undefined }));
+                      }}
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={10}
+                      placeholder="10-digit phone number"
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                     />
                   ) : (
                     <p className="text-slate-900 dark:text-white">{tenant?.contactPhone || '-'}</p>
                   )}
+                  {isEditing && formErrors.contactPhone && <p className="text-xs text-red-600 mt-1">{formErrors.contactPhone}</p>}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-500 mb-1">Address</label>
                   {isEditing ? (
                     <textarea
                       value={editForm.address || ''}
-                      onChange={(e) => setEditForm({ ...editForm, address: e.target.value })}
+                      onChange={(e) => {
+                        setEditForm({ ...editForm, address: e.target.value });
+                        if (formErrors.address) setFormErrors((prev) => ({ ...prev, address: undefined }));
+                      }}
                       rows={3}
+                      maxLength={500}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
                     />
                   ) : (
                     <p className="text-slate-900 dark:text-white whitespace-pre-wrap">{tenant?.address || '-'}</p>
                   )}
+                  {isEditing && formErrors.address && <p className="text-xs text-red-600 mt-1">{formErrors.address}</p>}
                 </div>
               </div>
             </CardContent>
