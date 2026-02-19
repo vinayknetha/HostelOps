@@ -48,6 +48,18 @@ public static class NotificationEndpoints
             return Results.Ok(ApiResponse<object>.Ok(new { id, readAt = notification.ReadAt }));
         });
 
+        // PATCH/POST /api/v1/notifications/{id}/read - compatibility alias for frontend
+        group.MapMethods("/{id:guid}/read", new[] { "PATCH", "POST" }, async (Guid id, HostelDbContext db) =>
+        {
+            var notification = await db.Notifications.FindAsync(id);
+            if (notification is null) return Results.NotFound(ApiResponse<object>.Error("Notification not found"));
+
+            notification.ReadAt = DateTime.UtcNow;
+            await db.SaveChangesAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok(new { id, readAt = notification.ReadAt }));
+        });
+
         // POST /api/v1/notifications/mark-all-read
         group.MapPost("/mark-all-read", async (HostelDbContext db, DevAuthContext auth) =>
         {

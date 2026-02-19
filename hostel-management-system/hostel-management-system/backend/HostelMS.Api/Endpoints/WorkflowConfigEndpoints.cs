@@ -5,6 +5,7 @@ using HostelMS.Api.Enums;
 using HostelMS.Api.Models;
 using HostelMS.Api.Models.Requests;
 using HostelMS.Api.Extensions;
+using System.Text.Json;
 
 namespace HostelMS.Api.Endpoints;
 
@@ -394,6 +395,168 @@ public static class WorkflowConfigEndpoints
                 u.Designation,
                 Roles = u.UserRoles.Select(ur => ur.Role?.Code).Where(c => c != null)
             })));
+        });
+
+        // GET /api/v1/config/landing-page - frontend compatibility endpoint
+        group.MapGet("/landing-page", async (HostelDbContext db, DevAuthContext auth) =>
+        {
+            var tenantId = await auth.GetTenantIdAsync();
+
+            var configSection = await db.SystemConfigurations
+                .Where(s => s.TenantId == tenantId && s.ConfigKey == "LANDING_PAGE_CONFIG")
+                .FirstOrDefaultAsync();
+
+            var imagesSection = await db.SystemConfigurations
+                .Where(s => s.TenantId == tenantId && s.ConfigKey == "LANDING_PAGE_IMAGES")
+                .FirstOrDefaultAsync();
+
+            object config = new { };
+            Dictionary<string, string> images = new();
+
+            if (!string.IsNullOrWhiteSpace(configSection?.ConfigValue))
+            {
+                try
+                {
+                    config = JsonSerializer.Deserialize<JsonElement>(configSection.ConfigValue!);
+                }
+                catch
+                {
+                    config = new { };
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(imagesSection?.ConfigValue))
+            {
+                try
+                {
+                    images = JsonSerializer.Deserialize<Dictionary<string, string>>(imagesSection.ConfigValue!) ?? new();
+                }
+                catch
+                {
+                    images = new();
+                }
+            }
+
+            return Results.Ok(ApiResponse<object>.Ok(new { config, images }));
+        });
+
+        // PUT /api/v1/config/landing-page - save/reset landing page config
+        group.MapPut("/landing-page", async (JsonElement req, HostelDbContext db, DevAuthContext auth) =>
+        {
+            var tenantId = await auth.GetTenantIdAsync();
+
+            var section = await db.SystemConfigurations
+                .Where(s => s.TenantId == tenantId && s.ConfigKey == "LANDING_PAGE_CONFIG")
+                .FirstOrDefaultAsync();
+
+            var isReset = req.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined;
+
+            if (section == null)
+            {
+                section = new SystemConfiguration
+                {
+                    TenantId = tenantId,
+                    ConfigKey = "LANDING_PAGE_CONFIG",
+                    ConfigValue = isReset ? "{}" : req.GetRawText(),
+                    ConfigType = "Json",
+                    Category = "LandingPage",
+                    Description = "Public landing page configuration"
+                };
+                db.SystemConfigurations.Add(section);
+            }
+            else
+            {
+                section.ConfigValue = isReset ? "{}" : req.GetRawText();
+            }
+
+            await db.SaveChangesAsync();
+            return Results.Ok(ApiResponse<object>.Ok(new { message = isReset ? "Landing page reset" : "Landing page saved" }));
+        });
+
+        // POST /api/v1/config/landing-page/image - save image data URL
+        group.MapPost("/landing-page/image", async (JsonElement req, HostelDbContext db, DevAuthContext auth) =>
+        {
+            var tenantId = await auth.GetTenantIdAsync();
+
+            var section = req.TryGetProperty("section", out var secEl) ? secEl.GetString() : null;
+            var slotKey = req.TryGetProperty("slotKey", out var slotEl) ? slotEl.GetString() : null;
+            var imageData = req.TryGetProperty("imageData", out var imgEl) ? imgEl.GetString() : null;
+
+            if (string.IsNullOrWhiteSpace(section) || string.IsNullOrWhiteSpace(slotKey) || string.IsNullOrWhiteSpace(imageData))
+                return Results.BadRequest(ApiResponse<object>.Error("section, slotKey and imageData are required"));
+
+            var key = $"{section}/{slotKey}";
+
+            var imagesSection = await db.SystemConfigurations
+                .Where(s => s.TenantId == tenantId && s.ConfigKey == "LANDING_PAGE_IMAGES")
+                .FirstOrDefaultAsync();
+
+            Dictionary<string, string> images = new();
+            if (!string.IsNullOrWhiteSpace(imagesSection?.ConfigValue))
+            {
+                try
+                {
+                    images = JsonSerializer.Deserialize<Dictionary<string, string>>(imagesSection.ConfigValue!) ?? new();
+                }
+                catch
+                {
+                    images = new();
+                }
+            }
+
+            images[key] = imageData!;
+            var content = JsonSerializer.Serialize(images);
+
+            if (imagesSection == null)
+            {
+                imagesSection = new SystemConfiguration
+                {
+                    TenantId = tenantId,
+                    ConfigKey = "LANDING_PAGE_IMAGES",
+                    ConfigValue = content,
+                    ConfigType = "Json",
+                    Category = "LandingPage",
+                    Description = "Public landing page images map"
+                };
+                db.SystemConfigurations.Add(imagesSection);
+            }
+            else
+            {
+                imagesSection.ConfigValue = content;
+            }
+
+            await db.SaveChangesAsync();
+            return Results.Ok(ApiResponse<object>.Ok(new { key, dataUrl = imageData }));
+        });
+
+        // DELETE /api/v1/config/landing-page/image/{section}/{slotKey}
+        group.MapDelete("/landing-page/image/{section}/{slotKey}", async (string section, string slotKey, HostelDbContext db, DevAuthContext auth) =>
+        {
+            var tenantId = await auth.GetTenantIdAsync();
+            var key = $"{section}/{slotKey}";
+
+            var imagesSection = await db.SystemConfigurations
+                .Where(s => s.TenantId == tenantId && s.ConfigKey == "LANDING_PAGE_IMAGES")
+                .FirstOrDefaultAsync();
+
+            if (imagesSection == null || string.IsNullOrWhiteSpace(imagesSection.ConfigValue))
+                return Results.Ok(ApiResponse<object>.Ok(new { key, removed = false }));
+
+            Dictionary<string, string> images;
+            try
+            {
+                images = JsonSerializer.Deserialize<Dictionary<string, string>>(imagesSection.ConfigValue!) ?? new();
+            }
+            catch
+            {
+                images = new();
+            }
+
+            var removed = images.Remove(key);
+            imagesSection.ConfigValue = JsonSerializer.Serialize(images);
+            await db.SaveChangesAsync();
+
+            return Results.Ok(ApiResponse<object>.Ok(new { key, removed }));
         });
 
         return group;
