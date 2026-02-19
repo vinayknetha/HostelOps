@@ -809,17 +809,17 @@ const BookingDetailPage: React.FC = () => {
                   {assignedRooms.map((room) => (
                     <div
                       key={room.roomId}
-                      className="flex items-center justify-between p-3 bg-neutral-50 dark:bg-slate-800/50 rounded-lg border border-neutral-200 dark:border-slate-700"
+                      className="flex items-center justify-between gap-3 p-3 bg-neutral-50 dark:bg-slate-800/50 rounded-lg border border-neutral-200 dark:border-slate-700"
                     >
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center">
-                          <span className="text-amber-600 dark:text-amber-400 font-bold text-sm">{room.roomNumber}</span>
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="h-12 min-w-[9.5rem] px-3 rounded-lg bg-amber-500/10 border border-amber-500/30 flex items-center justify-center flex-shrink-0">
+                          <span className="text-amber-600 dark:text-amber-400 font-bold text-base whitespace-nowrap">{room.roomNumber}</span>
                         </div>
-                        <div>
-                          <p className="text-neutral-900 dark:text-white font-medium text-sm">
+                        <div className="min-w-0">
+                          <p className="text-neutral-900 dark:text-white font-medium text-sm break-words">
                             {room.roomTypeName || 'Room'} {room.roomNumber}
                           </p>
-                          <p className="text-neutral-500 dark:text-slate-400 text-xs">
+                          <p className="text-neutral-500 dark:text-slate-400 text-xs truncate">
                             {room.hostelName}{room.floor ? ` · Floor ${room.floor}` : ''}{room.block ? ` · ${room.block}` : ''} · {room.bedCount} bed{room.bedCount !== 1 ? 's' : ''}
                           </p>
                         </div>

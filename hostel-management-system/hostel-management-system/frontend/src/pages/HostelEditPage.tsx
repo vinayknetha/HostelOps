@@ -231,6 +231,7 @@ const HostelEditPage: React.FC = () => {
     const address = hostel.address?.trim() || '';
     const contactPhone = hostel.contacts?.[0]?.phone?.trim() || '';
     const contactEmail = hostel.contacts?.[0]?.email?.trim() || '';
+    const phoneDigits = contactPhone.replace(/\D/g, '');
 
     if (!code || !name || !type || !address) {
       toast.error('Code, Name, Type, and Address are required.');
@@ -240,8 +241,11 @@ const HostelEditPage: React.FC = () => {
       toast.error('Please enter a valid contact email.');
       return;
     }
-    if (contactPhone && !/^\d{10}$/.test(contactPhone.replace(/\D/g, ''))) {
-      toast.error('Contact phone must contain exactly 10 digits.');
+    if (
+      contactPhone &&
+      (!/^[+\d()\-\s.]+$/.test(contactPhone) || phoneDigits.length < 10 || phoneDigits.length > 12)
+    ) {
+      toast.error('Enter a valid phone number (mobile or landline with STD code, e.g. 0495-2286201).');
       return;
     }
 

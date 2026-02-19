@@ -435,7 +435,7 @@ const AddGuestModal: React.FC<{ onClose: () => void; onCreated: () => void }> = 
               </select>
             </div>
             <div>
-              <input type="text" value={form.pinCode} onChange={e => set('pinCode', e.target.value.replace(/\D/g, '').slice(0, 6))} className={inputCls} inputMode="numeric" maxLength={6} />
+              <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Organization</label>
               <input type="text" value={form.organization} onChange={e => set('organization', e.target.value)} className={inputCls} />
             </div>
             <div>
@@ -479,7 +479,7 @@ const AddGuestModal: React.FC<{ onClose: () => void; onCreated: () => void }> = 
             </div>
             <div>
               <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">PIN Code</label>
-              <input type="text" value={form.pinCode} onChange={e => set('pinCode', e.target.value)} className={inputCls} />
+              <input type="text" value={form.pinCode} onChange={e => set('pinCode', e.target.value.replace(/\D/g, '').slice(0, 6))} className={inputCls} inputMode="numeric" maxLength={6} />
             </div>
           </div>
           <div className="flex gap-3 pt-2">
