@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
+import toast from 'react-hot-toast';
 import { authFetch } from '../utils/authFetch';
 import {
   Card, CardContent, Button, PageHeader, Spinner, Badge, Icons
@@ -232,15 +233,15 @@ const HostelEditPage: React.FC = () => {
     const contactEmail = hostel.contacts?.[0]?.email?.trim() || '';
 
     if (!code || !name || !type || !address) {
-      alert('Code, Name, Type, and Address are required.');
+      toast.error('Code, Name, Type, and Address are required.');
       return;
     }
     if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
-      alert('Please enter a valid contact email.');
+      toast.error('Please enter a valid contact email.');
       return;
     }
     if (contactPhone && !/^\d{10}$/.test(contactPhone.replace(/\D/g, ''))) {
-      alert('Contact phone must contain exactly 10 digits.');
+      toast.error('Contact phone must contain exactly 10 digits.');
       return;
     }
 
@@ -327,11 +328,11 @@ const HostelEditPage: React.FC = () => {
       } else {
         const error = await response.json();
         console.error('Failed to save hostel:', error);
-        alert('Failed to save hostel. Please try again.');
+        toast.error('Failed to save hostel. Please try again.');
       }
     } catch (error) {
       console.error('Failed to save hostel:', error);
-      alert('Failed to save hostel. Please try again.');
+      toast.error('Failed to save hostel. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -1369,11 +1370,11 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
     const title = notice.title?.trim() || '';
     const content = notice.content?.trim() || '';
     if (!title || !content) {
-      alert('Notice title and content are required.');
+      toast.error('Notice title and content are required.');
       return;
     }
     if (notice.publishDate && notice.expiryDate && new Date(notice.expiryDate) < new Date(notice.publishDate)) {
-      alert('Notice expiry date cannot be before publish date.');
+      toast.error('Notice expiry date cannot be before publish date.');
       return;
     }
 
