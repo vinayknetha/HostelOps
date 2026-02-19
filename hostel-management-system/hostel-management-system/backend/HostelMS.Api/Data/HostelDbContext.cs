@@ -304,7 +304,8 @@ public class HostelDbContext : DbContext
 
         // === SystemConfiguration ===
         modelBuilder.Entity<SystemConfiguration>()
-            .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy);
+            .Ignore(e => e.CreatedBy).Ignore(e => e.UpdatedBy)
+            .Ignore(e => e.Category);
 
         // === User ===
         modelBuilder.Entity<User>()
@@ -490,7 +491,7 @@ public class HostelDbContext : DbContext
             { "ContactPoint", "contactpointid" },
             { "AuditLog", "auditlogid" },
             { "RefreshToken", "refreshtokenid" },
-            { "SystemConfiguration", "systemconfigurationid" },
+            { "SystemConfiguration", "configid" },
             { "ImpersonationSession", "impersonationsessionid" },
             { "HostelWarden", "hostelwardenid" }
         };

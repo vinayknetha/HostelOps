@@ -322,18 +322,47 @@ const TenantInfoPage: React.FC = () => {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-500 mb-1">Code</label>
-                  <p className="text-slate-900 dark:text-white font-mono">{tenant?.code}</p>
+                  {isEditing ? (
+                    <input
+                      type="text"
+                      value={editForm.code || ''}
+                      onChange={(e) => setEditForm({ ...editForm, code: e.target.value })}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-mono"
+                    />
+                  ) : (
+                    <p className="text-slate-900 dark:text-white font-mono">{tenant?.code}</p>
+                  )}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-500 mb-1">Subdomain</label>
-                  <p className="text-slate-900 dark:text-white">{tenant?.subdomain}.hostelmgmt.in</p>
+                  {isEditing ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        value={editForm.subdomain || ''}
+                        onChange={(e) => setEditForm({ ...editForm, subdomain: e.target.value })}
+                        className="flex-1 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                      />
+                      <span className="text-slate-500 text-sm">.hostelmgmt.in</span>
+                    </div>
+                  ) : (
+                    <p className="text-slate-900 dark:text-white">{tenant?.subdomain}.hostelmgmt.in</p>
+                  )}
                 </div>
-                {tenant?.domain && (
-                  <div>
-                    <label className="block text-sm font-medium text-slate-500 mb-1">Custom Domain</label>
-                    <p className="text-slate-900 dark:text-white">{tenant.domain}</p>
-                  </div>
-                )}
+                <div>
+                  <label className="block text-sm font-medium text-slate-500 mb-1">Custom Domain</label>
+                  {isEditing ? (
+                    <input
+                      type="text"
+                      value={editForm.domain || ''}
+                      onChange={(e) => setEditForm({ ...editForm, domain: e.target.value })}
+                      placeholder="e.g. hostel.yourdomain.com"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
+                    />
+                  ) : (
+                    <p className="text-slate-900 dark:text-white">{tenant?.domain || '-'}</p>
+                  )}
+                </div>
               </div>
             </CardContent>
           </Card>
