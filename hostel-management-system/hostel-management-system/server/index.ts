@@ -97,8 +97,13 @@ app.get('/api/test-email', async (req, res) => {
       from: process.env.SMTP_FROM || process.env.SMTP_USER || '(not set)',
     };
 
+    // Show all env keys containing SMTP, EMAIL, or GMAIL (values hidden)
+    const envKeys = Object.keys(process.env)
+      .filter(k => /smtp|email|gmail|mail/i.test(k))
+      .map(k => `${k}=${process.env[k] ? '***set***' : '(empty)'}`);
+
     if (!to) {
-      return res.json({ usage: '/api/test-email?to=you@example.com', smtp: smtpStatus });
+      return res.json({ usage: '/api/test-email?to=you@example.com', smtp: smtpStatus, envKeys });
     }
 
     const host = process.env.SMTP_HOST;
