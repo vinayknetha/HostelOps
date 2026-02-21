@@ -1,14 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTenantBranding } from '../hooks/useTenantBranding';
-
-interface DemoBooking {
-  bookingnumber: string;
-  guestemail: string;
-  guestname: string;
-  status: string;
-  hostelname: string;
-}
 
 interface ApprovalStep {
   level: number;
@@ -74,31 +66,6 @@ const BookingStatusPage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
-  const [demoBookings, setDemoBookings] = useState<DemoBooking[]>([]);
-
-  useEffect(() => {
-    const fetchDemoBookings = async () => {
-      try {
-        const response = await fetch('/api/v1/public/demo-bookings');
-        if (response.ok) {
-          const data = await response.json();
-          setDemoBookings(data);
-        }
-      } catch (err) {
-        console.error('Failed to fetch demo bookings');
-      }
-    };
-    fetchDemoBookings();
-  }, []);
-
-  const handleDemoSelect = (demo: DemoBooking) => {
-    setEmail(demo.guestemail);
-    setBookingId(demo.bookingnumber);
-    setBooking(null);
-    setSearched(false);
-    setError(null);
-  };
-
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedEmail = email.trim();
@@ -275,55 +242,6 @@ const BookingStatusPage: React.FC = () => {
             </button>
           </form>
         </div>
-
-        {demoBookings.length > 0 && !booking && (
-          <div className="bg-white/5 backdrop-blur-lg rounded-2xl border border-white/10 p-6 mb-8">
-            <h3 className="text-white font-semibold mb-4 flex items-center gap-2">
-              <svg className="w-5 h-5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
-              </svg>
-              Quick Select (Demo Bookings)
-            </h3>
-            <div className="space-y-2">
-              {demoBookings.map((demo, index) => (
-                <button
-                  key={index}
-                  onClick={() => handleDemoSelect(demo)}
-                  className={`w-full p-4 rounded-xl text-left transition-all flex items-center justify-between ${
-                    email === demo.guestemail && bookingId === demo.bookingnumber
-                      ? 'bg-amber-500/20 border-2 border-amber-500'
-                      : 'bg-white/5 border border-white/10 hover:bg-white/10'
-                  }`}
-                >
-                  <div className="flex-1">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-full bg-gradient-to-br from-amber-400 to-orange-500 flex items-center justify-center text-slate-900 font-bold">
-                        {demo.guestname?.charAt(0) || 'G'}
-                      </div>
-                      <div>
-                        <p className="text-white font-medium">{demo.guestname}</p>
-                        <p className="text-white/50 text-sm">{demo.guestemail}</p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-amber-400 font-mono text-sm">{demo.bookingnumber}</p>
-                    <p className="text-white/50 text-xs">{demo.hostelname || 'Hostel'}</p>
-                    <span className={`inline-block mt-1 px-2 py-0.5 rounded text-xs font-medium ${
-                      demo.status === 'Confirmed' ? 'bg-green-500/20 text-green-400' :
-                      demo.status === 'Pending' ? 'bg-amber-500/20 text-amber-400' :
-                      demo.status === 'PaymentPending' ? 'bg-blue-500/20 text-blue-400' :
-                      'bg-gray-500/20 text-gray-400'
-                    }`}>
-                      {demo.status}
-                    </span>
-                  </div>
-                </button>
-              ))}
-            </div>
-            <p className="text-white/40 text-xs mt-4 text-center">Click a booking to auto-fill the form, then click "Track Booking"</p>
-          </div>
-        )}
 
         {error && searched && (
           <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-6 mb-8 text-center">
