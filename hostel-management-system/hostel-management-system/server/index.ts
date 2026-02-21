@@ -142,6 +142,111 @@ app.get('/api/test-email', async (req, res) => {
   }
 });
 
+// Test booking notification — creates a test booking and triggers email notification
+// Open: /api/test-booking-notification?email=staff@example.com
+app.get('/api/test-booking-notification', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const staffEmail = (req.query.email as string || '').trim();
+    if (!staffEmail) {
+      return res.json({
+        usage: '/api/test-booking-notification?email=staff@example.com',
+        description: 'Creates a test booking and sends approval notification email to the given staff email',
+      });
+    }
+
+    const tenantResult = await client.query('SELECT tenantid FROM tenants LIMIT 1');
+    const tenantId = tenantResult.rows[0]?.tenantid;
+    if (!tenantId) return res.json({ success: false, error: 'No tenant found' });
+
+    // Find staff user
+    const staffResult = await client.query(
+      'SELECT userid, firstname, lastname, email FROM users WHERE LOWER(email) = LOWER($1) AND isactive = true LIMIT 1',
+      [staffEmail]
+    );
+    const staffUser = staffResult.rows[0];
+    if (!staffUser) return res.json({ success: false, error: `No active user found with email: ${staffEmail}` });
+
+    // Find a hostel and room
+    const roomResult = await client.query(`
+      SELECT r.roomid, r.hostelid, rt.defaulttariff, h.hostelname
+      FROM rooms r JOIN roomtypes rt ON r.roomtypeid = rt.roomtypeid JOIN hostels h ON r.hostelid = h.hostelid
+      WHERE r.status = 'Available' LIMIT 1
+    `);
+    const room = roomResult.rows[0];
+    if (!room) return res.json({ success: false, error: 'No available rooms found' });
+
+    await client.query('BEGIN');
+
+    // Create test guest
+    const guestResult = await client.query(`
+      INSERT INTO guests (guestid, tenantid, firstname, lastname, email, phone, organization, designation, createdat)
+      VALUES (gen_random_uuid(), $1, 'Test', 'Guest', 'testguest@example.com', '+919876543210', 'Test Organization', 'Visitor', NOW())
+      RETURNING guestid
+    `, [tenantId]);
+    const guestId = guestResult.rows[0].guestid;
+
+    // Create booking
+    const bookingNumber = 'BK-TEST-' + Date.now().toString(36).toUpperCase();
+    const checkIn = new Date(); checkIn.setDate(checkIn.getDate() + 1);
+    const checkOut = new Date(); checkOut.setDate(checkOut.getDate() + 3);
+    const checkInStr = checkIn.toISOString().split('T')[0];
+    const checkOutStr = checkOut.toISOString().split('T')[0];
+    const dailyRate = parseFloat(room.defaulttariff || '500') || 500;
+    const totalAmount = dailyRate * 2;
+
+    const bookingResult = await client.query(`
+      INSERT INTO bookings (
+        bookingid, tenantid, bookingnumber, bookingtype, guestid, bookedbyuserid, invitedbyuserid,
+        checkindate, checkoutdate, purpose, numberofguests, department, invitedby,
+        totalamount, status, createdat
+      ) VALUES (
+        gen_random_uuid(), $1, $2, 'Guest', $3, $4, $4,
+        $5, $6, 'Test booking for email notification', 1, 'Test Department', $7,
+        $8, 'PendingApproval', NOW()
+      ) RETURNING bookingid, bookingnumber
+    `, [tenantId, bookingNumber, guestId, staffUser.userid, checkInStr, checkOutStr,
+        `${staffUser.firstname || ''} ${staffUser.lastname || ''}`.trim(), totalAmount]);
+
+    const booking = bookingResult.rows[0];
+
+    // Reserve the room
+    await client.query(`
+      INSERT INTO bookingrooms (bookingroomid, bookingid, roomid, checkindate, checkoutdate, numberofbeds, dailyrate, totalamount, status)
+      VALUES (gen_random_uuid(), $1, $2, $3, $4, 1, $5, $6, 'Reserved')
+    `, [booking.bookingid, room.roomid, checkInStr, checkOutStr, dailyRate, totalAmount]);
+
+    await client.query('COMMIT');
+
+    // Now trigger notifications (outside transaction since it uses pool internally)
+    const baseUrl = `${req.protocol}://${req.headers.host}`;
+    await createNotificationsForBooking(
+      client, booking.bookingid, booking.bookingnumber, room.hostelid,
+      'Test Guest', 'Test booking for email notification',
+      checkInStr, checkOutStr, 'Test Organization', baseUrl, 1
+    );
+
+    // Check what notifications were created
+    const notifResult = await client.query(`
+      SELECT channel, recipientemail, status, subject FROM notifications
+      WHERE referenceid = $1 ORDER BY createdat DESC
+    `, [booking.bookingid]);
+
+    res.json({
+      success: true,
+      booking: { id: booking.bookingid, number: booking.bookingnumber, hostel: room.hostelname },
+      staffUser: { email: staffUser.email, name: `${staffUser.firstname} ${staffUser.lastname}` },
+      notifications: notifResult.rows,
+      note: 'Email notifications with status=Pending will be sent within 60 seconds by the background processor',
+    });
+  } catch (err: any) {
+    await client.query('ROLLBACK').catch(() => {});
+    res.json({ success: false, error: err.message });
+  } finally {
+    client.release();
+  }
+});
+
 app.use(authMiddleware);
 
 // Health check endpoint - responds immediately for deployment verification
