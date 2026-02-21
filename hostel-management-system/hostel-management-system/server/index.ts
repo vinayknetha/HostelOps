@@ -5916,36 +5916,46 @@ app.get('/api/public/booking-status', async (req, res) => {
       ORDER BY ah.levelorder
     `, [booking.bookingid]);
     
+    // Fetch configured approval levels from DB
+    const levelsResult = await pool.query(`
+      SELECT DISTINCT ON (al.levelorder) al.levelorder, al.levelname
+      FROM approvallevels al
+      WHERE al.approverroleid IS NOT NULL
+      ORDER BY al.levelorder, al.createdat ASC
+    `);
+    const configuredLevels = levelsResult.rows.length > 0
+      ? levelsResult.rows.map((l: any) => ({ level: l.levelorder, name: l.levelname }))
+      : [{ level: 1, name: 'Inviting Staff' }, { level: 2, name: 'Reporting Authority' }, { level: 3, name: 'Hostel Administration' }];
+
     // Build approval steps array
-    const levelNames = ['Inviting Staff', 'Reporting Authority', 'Hostel Administration'];
     const approvalSteps = [];
-    
-    for (let level = 1; level <= 3; level++) {
-      const approval = approvalResult.rows.find(a => a.approvallevel === level);
-      
+
+    for (const lvl of configuredLevels) {
+      const approval = approvalResult.rows.find(a => a.approvallevel === lvl.level);
+
       let stepStatus: string;
       if (approval) {
-        stepStatus = approval.status?.toLowerCase() === 'approve' ? 'approved' : 
-                     approval.status?.toLowerCase() === 'reject' ? 'rejected' : 
+        stepStatus = approval.status?.toLowerCase() === 'approve' ? 'approved' :
+                     approval.status?.toLowerCase() === 'reject' ? 'rejected' :
                      approval.status?.toLowerCase() || 'pending';
       } else {
         // Check if previous levels are approved
         const prevApproved = approvalResult.rows
-          .filter(a => a.approvallevel < level)
+          .filter(a => a.approvallevel < lvl.level)
           .every(a => a.status?.toLowerCase() === 'approve' || a.status?.toLowerCase() === 'approved');
-        
-        if (level === 1 && !approval) {
+
+        if (lvl.level === configuredLevels[0].level && !approval) {
           stepStatus = 'pending';
-        } else if (prevApproved && approvalResult.rows.length >= level - 1) {
+        } else if (prevApproved && approvalResult.rows.length >= configuredLevels.indexOf(lvl)) {
           stepStatus = 'pending';
         } else {
           stepStatus = 'waiting';
         }
       }
-      
+
       approvalSteps.push({
-        level,
-        name: levelNames[level - 1],
+        level: lvl.level,
+        name: lvl.name,
         status: stepStatus,
         approvedBy: approval?.approvedby || undefined,
         approvedAt: approval?.approvedat || undefined,
@@ -6035,6 +6045,31 @@ app.get(['/api/v1/config/tenant', '/api/config/tenant'], async (req, res) => {
   } catch (error) {
     console.error('Error fetching tenant info:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch tenant info' });
+  }
+});
+
+// GET /api/config/approval-levels - Fetch configured approval levels (public)
+app.get('/api/config/approval-levels', async (_req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT DISTINCT ON (al.levelorder) al.levelorder, al.levelname,
+             r.rolename as approverrolename, r.rolecode as approverrolecode
+      FROM approvallevels al
+      LEFT JOIN roles r ON al.approverroleid = r.roleid
+      WHERE al.approverroleid IS NOT NULL
+      ORDER BY al.levelorder, al.createdat ASC
+    `);
+    res.json({
+      data: result.rows.map((l: any) => ({
+        level: l.levelorder,
+        name: l.levelname,
+        roleName: l.approverrolename,
+        roleCode: l.approverrolecode,
+      })),
+    });
+  } catch (error) {
+    console.error('Error fetching approval levels:', error);
+    res.status(500).json({ data: [] });
   }
 });
 

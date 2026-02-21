@@ -50,7 +50,7 @@ interface ApprovalHistoryItem {
   createdat: string;
 }
 
-const APPROVAL_LEVELS = [
+const DEFAULT_APPROVAL_LEVELS = [
   { level: 1, name: 'Inviting Staff', shortName: 'Staff', roles: ['STAFF', 'WARDEN', 'CARETAKER'] },
   { level: 2, name: 'Reporting Authority', shortName: 'Authority', roles: ['DEPT_HEAD', 'CONVENER'] },
   { level: 3, name: 'Hostel Administration', shortName: 'Admin', roles: ['HOSTEL_ADMIN'] }
@@ -112,48 +112,52 @@ const calculateNights = (checkIn: string, checkOut: string) => {
   return Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
 };
 
-const ApprovalLevelIndicator: React.FC<{ currentLevel: number; status: string }> = ({ currentLevel, status }) => {
+const ApprovalLevelIndicator: React.FC<{ currentLevel: number; status: string; levels: typeof DEFAULT_APPROVAL_LEVELS }> = ({ currentLevel, status, levels }) => {
   const isRejected = status === 'Rejected';
   const isConfirmed = status === 'Confirmed' || status === 'PaymentPending' || status === 'Checked In' || status === 'Completed';
 
+  // Remap currentLevel to sequential index for correct indicator display
+  const levelNumbers = levels.map(l => l.level);
+  const currentIdx = levelNumbers.indexOf(currentLevel);
+
   return (
     <div className="flex items-center gap-1">
-      {APPROVAL_LEVELS.map((level, index) => (
+      {levels.map((level, index) => (
         <React.Fragment key={level.level}>
           <div className="flex flex-col items-center">
             <div
               className={`w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold transition-colors ${
                 isRejected
-                  ? level.level <= currentLevel
+                  ? index <= currentIdx
                     ? 'bg-red-500 text-white'
                     : 'bg-neutral-200 text-neutral-400 dark:bg-slate-700 dark:text-slate-400'
-                  : isConfirmed || level.level < currentLevel
+                  : isConfirmed || index < currentIdx
                   ? 'bg-emerald-500 text-white'
-                  : level.level === currentLevel
+                  : index === currentIdx
                   ? 'bg-amber-500 text-white animate-pulse'
                   : 'bg-neutral-200 text-neutral-400 dark:bg-slate-700 dark:text-slate-400'
               }`}
             >
-              {isRejected && level.level === currentLevel ? (
+              {isRejected && index === currentIdx ? (
                 <Icons.X className="w-5 h-5" />
-              ) : isConfirmed || level.level < currentLevel ? (
+              ) : isConfirmed || index < currentIdx ? (
                 <Icons.Check className="w-5 h-5" />
               ) : (
-                level.level
+                index + 1
               )}
             </div>
             <span className="text-xs text-neutral-500 dark:text-slate-400 mt-1 whitespace-nowrap">
               {level.shortName}
             </span>
           </div>
-          {index < APPROVAL_LEVELS.length - 1 && (
+          {index < levels.length - 1 && (
             <div
               className={`w-12 h-0.5 mb-6 ${
                 isRejected
-                  ? level.level < currentLevel
+                  ? index < currentIdx
                     ? 'bg-red-500'
                     : 'bg-neutral-200 dark:bg-slate-700'
-                  : isConfirmed || level.level < currentLevel
+                  : isConfirmed || index < currentIdx
                   ? 'bg-emerald-500'
                   : 'bg-neutral-200 dark:bg-slate-700'
               }`}
@@ -172,6 +176,7 @@ const BookingDetailPage: React.FC = () => {
 
   const [booking, setBooking] = useState<BookingDetail | null>(null);
   const [approvalHistory, setApprovalHistory] = useState<ApprovalHistoryItem[]>([]);
+  const [approvalLevels, setApprovalLevels] = useState(DEFAULT_APPROVAL_LEVELS);
   const [isLoading, setIsLoading] = useState(true);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -203,6 +208,24 @@ const BookingDetailPage: React.FC = () => {
       loadBookingDetail();
       loadApprovalHistory();
     }
+    // Fetch configured approval levels
+    (async () => {
+      try {
+        const res = await authFetch('/api/v1/config/approval-levels');
+        if (res.ok) {
+          const json = await res.json();
+          const data = json.data || [];
+          if (data.length > 0) {
+            setApprovalLevels(data.map((l: any) => ({
+              level: l.level,
+              name: l.name,
+              shortName: l.name?.replace(/^(Inviting |Hostel )/, '').split(' ')[0] || `L${l.level}`,
+              roles: [l.roleCode],
+            })));
+          }
+        }
+      } catch { /* use defaults */ }
+    })();
   }, [id]);
 
   const loadBookingDetail = async () => {
@@ -542,7 +565,7 @@ const BookingDetailPage: React.FC = () => {
   const isEditable = isAdmin && !['Cancelled', 'Rejected', 'CheckedOut', 'Completed'].includes(booking.status);
   // Level-aware approval: check if current user's role matches the required role for the current approval level
   const currentLevel = booking.currentapprovallevel || 1;
-  const levelConfig = APPROVAL_LEVELS.find(l => l.level === currentLevel);
+  const levelConfig = approvalLevels.find(l => l.level === currentLevel);
   const canApproveAtLevel = isSuperApprover || (levelConfig ? hasAnyRole(levelConfig.roles) : false);
   const canTakeAction = isPending && canApproveAtLevel;
 
@@ -1070,12 +1093,13 @@ const BookingDetailPage: React.FC = () => {
                 <ApprovalLevelIndicator
                   currentLevel={booking.currentapprovallevel || 1}
                   status={booking.status}
+                  levels={approvalLevels}
                 />
               </div>
               {(booking.status === 'Pending' || booking.status === 'PendingApproval') && (
                 <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg text-center">
                   <p className="text-amber-600 dark:text-amber-400 text-sm font-medium">
-                    Awaiting {APPROVAL_LEVELS.find(l => l.level === (booking.currentapprovallevel || 1))?.name || `Level ${booking.currentapprovallevel || 1}`} Approval
+                    Awaiting {approvalLevels.find(l => l.level === (booking.currentapprovallevel || 1))?.name || `Level ${booking.currentapprovallevel || 1}`} Approval
                   </p>
                 </div>
               )}

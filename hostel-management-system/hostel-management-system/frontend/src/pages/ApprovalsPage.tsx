@@ -20,7 +20,7 @@ const itemVariants = {
   visible: { opacity: 1, y: 0 },
 };
 
-const APPROVAL_LEVELS = [
+const DEFAULT_APPROVAL_LEVELS = [
   { level: 1, name: 'Inviting Staff', shortName: 'Staff', canApprove: false, requiredRole: 'Staff', description: 'Staff initiating the booking' },
   { level: 2, name: 'Reporting Authority', shortName: 'Authority', canApprove: false, requiredRole: 'Department Authority', description: 'Department approval' },
   { level: 3, name: 'Hostel Administration', shortName: 'Admin', canApprove: true, requiredRole: 'Hostel Admin / Warden', description: 'Hostel Admin or Warden approval' }
@@ -145,35 +145,37 @@ const calculateNights = (checkIn: string, checkOut: string) => {
   return Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
 };
 
-const ApprovalLevelIndicator: React.FC<{ currentLevel: number }> = ({ currentLevel }) => {
+const ApprovalLevelIndicator: React.FC<{ currentLevel: number; levels: typeof DEFAULT_APPROVAL_LEVELS }> = ({ currentLevel, levels }) => {
+  const levelNumbers = levels.map(l => l.level);
+  const currentIdx = levelNumbers.indexOf(currentLevel);
   return (
     <div className="flex items-center gap-1">
-      {APPROVAL_LEVELS.map((level, index) => (
+      {levels.map((level, index) => (
         <React.Fragment key={level.level}>
           <div className="flex flex-col items-center">
             <div
               className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors ${
-                level.level < currentLevel
+                index < currentIdx
                   ? 'bg-emerald-500 text-white'
-                  : level.level === currentLevel
+                  : index === currentIdx
                   ? 'bg-amber-500 text-white animate-pulse'
                   : 'bg-slate-200 dark:bg-slate-700 text-slate-500 dark:text-slate-400'
               }`}
             >
-              {level.level < currentLevel ? (
+              {index < currentIdx ? (
                 <Icons.Check className="w-4 h-4" />
               ) : (
-                level.level
+                index + 1
               )}
             </div>
             <span className="text-[10px] text-slate-500 dark:text-slate-400 mt-1 whitespace-nowrap">
               {level.shortName}
             </span>
           </div>
-          {index < APPROVAL_LEVELS.length - 1 && (
+          {index < levels.length - 1 && (
             <div
               className={`w-8 h-0.5 mb-4 ${
-                level.level < currentLevel ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
+                index < currentIdx ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-700'
               }`}
             />
           )}
@@ -369,10 +371,11 @@ const ApprovalHistoryModal: React.FC<{
 
 const ApprovalCard: React.FC<{
   approval: PendingApproval;
+  levels: typeof DEFAULT_APPROVAL_LEVELS;
   onApprove: () => void;
   onReject: () => void;
   onViewHistory: () => void;
-}> = ({ approval, onApprove, onReject, onViewHistory }) => {
+}> = ({ approval, levels, onApprove, onReject, onViewHistory }) => {
   const [isExpanded, setIsExpanded] = useState(false);
   
   // Normalize data from both API formats
@@ -391,7 +394,7 @@ const ApprovalCard: React.FC<{
   const currentLevel = approval.currentapprovallevel || approval.CurrentApprovalLevel || 1;
   
   const nights = calculateNights(checkInDate, checkOutDate);
-  const currentLevelInfo = APPROVAL_LEVELS.find(l => l.level === currentLevel) || APPROVAL_LEVELS[0];
+  const currentLevelInfo = levels.find(l => l.level === currentLevel) || levels[0];
 
   return (
     <motion.div variants={itemVariants}>
@@ -432,7 +435,7 @@ const ApprovalCard: React.FC<{
               >
                 <div className="pt-4">
                   <div className="mb-4">
-                    <ApprovalLevelIndicator currentLevel={currentLevel} />
+                    <ApprovalLevelIndicator currentLevel={currentLevel} levels={levels} />
                   </div>
 
                   <div className="p-3 bg-slate-100 dark:bg-slate-800/50 rounded-lg mb-4">
@@ -538,16 +541,37 @@ const ApprovalsPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
+  const [APPROVAL_LEVELS, setApprovalLevels] = useState(DEFAULT_APPROVAL_LEVELS);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedBooking, setSelectedBooking] = useState<PendingApproval | null>(null);
   const [timelineData, setTimelineData] = useState<TimelineData | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null);
-  
+
   const bookingFilter = searchParams.get('booking');
 
   useEffect(() => {
     loadApprovals();
+    // Fetch configured approval levels
+    (async () => {
+      try {
+        const res = await authFetch('/api/v1/config/approval-levels');
+        if (res.ok) {
+          const json = await res.json();
+          const data = json.data || [];
+          if (data.length > 0) {
+            setApprovalLevels(data.map((l: any) => ({
+              level: l.level,
+              name: l.name,
+              shortName: l.name?.replace(/^(Inviting |Hostel )/, '').split(' ')[0] || `L${l.level}`,
+              canApprove: l.level === data[data.length - 1].level, // last level can approve
+              requiredRole: l.roleName || '',
+              description: `${l.name} approval`,
+            })));
+          }
+        }
+      } catch { /* use defaults */ }
+    })();
   }, []);
   
   useEffect(() => {
@@ -802,6 +826,7 @@ const ApprovalsPage: React.FC = () => {
                     <ApprovalCard
                       key={bookingId}
                       approval={approval}
+                      levels={APPROVAL_LEVELS}
                       onApprove={() => handleApprove(bookingId)}
                       onReject={() => handleReject(bookingId)}
                       onViewHistory={() => handleViewHistory(approval)}
