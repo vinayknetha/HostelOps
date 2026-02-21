@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   Card, CardContent, Button, PageHeader, Spinner, Icons
@@ -48,6 +48,11 @@ interface LandingPageConfig {
   bulkBooking?: {
     departments?: string[];
     eventTypes?: string[];
+  };
+  welcomeMessage?: {
+    enabled?: boolean;
+    title?: string;
+    content?: string;
   };
   visibility?: {
     hero?: boolean;
@@ -147,6 +152,11 @@ const DEFAULT_CONFIG: LandingPageConfig = {
     ],
     copyrightText: `\u00A9 ${new Date().getFullYear()} NITC Hostels. All rights reserved.`,
   },
+  welcomeMessage: {
+    enabled: false,
+    title: 'Welcome!',
+    content: '',
+  },
   visibility: {
     hero: true,
     about: true,
@@ -173,7 +183,7 @@ function mergeWithDefaults(saved: LandingPageConfig | null): LandingPageConfig {
   return result;
 }
 
-type TabKey = 'branding' | 'hero' | 'about' | 'facilities' | 'gallery' | 'contact' | 'footer' | 'visibility';
+type TabKey = 'branding' | 'hero' | 'about' | 'facilities' | 'gallery' | 'contact' | 'footer' | 'welcome' | 'visibility';
 
 const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'branding', label: 'Branding', icon: <Icons.Palette className="w-4 h-4" /> },
@@ -183,8 +193,105 @@ const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
   { key: 'contact', label: 'Contact', icon: <Icons.Phone className="w-4 h-4" /> },
   { key: 'footer', label: 'Footer', icon: <Icons.PanelBottom className="w-4 h-4" /> },
+  { key: 'welcome', label: 'Welcome Message', icon: <Icons.MessageSquare className="w-4 h-4" /> },
   { key: 'visibility', label: 'Visibility', icon: <Icons.Eye className="w-4 h-4" /> },
 ];
+
+// ---- Validation ----
+function getTabWarnings(config: LandingPageConfig): Record<TabKey, string[]> {
+  const w: Record<TabKey, string[]> = {
+    branding: [], hero: [], about: [], facilities: [],
+    gallery: [], contact: [], footer: [], welcome: [], visibility: [],
+  };
+
+  // Branding
+  if (!config.branding?.institutionName?.trim()) {
+    w.branding.push('Institution name is required');
+  }
+
+  // Hero
+  const banners = config.hero?.banners || [];
+  if (banners.length === 0) {
+    w.hero.push('At least one banner is required');
+  }
+  banners.forEach((b, i) => {
+    if (!b.title?.trim()) w.hero.push(`Banner ${i + 1} is missing a title`);
+  });
+
+  // About
+  if (!config.about?.heading?.trim()) {
+    w.about.push('About heading is required');
+  }
+  (config.about?.stats || []).forEach((s, i) => {
+    if (!s.value?.trim()) w.about.push(`Stat ${i + 1} is missing a value`);
+    if (!s.label?.trim()) w.about.push(`Stat ${i + 1} is missing a label`);
+  });
+
+  // Facilities
+  (config.facilities?.items || []).forEach((item, i) => {
+    if (!item.title?.trim()) w.facilities.push(`Facility ${i + 1} is missing a title`);
+  });
+
+  // Gallery
+  (config.gallery?.items || []).forEach((item, i) => {
+    if (!item.title?.trim()) w.gallery.push(`Gallery item ${i + 1} is missing a title`);
+    if (!item.category?.trim()) w.gallery.push(`Gallery item ${i + 1} is missing a category`);
+  });
+
+  // Contact
+  const contacts = config.contact?.contacts || [];
+  contacts.forEach((c, i) => {
+    const hasAnyField = c.type?.trim() || c.name?.trim() || c.email?.trim() || c.phone?.trim() || c.location?.trim();
+    if (!hasAnyField) return;
+    if (!c.type?.trim()) w.contact.push(`Contact ${i + 1} is missing a type`);
+    if (!c.name?.trim()) w.contact.push(`Contact ${i + 1} is missing a name`);
+    if (c.email?.trim() && !emailRegex.test(c.email.trim())) {
+      w.contact.push(`Contact ${i + 1} has an invalid email`);
+    }
+    if (c.phone?.trim() && !phoneRegex.test(c.phone.trim())) {
+      w.contact.push(`Contact ${i + 1} has an invalid phone number`);
+    }
+  });
+  const mapEmbedUrl = config.contact?.mapEmbedUrl?.trim();
+  if (mapEmbedUrl && !isValidHttpUrl(mapEmbedUrl)) {
+    w.contact.push('Map embed URL must be a valid http/https URL');
+  }
+  const mapsLink = config.contact?.mapsLink?.trim();
+  if (mapsLink && !isValidHttpUrl(mapsLink)) {
+    w.contact.push('Google Maps link must be a valid http/https URL');
+  }
+
+  // Footer
+  const allFooterLinks = [
+    ...(config.footer?.quickLinks || []),
+    ...(config.footer?.legalLinks || []),
+  ];
+  allFooterLinks.forEach((link, i) => {
+    const hasLabel = link.label?.trim();
+    const urlVal = link.url?.trim() || '';
+    const hasUrl = urlVal && urlVal !== '#';
+    if (hasLabel && !hasUrl) {
+      w.footer.push(`Footer link "${link.label}" has no URL`);
+    }
+    if (hasUrl && !hasLabel) {
+      w.footer.push(`Footer link #${i + 1} has a URL but no label`);
+    }
+    if (hasUrl) {
+      const isRelativePath = urlVal.startsWith('/') || urlVal.startsWith('#');
+      if (!isRelativePath && !isValidHttpUrl(urlVal)) {
+        w.footer.push(`Footer link "${link.label || i + 1}" has an invalid URL`);
+      }
+    }
+  });
+
+  // Welcome
+  if (config.welcomeMessage?.enabled) {
+    if (!config.welcomeMessage.title?.trim()) w.welcome.push('Welcome message is enabled but has no title');
+    if (!config.welcomeMessage.content?.trim()) w.welcome.push('Welcome message is enabled but has no content');
+  }
+
+  return w;
+}
 
 // ---- Helpers ----
 function compressImage(file: File, maxWidth: number, maxHeight: number, quality = 0.85): Promise<string> {
@@ -939,6 +1046,111 @@ const FooterTab: React.FC<{
   );
 };
 
+const WelcomeMessageTab: React.FC<{
+  config: LandingPageConfig;
+  images: Record<string, string>;
+  onChange: (c: LandingPageConfig) => void;
+  onImageChange: (key: string, url: string | null) => void;
+}> = ({ config, images, onChange, onImageChange }) => {
+  const wm = config.welcomeMessage || { enabled: false, title: '', content: '' };
+
+  const update = (patch: Partial<NonNullable<LandingPageConfig['welcomeMessage']>>) => {
+    onChange({ ...config, welcomeMessage: { ...wm, ...patch } });
+  };
+
+  return (
+    <div className="space-y-6">
+      <p className="text-sm text-neutral-500 dark:text-neutral-400">
+        Configure a welcome message modal that appears when visitors first land on the page. It shows once per browser session.
+      </p>
+
+      {/* Enable toggle */}
+      <div className="flex items-center justify-between p-4 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl">
+        <div>
+          <span className="font-medium text-neutral-800 dark:text-neutral-200">Enable Welcome Message</span>
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Show modal popup when visitors land on the page</p>
+        </div>
+        <button
+          onClick={() => update({ enabled: !wm.enabled })}
+          className={`relative w-12 h-6 rounded-full transition-colors ${
+            wm.enabled ? 'bg-green-500' : 'bg-neutral-300 dark:bg-neutral-600'
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 left-0.5 w-5 h-5 bg-white rounded-full transition-transform ${
+              wm.enabled ? 'translate-x-6' : ''
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Title */}
+      <div>
+        <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Title</label>
+        <input
+          className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm"
+          value={wm.title || ''}
+          onChange={e => update({ title: e.target.value })}
+          placeholder="Welcome!"
+        />
+      </div>
+
+      {/* Content */}
+      <div>
+        <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Content</label>
+        <textarea
+          className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm min-h-[120px] resize-y"
+          value={wm.content || ''}
+          onChange={e => update({ content: e.target.value })}
+          placeholder="Enter your welcome message here..."
+          rows={6}
+        />
+      </div>
+
+      {/* Photo upload */}
+      <ImageUpload
+        label="Chairman / Author Photo"
+        currentUrl={images['welcome/photo']}
+        section="welcome"
+        slotKey="photo"
+        maxWidth={400}
+        maxHeight={400}
+        onUploaded={url => onImageChange('welcome/photo', url)}
+        onRemoved={() => onImageChange('welcome/photo', null)}
+      />
+
+      {/* Live preview */}
+      <div>
+        <h3 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-3">Preview</h3>
+        <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl overflow-hidden">
+          <div className="bg-black/60 p-6 flex items-center justify-center">
+            <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-sm w-full p-6">
+              {images['welcome/photo'] && (
+                <div className="flex justify-center mb-4">
+                  <div className="w-20 h-20 rounded-full overflow-hidden ring-4 ring-amber-400/30">
+                    <img src={images['welcome/photo']} alt="Preview" className="w-full h-full object-cover" />
+                  </div>
+                </div>
+              )}
+              {wm.title && (
+                <h4 className="text-lg font-bold text-slate-900 dark:text-white text-center mb-3">{wm.title}</h4>
+              )}
+              {wm.content && (
+                <p className="text-slate-600 dark:text-slate-300 text-xs leading-relaxed whitespace-pre-line text-center line-clamp-6">{wm.content}</p>
+              )}
+              <div className="mt-4 flex justify-center">
+                <span className="px-6 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-semibold rounded-lg">
+                  Got it
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const VisibilityTab: React.FC<{
   config: LandingPageConfig;
   onChange: (c: LandingPageConfig) => void;
@@ -995,6 +1207,8 @@ const LandingPageCustomizationPage: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabKey>('branding');
   const [hasChanges, setHasChanges] = useState(false);
 
+  const warnings = useMemo(() => getTabWarnings(config), [config]);
+
   const loadConfig = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -1029,43 +1243,13 @@ const LandingPageCustomizationPage: React.FC = () => {
   };
 
   const saveConfig = async () => {
-    const contacts = config.contact?.contacts || [];
-    for (const contact of contacts) {
-      if (!contact.type?.trim() || !contact.name?.trim()) {
-        toast.error('Each contact must include type and name');
-        return;
-      }
-      if (contact.email?.trim() && !emailRegex.test(contact.email.trim())) {
-        toast.error(`Invalid email for contact: ${contact.name || contact.type}`);
-        return;
-      }
-      if (contact.phone?.trim() && !phoneRegex.test(contact.phone.trim())) {
-        toast.error(`Invalid phone for contact: ${contact.name || contact.type}`);
-        return;
-      }
-    }
-
-    const mapEmbedUrl = config.contact?.mapEmbedUrl?.trim();
-    const mapsLink = config.contact?.mapsLink?.trim();
-    if (mapEmbedUrl && !isValidHttpUrl(mapEmbedUrl)) {
-      toast.error('Map embed URL must be a valid http/https URL');
+    const currentWarnings = getTabWarnings(config);
+    const tabOrder: TabKey[] = TABS.map(t => t.key);
+    const firstBadTab = tabOrder.find(k => currentWarnings[k].length > 0);
+    if (firstBadTab) {
+      setActiveTab(firstBadTab);
+      toast.error(currentWarnings[firstBadTab][0]);
       return;
-    }
-    if (mapsLink && !isValidHttpUrl(mapsLink)) {
-      toast.error('Google Maps link must be a valid http/https URL');
-      return;
-    }
-
-    const footerUrls = [
-      ...(config.footer?.quickLinks || []).map(link => link.url?.trim() || ''),
-      ...(config.footer?.legalLinks || []).map(link => link.url?.trim() || ''),
-    ].filter(Boolean);
-    for (const url of footerUrls) {
-      const isRelativePath = url.startsWith('/');
-      if (!isRelativePath && !isValidHttpUrl(url)) {
-        toast.error('Footer links must be valid relative paths or full http/https URLs');
-        return;
-      }
     }
 
     setIsSaving(true);
@@ -1128,6 +1312,7 @@ const LandingPageCustomizationPage: React.FC = () => {
       case 'gallery': return <GalleryTab config={config} images={images} onChange={handleConfigChange} onImageChange={handleImageChange} />;
       case 'contact': return <ContactTab config={config} onChange={handleConfigChange} />;
       case 'footer': return <FooterTab config={config} onChange={handleConfigChange} />;
+      case 'welcome': return <WelcomeMessageTab config={config} images={images} onChange={handleConfigChange} onImageChange={handleImageChange} />;
       case 'visibility': return <VisibilityTab config={config} onChange={handleConfigChange} />;
     }
   };
@@ -1175,6 +1360,11 @@ const LandingPageCustomizationPage: React.FC = () => {
               >
                 {tab.icon}
                 {tab.label}
+                {warnings[tab.key].length > 0 && (
+                  <span className="ml-auto w-5 h-5 flex items-center justify-center rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-600 dark:text-amber-400 text-xs font-bold">
+                    {warnings[tab.key].length}
+                  </span>
+                )}
               </button>
             ))}
           </nav>

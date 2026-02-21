@@ -81,6 +81,11 @@ interface LandingPageConfig {
     departments?: string[];
     eventTypes?: string[];
   };
+  welcomeMessage?: {
+    enabled?: boolean;
+    title?: string;
+    content?: string;
+  };
   visibility?: {
     hero?: boolean;
     about?: boolean;
@@ -1783,6 +1788,101 @@ const ContactSection: React.FC<ContactSectionProps> = ({ config }) => {
   );
 };
 
+// ---- Welcome Message Modal ----
+const WelcomeMessageModal: React.FC<{ config?: LandingPageConfig['welcomeMessage']; photoUrl?: string }> = ({ config, photoUrl }) => {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (!config?.enabled) return;
+    const dismissed = sessionStorage.getItem('welcomeMessageDismissed');
+    if (!dismissed) {
+      // Small delay so the page loads first
+      const timer = setTimeout(() => setVisible(true), 600);
+      return () => clearTimeout(timer);
+    }
+  }, [config?.enabled]);
+
+  const dismiss = () => {
+    setVisible(false);
+    sessionStorage.setItem('welcomeMessageDismissed', '1');
+  };
+
+  if (!config?.enabled || !visible) return null;
+
+  return (
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4" onClick={dismiss}>
+      {/* Backdrop */}
+      <div
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-fadeIn"
+      />
+      {/* Modal */}
+      <div
+        className="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-lg w-full max-h-[85vh] overflow-y-auto animate-modalSlideUp"
+        onClick={e => e.stopPropagation()}
+      >
+        {/* Close button */}
+        <button
+          onClick={dismiss}
+          className="absolute top-4 right-4 w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors z-10"
+          aria-label="Close"
+        >
+          <svg className="w-4 h-4 text-slate-600 dark:text-slate-300" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+
+        <div className="p-8">
+          {/* Chairman photo */}
+          {photoUrl && (
+            <div className="flex justify-center mb-6">
+              <div className="w-28 h-28 rounded-full overflow-hidden ring-4 ring-amber-400/30 shadow-lg">
+                <img src={photoUrl} alt="Chairman" className="w-full h-full object-cover" />
+              </div>
+            </div>
+          )}
+
+          {/* Title */}
+          {config.title && (
+            <h2 className="text-2xl font-bold text-slate-900 dark:text-white text-center mb-4">
+              {config.title}
+            </h2>
+          )}
+
+          {/* Content */}
+          {config.content && (
+            <div className="text-slate-600 dark:text-slate-300 text-sm leading-relaxed whitespace-pre-line text-center">
+              {config.content}
+            </div>
+          )}
+
+          {/* Dismiss button */}
+          <div className="mt-8 flex justify-center">
+            <button
+              onClick={dismiss}
+              className="px-8 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold rounded-xl hover:from-amber-600 hover:to-orange-600 transition-all shadow-lg shadow-amber-500/25"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes fadeIn {
+          from { opacity: 0; }
+          to { opacity: 1; }
+        }
+        @keyframes modalSlideUp {
+          from { opacity: 0; transform: translateY(30px) scale(0.95); }
+          to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+        .animate-fadeIn { animation: fadeIn 0.3s ease-out forwards; }
+        .animate-modalSlideUp { animation: modalSlideUp 0.4s ease-out forwards; }
+      `}</style>
+    </div>
+  );
+};
+
 interface FooterProps {
   config?: LandingPageConfig['footer'];
   branding?: { institutionName?: string; tagline?: string };
@@ -1928,6 +2028,7 @@ const LandingPage: React.FC = () => {
       <Footer config={lpConfig?.footer} branding={branding} logoUrl={logoUrl} />
       <BulkBookingModal isOpen={bulkBookingOpen} onClose={() => setBulkBookingOpen(false)} />
       <BackToTop />
+      <WelcomeMessageModal config={lpConfig?.welcomeMessage} photoUrl={lpImages['welcome/photo']} />
     </div>
   );
 };
