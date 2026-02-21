@@ -2751,7 +2751,7 @@ app.post('/api/bookings', async (req, res) => {
         checkOutDate,
         bookingDetails.purpose,
         bookingDetails.numberOfGuests || 1,
-        `Invited by: ${bookingDetails.invitedBy}${bookingDetails.invitedByDesignation ? ' (' + bookingDetails.invitedByDesignation + ')' : ''}${bookingDetails.specialRequests ? '. ' + bookingDetails.specialRequests : ''}`,
+        `Invited by: ${bookingDetails.invitedBy}${bookingDetails.invitedByDesignation ? ' (' + bookingDetails.invitedByDesignation + ')' : ''}${bookingDetails.invitedByEmail ? ' Email: ' + bookingDetails.invitedByEmail : ''}${bookingDetails.specialRequests ? '. ' + bookingDetails.specialRequests : ''}`,
         totalAmount || 0,
       ]
     );
@@ -4922,12 +4922,13 @@ app.post('/api/bookings/public', async (req, res) => {
     const numberOfGuests = bookingDetails?.numberOfGuests || req.body.numberOfGuests || 1;
     const department = bookingDetails?.department || req.body.department;
 
-    // Format invitedBy with designation and contact
+    // Format invitedBy with designation, contact, and email
     const invitedByParts: string[] = [];
     const rawInvitedBy = bookingDetails?.invitedBy || req.body.invitedBy || '';
     if (rawInvitedBy) invitedByParts.push(rawInvitedBy);
     if (bookingDetails?.invitedByDesignation) invitedByParts.push(`(${bookingDetails.invitedByDesignation})`);
     if (bookingDetails?.invitedByContact) invitedByParts.push(`Contact: ${bookingDetails.invitedByContact}`);
+    if (bookingDetails?.invitedByEmail) invitedByParts.push(`Email: ${bookingDetails.invitedByEmail}`);
     const invitedBy = invitedByParts.join(' ');
 
     const bookingNumber = 'BK-' + Date.now().toString(36).toUpperCase();
