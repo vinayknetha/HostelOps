@@ -1831,7 +1831,7 @@ const WelcomeMessageModal: React.FC<{ config?: LandingPageConfig['welcomeMessage
           </svg>
         </button>
 
-        <div className="p-8">
+        <div className={photoUrl ? 'p-8' : 'px-8 pt-12 pb-8'}>
           {/* Chairman photo */}
           {photoUrl && (
             <div className="flex justify-center mb-6">
@@ -1841,16 +1841,23 @@ const WelcomeMessageModal: React.FC<{ config?: LandingPageConfig['welcomeMessage
             </div>
           )}
 
+          {/* Decorative accent when no photo */}
+          {!photoUrl && (
+            <div className="flex justify-center mb-5">
+              <div className="w-12 h-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-400" />
+            </div>
+          )}
+
           {/* Title */}
           {config.title && (
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-white text-center mb-4">
+            <h2 className={`font-bold text-slate-900 dark:text-white text-center ${photoUrl ? 'text-2xl mb-4' : 'text-2xl mb-3'}`}>
               {config.title}
             </h2>
           )}
 
           {/* Content */}
           {config.content && (
-            <div className="text-slate-600 dark:text-slate-300 text-sm leading-relaxed whitespace-pre-line text-center">
+            <div className={`text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line text-center ${photoUrl ? 'text-sm' : 'text-base'}`}>
               {config.content}
             </div>
           )}

@@ -269,7 +269,7 @@ function getTabWarnings(config: LandingPageConfig): Record<TabKey, string[]> {
   allFooterLinks.forEach((link, i) => {
     const hasLabel = link.label?.trim();
     const urlVal = link.url?.trim() || '';
-    const hasUrl = urlVal && urlVal !== '#';
+    const hasUrl = !!urlVal;
     if (hasLabel && !hasUrl) {
       w.footer.push(`Footer link "${link.label}" has no URL`);
     }
@@ -1124,7 +1124,7 @@ const WelcomeMessageTab: React.FC<{
         <h3 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-3">Preview</h3>
         <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl overflow-hidden">
           <div className="bg-black/60 p-6 flex items-center justify-center">
-            <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-sm w-full p-6">
+            <div className={`bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-sm w-full ${images['welcome/photo'] ? 'p-6' : 'px-6 pt-8 pb-6'}`}>
               {images['welcome/photo'] && (
                 <div className="flex justify-center mb-4">
                   <div className="w-20 h-20 rounded-full overflow-hidden ring-4 ring-amber-400/30">
@@ -1132,11 +1132,16 @@ const WelcomeMessageTab: React.FC<{
                   </div>
                 </div>
               )}
+              {!images['welcome/photo'] && (
+                <div className="flex justify-center mb-4">
+                  <div className="w-10 h-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400" />
+                </div>
+              )}
               {wm.title && (
                 <h4 className="text-lg font-bold text-slate-900 dark:text-white text-center mb-3">{wm.title}</h4>
               )}
               {wm.content && (
-                <p className="text-slate-600 dark:text-slate-300 text-xs leading-relaxed whitespace-pre-line text-center line-clamp-6">{wm.content}</p>
+                <p className={`text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line text-center line-clamp-6 ${images['welcome/photo'] ? 'text-xs' : 'text-sm'}`}>{wm.content}</p>
               )}
               <div className="mt-4 flex justify-center">
                 <span className="px-6 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-semibold rounded-lg">
