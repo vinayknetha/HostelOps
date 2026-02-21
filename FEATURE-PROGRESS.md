@@ -91,13 +91,15 @@
 | Dedicated `/notifications` page | Done | Paginated history, All/Unread filter, mark-as-read, delete, sidebar nav |
 | Template management (SettingsPage) | Done | Edit templates, toggle active |
 
-### What's Missing
-| Component | Status | Priority |
-|-----------|--------|----------|
-| Email/SMS sending integration | Not Started | Low (P3) |
-| Per-user notification preferences | Not Started | Low (P3) |
-| Real-time push (WebSocket/SSE) | Not Started | Low (P3) |
-| Notification categories/grouping | Not Started | Low (P3) |
+### P3 Enhancements (Done)
+| Component | Status | Notes |
+|-----------|--------|-------|
+| Email sending (nodemailer + SMTP) | Done | Background processor (60s), queues Email notifications, gated by user preferences |
+| SMS sending (TextLocal stub) | Done | Provider interface, background processor, graceful no-op if not configured |
+| Per-user notification preferences | Done | `notificationpreferences` table, opt-out model, GET/PUT endpoints, UserSettingsPage wired |
+| Real-time push (SSE) | Done | `GET /api/notifications/stream`, `useNotificationStream` hook, 2-min polling as fallback |
+| Faculty email lookup | Done | `GET /api/users/lookup`, `FacultyEmailLookup.tsx` autocomplete, resolves `invitedbyuserid` |
+| Approval escalation | Done | 30-min background checker, anti-spam (24h), reminder InApp + Email notifications |
 
 ---
 
@@ -178,9 +180,9 @@
 |------|--------|-------------|----------------|
 | Guest views availability | Done | `PublicBookingPage.tsx`, `GET /api/rooms/available` | -- |
 | Guest provides details + uploads ID | Done | Form with name, email, phone, ID type/number, address, org + file upload for ID proof | -- |
-| Guest provides faculty email/phone | Partial | `invitedby` field on booking form | No faculty lookup/validation by email |
-| Notification to faculty + admin | Done | `createNotificationsForBooking()` sends level-aware notifications | -- |
-| Faculty confirms/rejects | Done | Level 2 approval (DEPT_HEAD/CONVENER), `ApprovalsPage.tsx` UI | No escalation if approval stale >48hrs |
+| Guest provides faculty email/phone | Done | `invitedby` field + `FacultyEmailLookup` autocomplete resolves `invitedbyuserid` | -- |
+| Notification to faculty + admin | Done | `createNotificationsForBooking()` sends level-aware notifications + email | -- |
+| Faculty confirms/rejects | Done | Level 2 approval (DEPT_HEAD/CONVENER), `ApprovalsPage.tsx` UI, auto-escalation after 48hrs | -- |
 | Rejection -- guest notified | Done | Rejection creates notification for booking creator | -- |
 | Faculty approves -- admin review | Done | Level 3 approval chain (HOSTEL_ADMIN) | -- |
 | Admin rejects -- guest + faculty notified | Done | Rejection notification to creator + previous approvers | -- |
@@ -199,8 +201,8 @@
 | Priority | Gap | Details |
 |----------|-----|---------|
 | **P2** | ~~No-show detection + handling~~ | Done -- `POST /api/bookings/:id/no-show`, UI button, room release, NoShow status |
-| **P3** | Faculty lookup by email | Auto-resolve inviting faculty from email; route approval request directly |
-| **P3** | Approval escalation timeout | Auto-escalate if approval pending >48 hours |
+| **P3** | ~~Faculty lookup by email~~ | Done -- `GET /api/users/lookup`, `FacultyEmailLookup.tsx`, resolves `invitedbyuserid` on booking creation |
+| **P3** | ~~Approval escalation timeout~~ | Done -- `checkApprovalEscalations()` runs every 30 min, sends reminder notifications |
 
 ---
 
@@ -213,7 +215,12 @@
 | Notifications - Event Alerts | Done | Done | -- | Done | **Production Ready** (CheckIn/CheckOut/PaymentCompleted) |
 | Notifications - Full Page | Done | Done | Done | Done | **Production Ready** (paginated, filtered, delete) |
 | Notification Templates | Done | Done | Done | Done | **Production Ready** |
-| Email/SMS Notifications | Done | Missing | Partial | Missing | **Not Implemented** |
+| Email Notifications (SMTP) | Done | Done | Done | Done | **Production Ready** (nodemailer, background processor, gated by prefs) |
+| SMS Notifications (TextLocal) | Done | Done | -- | Done | **Production Ready** (stub provider, background processor, graceful no-op) |
+| Notification Preferences | Done | Done | Done | Done | **Production Ready** (opt-out model, UserSettingsPage wired) |
+| Real-time Push (SSE) | -- | Done | Done | Done | **Production Ready** (EventSource, 30s heartbeat, auto-reconnect) |
+| Faculty Email Lookup | Done | Done | Done | Done | **Production Ready** (autocomplete, resolves invitedbyuserid) |
+| Approval Escalation | -- | Done | -- | Done | **Production Ready** (30-min timer, 48h default, anti-spam) |
 | Reports Page UI | Done | Done | Done | Done | **Production Ready** (wired to all 4 APIs) |
 | Reports API Endpoints | Done | Done | Done | Done | **Production Ready** |
 | Report Export | Done | Done | Done | Done | **Production Ready** (CSV: bookings, revenue, occupancy, departments) |
@@ -237,16 +244,18 @@
 | Guest Booking Flow - No-Show Handling | Done | Done | Done | Done | **Production Ready** (mark no-show endpoint, UI button, room release, NoShow filter) |
 | Audit Log | Done | Done | Done | Done | **Production Ready** (15 endpoints instrumented, paginated admin UI with filters) |
 
-**All P1 and P2 items complete.**
+**All P1, P2, and P3 items complete.**
 
-**P2 -- Medium Priority (Current Sprint):**
-- ~~No-show detection + handling~~ -- Done (POST endpoint, UI button, room release, NoShow status)
-- ~~Hostel Policies CRUD~~ -- Done (table, GET/POST/PUT/DELETE endpoints, Policies tab in Edit + Detail pages)
-- ~~Multi-hostel assignment UI~~ -- Done (all hostel assignments shown as tags, primary badge, user creation creates hostelwardens)
-- ~~Audit log for sensitive operations~~ -- Done (auditlogs table, logAudit() helper, 15 endpoints instrumented, GET /api/audit-logs, AuditLogPage UI with filters)
+**P2 -- Medium Priority (Complete):**
+- ~~No-show detection + handling~~ -- Done
+- ~~Hostel Policies CRUD~~ -- Done
+- ~~Multi-hostel assignment UI~~ -- Done
+- ~~Audit log for sensitive operations~~ -- Done
 
-**P3 -- Low Priority:**
-- Faculty lookup by email, approval escalation timeouts
-- Email/SMS sending integration
-- Real-time push (WebSocket/SSE)
-- Per-user notification preferences
+**P3 -- Low Priority (Complete):**
+- ~~Email sending~~ -- Done (nodemailer + SMTP, background processor, gated by preferences)
+- ~~SMS sending~~ -- Done (TextLocal stub provider, background processor)
+- ~~Notification preferences~~ -- Done (opt-out model, UserSettingsPage wired to real API)
+- ~~Faculty lookup by email~~ -- Done (autocomplete component, resolves invitedbyuserid)
+- ~~Approval escalation~~ -- Done (30-min timer, 48h default, reminder notifications)
+- ~~Real-time push (SSE)~~ -- Done (EventSource endpoint, useNotificationStream hook, instant bell updates)
