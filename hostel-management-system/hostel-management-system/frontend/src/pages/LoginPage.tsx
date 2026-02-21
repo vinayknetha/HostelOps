@@ -262,9 +262,6 @@ const LoginPage: React.FC = () => {
                 { role: 'Admin', email: 'hosteladmin@nitc.ac.in', password: 'Admin@123', icon: Icons.Shield, color: 'bg-red-500', desc: 'Full access' },
                 { role: 'Warden', email: 'warden@nitc.ac.in', password: 'Warden@123', icon: Icons.CheckCircle, color: 'bg-amber-500', desc: 'Hostel management' },
                 { role: 'Caretaker', email: 'caretaker@nitc.ac.in', password: 'Caretaker@123', icon: Icons.Home, color: 'bg-green-500', desc: 'Operations' },
-                { role: 'Faculty', email: 'faculty@nitc.ac.in', password: 'Faculty@123', icon: Icons.Users, color: 'bg-purple-500', desc: 'Bulk bookings' },
-                { role: 'Student', email: 'student@nitc.ac.in', password: 'Student@123', icon: Icons.User, color: 'bg-blue-500', desc: 'NITC student' },
-                { role: 'Guest', email: 'guest@nitc.ac.in', password: 'Guest@123', icon: Icons.UserPlus, color: 'bg-neutral-500', desc: 'External guest' },
               ].map((item) => (
                 <button
                   key={item.role}
