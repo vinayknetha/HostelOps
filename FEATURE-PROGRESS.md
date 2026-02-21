@@ -235,14 +235,15 @@
 | Guest Booking Flow - ID Upload | Done | Done | Done | Done | **Production Ready** (upload endpoint + Object Storage + form UI + detail view) |
 | Guest Booking Flow - Room Status Auto | Done | Done | -- | Done | **Production Ready** (check-in/out update room status + occupancy) |
 | Guest Booking Flow - No-Show Handling | Done | Done | Done | Done | **Production Ready** (mark no-show endpoint, UI button, room release, NoShow filter) |
+| Audit Log | Done | Done | Done | Done | **Production Ready** (15 endpoints instrumented, paginated admin UI with filters) |
 
-**All P1 items complete.**
+**All P1 and P2 items complete.**
 
 **P2 -- Medium Priority (Current Sprint):**
 - ~~No-show detection + handling~~ -- Done (POST endpoint, UI button, room release, NoShow status)
 - ~~Hostel Policies CRUD~~ -- Done (table, GET/POST/PUT/DELETE endpoints, Policies tab in Edit + Detail pages)
 - ~~Multi-hostel assignment UI~~ -- Done (all hostel assignments shown as tags, primary badge, user creation creates hostelwardens)
-- Audit log for sensitive operations -- Not Started
+- ~~Audit log for sensitive operations~~ -- Done (auditlogs table, logAudit() helper, 15 endpoints instrumented, GET /api/audit-logs, AuditLogPage UI with filters)
 
 **P3 -- Low Priority:**
 - Faculty lookup by email, approval escalation timeouts
