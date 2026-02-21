@@ -435,6 +435,16 @@ async function ensureSchema() {
       CREATE INDEX IF NOT EXISTS idx_auditlogs_entitytype_entityid ON auditlogs(entitytype, entityid);
     `);
 
+    // Deduplicate approval levels — keep the row with approverroleid set per (workflowid, levelorder)
+    await pool.query(`
+      DELETE FROM approvallevels a USING approvallevels b
+      WHERE a.workflowid = b.workflowid
+        AND a.levelorder = b.levelorder
+        AND a.levelid <> b.levelid
+        AND (b.approverroleid IS NOT NULL AND a.approverroleid IS NULL
+             OR (a.approverroleid IS NULL) = (b.approverroleid IS NULL) AND a.createdat > b.createdat)
+    `);
+
     console.log('[Schema] All tables, columns and indexes verified');
   } catch (error) {
     console.error('[Schema] Error ensuring schema:', error);
@@ -6089,13 +6099,22 @@ app.get('/api/config/approval-levels/manage', requireRole(...ADMIN), async (req,
       );
     }
     const workflow = wfResult.rows[0];
+    // Clean up duplicate levels (same workflowid + levelorder) — keep the one with approverroleid set
+    await pool.query(`
+      DELETE FROM approvallevels a USING approvallevels b
+      WHERE a.workflowid = $1 AND b.workflowid = $1
+        AND a.levelorder = b.levelorder
+        AND a.levelid <> b.levelid
+        AND (b.approverroleid IS NOT NULL AND a.approverroleid IS NULL
+             OR (a.approverroleid IS NULL) = (b.approverroleid IS NULL) AND a.createdat > b.createdat)
+    `, [workflow.workflowid]);
     const result = await pool.query(`
-      SELECT al.levelid, al.levelorder, al.levelname, al.approverroleid, al.approverrolecode,
+      SELECT DISTINCT ON (al.levelorder) al.levelid, al.levelorder, al.levelname, al.approverroleid, al.approverrolecode,
              al.escalationhours, al.isrequired, r.rolename as approverrolename
       FROM approvallevels al
       LEFT JOIN roles r ON al.approverroleid = r.roleid
       WHERE al.workflowid = $1
-      ORDER BY al.levelorder ASC
+      ORDER BY al.levelorder ASC, al.approverroleid IS NULL ASC, al.createdat ASC
     `, [workflow.workflowid]);
     res.json({
       success: true,
