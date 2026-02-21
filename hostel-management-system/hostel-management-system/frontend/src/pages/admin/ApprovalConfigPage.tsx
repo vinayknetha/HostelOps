@@ -518,7 +518,7 @@ const ApprovalConfigPage: React.FC = () => {
                 ))}
                 <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800">
                   <Icons.CheckCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                  <span className="text-xs text-emerald-600 dark:text-emerald-400">Approved</span>
+                  <span className="text-xs text-emerald-600 dark:text-emerald-400">Confirmed</span>
                 </div>
               </div>
             </div>
