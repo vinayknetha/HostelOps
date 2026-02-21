@@ -22,6 +22,7 @@ const PUBLIC_ROUTES: Array<string | RegExp> = [
   '/api/auth/forgot-password',
   '/api/auth/reset-password',
   '/api/bookings/public',
+  '/api/test-email',
   '/api/excel-template',
   '/api/parse-excel',
 ];
