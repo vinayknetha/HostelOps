@@ -994,16 +994,21 @@ function broadcastToUser(userId: string, event: string, data: any) {
 }
 
 // Background email processor — runs every 60s
+// Uses atomic claim (Pending→Processing) to prevent duplicate sends on overlapping cycles
 async function processPendingEmails() {
   try {
     if (!getEmailTransporter()) return;
+    // Atomically claim rows by setting status to 'Processing' in one statement
     const result = await pool.query(`
-      SELECT notificationid, recipientemail, subject, body
-      FROM notifications
-      WHERE channel = 'Email' AND status = 'Pending' AND recipientemail IS NOT NULL
-      ORDER BY createdat ASC
-      LIMIT 10
-      FOR UPDATE SKIP LOCKED
+      UPDATE notifications SET status = 'Processing', updatedat = NOW()
+      WHERE notificationid IN (
+        SELECT notificationid FROM notifications
+        WHERE channel = 'Email' AND status = 'Pending' AND recipientemail IS NOT NULL
+        ORDER BY createdat ASC
+        LIMIT 10
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING notificationid, recipientemail, subject, body
     `);
     for (const row of result.rows) {
       const sent = await sendEmail(row.recipientemail, row.subject || 'Notification', row.body);
@@ -1023,12 +1028,15 @@ async function processPendingSMS() {
   try {
     if (!process.env.SMS_PROVIDER) return;
     const result = await pool.query(`
-      SELECT notificationid, recipientphone, body
-      FROM notifications
-      WHERE channel = 'SMS' AND status = 'Pending' AND recipientphone IS NOT NULL
-      ORDER BY createdat ASC
-      LIMIT 10
-      FOR UPDATE SKIP LOCKED
+      UPDATE notifications SET status = 'Processing', updatedat = NOW()
+      WHERE notificationid IN (
+        SELECT notificationid FROM notifications
+        WHERE channel = 'SMS' AND status = 'Pending' AND recipientphone IS NOT NULL
+        ORDER BY createdat ASC
+        LIMIT 10
+        FOR UPDATE SKIP LOCKED
+      )
+      RETURNING notificationid, recipientphone, body
     `);
     for (const row of result.rows) {
       const sent = await sendSMS(row.recipientphone, row.body);
