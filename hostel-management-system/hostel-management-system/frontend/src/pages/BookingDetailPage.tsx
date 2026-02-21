@@ -67,6 +67,7 @@ const statusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 
   'Completed': { variant: 'neutral', label: 'Completed' },
   'Cancelled': { variant: 'error', label: 'Cancelled' },
   'Rejected': { variant: 'error', label: 'Rejected' },
+  'NoShow': { variant: 'warning', label: 'No Show' },
 };
 
 const paymentStatusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 'neutral'; label: string }> = {
@@ -348,6 +349,24 @@ const BookingDetailPage: React.FC = () => {
       }
     } catch (error) {
       toast.error('Failed to check out');
+    }
+  };
+
+  const handleNoShow = async () => {
+    if (!confirm('Mark this booking as no-show? This will release any assigned rooms.')) return;
+    try {
+      const response = await authFetch(`/api/v1/bookings/${id}/no-show`, {
+        method: 'POST',
+      });
+      if (response.ok) {
+        toast.success('Booking marked as no-show');
+        loadBookingDetail();
+      } else {
+        const err = await response.json().catch(() => null);
+        toast.error(err?.message || 'Failed to mark as no-show');
+      }
+    } catch (error) {
+      toast.error('Failed to mark as no-show');
     }
   };
 
@@ -991,6 +1010,24 @@ const BookingDetailPage: React.FC = () => {
             </Card>
           )}
 
+          {isAdmin && (booking.status === 'Confirmed' || booking.status === 'PaymentPending') && (
+            <Card>
+              <CardContent className="p-6">
+                <h3 className="text-lg font-semibold text-neutral-900 dark:text-white mb-4">No Show</h3>
+                <Button
+                  className="w-full bg-amber-600 hover:bg-amber-700 text-white"
+                  onClick={handleNoShow}
+                >
+                  <Icons.UserX className="w-4 h-4 mr-2" />
+                  Mark No-Show
+                </Button>
+                <p className="text-xs text-neutral-400 dark:text-slate-500 mt-2 text-center">
+                  Guest did not arrive. Rooms will be released.
+                </p>
+              </CardContent>
+            </Card>
+          )}
+
           {isAdmin && (booking.status === 'CheckedIn' || booking.status === 'Checked In') && (
             <Card>
               <CardContent className="p-6">
@@ -1010,7 +1047,7 @@ const BookingDetailPage: React.FC = () => {
           )}
 
           {/* Cancel Action for non-completed bookings */}
-          {booking.status !== 'Cancelled' && booking.status !== 'Completed' && booking.status !== 'Rejected' && isAdmin && (
+          {booking.status !== 'Cancelled' && booking.status !== 'Completed' && booking.status !== 'Rejected' && booking.status !== 'NoShow' && isAdmin && (
             <Card>
               <CardContent className="p-6">
                 <Button

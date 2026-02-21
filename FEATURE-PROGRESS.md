@@ -26,7 +26,7 @@
 - **What's needed**: A `hostelpolicies` table with fields like `policyType`, `policyText`, `isActive`
 - **Endpoints**: `GET/POST/PUT/DELETE /api/hostels/:id/policies`
 - **Frontend**: Policy management section in Hostel Edit page or dedicated Policies page
-- **Priority**: Medium
+- **Priority**: Medium (P2)
 
 ### 5. Delete Hostel
 - **What's needed**: `DELETE /api/hostels/:id` endpoint with cascade logic (rooms, floors, buildings, bookings, wardens)
@@ -94,10 +94,10 @@
 ### What's Missing
 | Component | Status | Priority |
 |-----------|--------|----------|
-| Email/SMS sending integration | Not Started | Low |
-| Per-user notification preferences | Not Started | Low |
-| Real-time push (WebSocket/SSE) | Not Started | Low |
-| Notification categories/grouping | Not Started | Low |
+| Email/SMS sending integration | Not Started | Low (P3) |
+| Per-user notification preferences | Not Started | Low (P3) |
+| Real-time push (WebSocket/SSE) | Not Started | Low (P3) |
+| Notification categories/grouping | Not Started | Low (P3) |
 
 ---
 
@@ -128,12 +128,12 @@
 ### What's Needed
 | Component | Status | Priority |
 |-----------|--------|----------|
-| Multi-select hostel picker in Employee Detail edit mode | Not Started | Medium |
-| Display all assigned hostels (tags/chips) on detail page | Not Started | Medium |
-| Update PUT /api/users/:id to manage multiple assignments | Not Started | Medium |
-| Employee list: show all hostels (not just primary) | Not Started | Low |
-| Add Employee modal: multi-hostel support | Not Started | Low |
-| Role per hostel (Warden at one, Caretaker at another) | Not Started | Low |
+| Multi-select hostel picker in Employee Detail edit mode | Not Started | Medium (P2) |
+| Display all assigned hostels (tags/chips) on detail page | Not Started | Medium (P2) |
+| Update PUT /api/users/:id to manage multiple assignments | Not Started | Medium (P2) |
+| Employee list: show all hostels (not just primary) | Not Started | Low (P3) |
+| Add Employee modal: multi-hostel support | Not Started | Low (P3) |
+| Role per hostel (Warden at one, Caretaker at another) | Not Started | Low (P3) |
 
 ---
 
@@ -172,25 +172,13 @@
 15. Check-in and check-out notifications sent to admin, caretaker, and inviting faculty.
 16. Upon check-out, room status is updated back to "Available."
 
-### Phase / Actor Summary
-
-| Phase | Actor | Action / Status |
-|-------|-------|-----------------|
-| Initiation | Guest | Opens module, views availability, selects room, uploads ID |
-| Faculty Review | Inviting Faculty | Receives request; can Confirm or Reject |
-| Admin Review | Admin | If faculty approves, Admin performs final Approval or Rejection |
-| Payment | Guest | If Admin approves, Guest receives a payment link to complete booking |
-| Confirmation | System | Payment details sent to Admin, Caretaker, and Accounts |
-| Check-In | Caretaker | Confirms arrival; marks room status as "Occupied" |
-| Check-Out | Caretaker | Confirms departure; marks room status as "Available" |
-
 ### Implementation Status
 
 | Step | Status | What Exists | What's Missing |
 |------|--------|-------------|----------------|
 | Guest views availability | Done | `PublicBookingPage.tsx`, `GET /api/rooms/available` | -- |
-| Guest provides details + uploads ID | Partial | Form captures name, email, phone, ID type/number, address, org; `idproofdocurl` DB column exists | No file upload endpoint or UI for ID card document |
-| Guest provides faculty email/phone | Partial | `invitedby` field on booking form | No faculty lookup/validation by email; no auto-notification routing by faculty email |
+| Guest provides details + uploads ID | Done | Form with name, email, phone, ID type/number, address, org + file upload for ID proof | -- |
+| Guest provides faculty email/phone | Partial | `invitedby` field on booking form | No faculty lookup/validation by email |
 | Notification to faculty + admin | Done | `createNotificationsForBooking()` sends level-aware notifications | -- |
 | Faculty confirms/rejects | Done | Level 2 approval (DEPT_HEAD/CONVENER), `ApprovalsPage.tsx` UI | No escalation if approval stale >48hrs |
 | Rejection -- guest notified | Done | Rejection creates notification for booking creator | -- |
@@ -201,7 +189,7 @@
 | Payment details -- admin, caretaker, accounts | Done | `createEventNotifications('PaymentCompleted')` notifies hostel staff, admin, and inviting faculty | -- |
 | Caretaker notified of booking period | Done | PaymentCompleted event notification includes booking details | -- |
 | Guest checks in, caretaker confirms | Partial | `POST /api/bookings/:id/check-in`, UI buttons on BookingDetailPage | No caretaker-specific dashboard |
-| No-show handling | Missing | `expectedarrivaltime` and `isblacklisted` columns exist in DB | No detection logic, no scheduled job, no no-show UI or reporting |
+| No-show handling | Done | `POST /api/bookings/:id/no-show` marks booking as NoShow, releases rooms, logs activity | "Mark No-Show" button on BookingDetailPage, NoShow filter tab on BookingsPage |
 | Room -- "Occupied" on check-in | Done | Check-in endpoint updates `rooms.status = 'Occupied'`, increments `currentoccupancy`, sets `bookingrooms.status = 'Occupied'` in transaction | -- |
 | Check-out -- room "Available" | Done | Check-out endpoint decrements `currentoccupancy`, sets room `'Available'` if no other active bookings (preserves Maintenance/Blocked), sets `bookingrooms.status = 'CheckedOut'` | -- |
 | Check-in/out notifications | Done | `createEventNotifications('CheckIn'/'CheckOut')` notifies hostel staff, admin, and inviting faculty | -- |
@@ -210,8 +198,7 @@
 
 | Priority | Gap | Details |
 |----------|-----|---------|
-| **P1** | ID document upload | File upload endpoint + storage; UI on PublicBookingPage + BookingDetailPage |
-| **P2** | No-show detection + handling | Scheduled job to flag overdue check-ins; UI to mark no-show; room release logic |
+| **P2** | ~~No-show detection + handling~~ | Done -- `POST /api/bookings/:id/no-show`, UI button, room release, NoShow status |
 | **P3** | Faculty lookup by email | Auto-resolve inviting faculty from email; route approval request directly |
 | **P3** | Approval escalation timeout | Auto-escalate if approval pending >48 hours |
 
@@ -230,8 +217,8 @@
 | Reports Page UI | Done | Done | Done | Done | **Production Ready** (wired to all 4 APIs) |
 | Reports API Endpoints | Done | Done | Done | Done | **Production Ready** |
 | Report Export | Done | Done | Done | Done | **Production Ready** (CSV: bookings, revenue, occupancy, departments) |
-| Multi-Hostel Assignment | Done | Partial | Missing | Missing | **Schema Ready, Single-Hostel UI** |
-| Hostel Policies | Missing | Missing | Missing | Missing | **Not Implemented** |
+| Multi-Hostel Assignment | Done | Done | Done | Done | **Production Ready** (all assignments shown as tags, primary badge, user creation creates hostelwardens) |
+| Hostel Policies | Done | Done | Done | Done | **Production Ready** (CRUD endpoints, Policies tab in Edit/Detail pages, grouped by type) |
 | Enable/Disable Booking | Done | Done | Done | Done | **Production Ready** (`isActive` + `isFeatured`) |
 | Check-in / Check-out UI | Done | Done | Done | Done | **Production Ready** |
 | Check-in / Check-out Room Status | Done | Done | -- | Done | **Production Ready** (auto Occupied/Available) |
@@ -245,20 +232,20 @@
 | Guest Booking Flow - Approval Chain | Done | Done | Done | Done | **Production Ready** (3-level: Staff -- Faculty -- Admin) |
 | Guest Booking Flow - Payment Link | Done | Done | Done | Done | **Production Ready** (crypto token, 48hr expiry, email) |
 | Guest Booking Flow - Payment Gateway | Done | Done | Done | Done | **Production Ready** (Razorpay: create-order, signature verify, webhook) |
-| Guest Booking Flow - ID Upload | Done | Missing | Missing | Missing | **Not Implemented** (DB column exists) |
+| Guest Booking Flow - ID Upload | Done | Done | Done | Done | **Production Ready** (upload endpoint + Object Storage + form UI + detail view) |
 | Guest Booking Flow - Room Status Auto | Done | Done | -- | Done | **Production Ready** (check-in/out update room status + occupancy) |
-| Guest Booking Flow - No-Show Handling | Done | Missing | Missing | Missing | **Not Implemented** (DB columns exist) |
+| Guest Booking Flow - No-Show Handling | Done | Done | Done | Done | **Production Ready** (mark no-show endpoint, UI button, room release, NoShow filter) |
 
-**P1 -- High Priority (Current Sprint):**
-- ID document upload (endpoint + storage + UI)
+**All P1 items complete.**
 
-**P2 -- Medium Priority:**
-- No-show detection + handling
-- Hostel Policies
-- Multi-hostel assignment UI
-- Audit log for sensitive operations
+**P2 -- Medium Priority (Current Sprint):**
+- ~~No-show detection + handling~~ -- Done (POST endpoint, UI button, room release, NoShow status)
+- ~~Hostel Policies CRUD~~ -- Done (table, GET/POST/PUT/DELETE endpoints, Policies tab in Edit + Detail pages)
+- ~~Multi-hostel assignment UI~~ -- Done (all hostel assignments shown as tags, primary badge, user creation creates hostelwardens)
+- Audit log for sensitive operations -- Not Started
 
 **P3 -- Low Priority:**
 - Faculty lookup by email, approval escalation timeouts
 - Email/SMS sending integration
 - Real-time push (WebSocket/SSE)
+- Per-user notification preferences

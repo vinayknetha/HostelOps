@@ -7,7 +7,7 @@ import {
   Card, CardContent, Button, PageHeader, Spinner, Badge, Icons
 } from '../components/ui';
 import { RichTextEditor } from '../components/ui/RichTextEditor';
-import type { HostelDetails, HostelFloor, HostelBuilding, HostelContact, HostelNotice, HostelGalleryImage } from '../types/hostel';
+import type { HostelDetails, HostelFloor, HostelBuilding, HostelContact, HostelNotice, HostelGalleryImage, HostelPolicy } from '../types/hostel';
 
 const containerVariants = {
   hidden: { opacity: 0 },
@@ -100,12 +100,13 @@ const HostelEditPage: React.FC = () => {
     if (!id) return;
     setIsLoading(true);
     try {
-      const [hostelRes, galleryRes, noticesRes, floorsRes, buildingsRes] = await Promise.all([
+      const [hostelRes, galleryRes, noticesRes, floorsRes, buildingsRes, policiesRes] = await Promise.all([
         authFetch(`/api/v1/hostels/${id}`),
         authFetch(`/api/v1/hostels/${id}/gallery`),
         authFetch(`/api/v1/hostels/${id}/notices`),
         authFetch(`/api/v1/hostels/${id}/floors`),
         authFetch(`/api/v1/hostels/${id}/buildings-with-floors`),
+        authFetch(`/api/v1/hostels/${id}/policies`),
       ]);
       
       const hostelJson = hostelRes.ok ? await hostelRes.json() : null;
@@ -121,6 +122,8 @@ const HostelEditPage: React.FC = () => {
       const floorsData = floorsJson?.data || floorsJson || [];
       const buildingsJson = buildingsRes.ok ? await buildingsRes.json() : null;
       const buildingsData = buildingsJson?.data || buildingsJson || [];
+      const policiesJson = policiesRes.ok ? await policiesRes.json() : null;
+      const policiesData = policiesJson?.data || policiesJson || [];
 
       if (!hostelData) {
         console.error('Hostel not found');
@@ -215,6 +218,15 @@ const HostelEditPage: React.FC = () => {
           publishDate: n.publishDate || new Date().toISOString().split('T')[0],
           expiryDate: n.expiryDate || undefined,
           imageUrl: n.imageUrl || undefined,
+        })),
+        policies: (Array.isArray(policiesData) ? policiesData : []).map((p: any) => ({
+          id: p.id,
+          title: p.title || '',
+          content: p.content || '',
+          type: p.type || 'General',
+          isActive: p.isActive ?? true,
+          effectiveDate: p.effectiveDate || new Date().toISOString().split('T')[0],
+          expiryDate: p.expiryDate || undefined,
         })),
       });
     } catch (error) {
@@ -353,6 +365,7 @@ const HostelEditPage: React.FC = () => {
     { id: 'amenities', label: 'Amenities', icon: <Icons.Star className="w-4 h-4" /> },
     { id: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
     { id: 'notices', label: 'Notices', icon: <Icons.Bell className="w-4 h-4" /> },
+    { id: 'policies', label: 'Policies', icon: <Icons.ScrollText className="w-4 h-4" /> },
   ];
 
   if (isLoading) {
@@ -407,6 +420,7 @@ const HostelEditPage: React.FC = () => {
             {activeTab === 'amenities' && <AmenitiesEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'gallery' && <GalleryEditTab hostel={hostel} updateField={updateField} />}
             {activeTab === 'notices' && <NoticesEditTab hostel={hostel} updateField={updateField} />}
+            {activeTab === 'policies' && <PoliciesEditTab hostel={hostel} updateField={updateField} />}
           </CardContent>
         </Card>
       </motion.div>
@@ -1533,6 +1547,224 @@ const NoticesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
                   <input type="checkbox" checked={notice.isPinned} onChange={(e) => updateNotice(idx, 'isPinned', e.target.checked)} className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500" />
                   <span className="text-sm text-neutral-600 dark:text-neutral-400">Pin this notice</span>
                 </label>
+              </div>
+            </CardContent>
+          </Card>
+        ))
+      )}
+    </div>
+  );
+};
+
+const POLICY_TYPES = ['General', 'CheckIn', 'CheckOut', 'Payment', 'Conduct', 'Safety', 'Facilities'] as const;
+
+const policyTypeLabels: Record<string, string> = {
+  General: 'General',
+  CheckIn: 'Check-In',
+  CheckOut: 'Check-Out',
+  Payment: 'Payment',
+  Conduct: 'Conduct',
+  Safety: 'Safety',
+  Facilities: 'Facilities',
+};
+
+const PoliciesEditTab: React.FC<TabProps> = ({ hostel, updateField }) => {
+  const policies: HostelPolicy[] = hostel.policies || [];
+  const [isSaving, setIsSaving] = React.useState<string | null>(null);
+
+  const addPolicy = async () => {
+    if (!hostel.hostelId) {
+      const newPolicy: HostelPolicy = {
+        id: Date.now().toString(),
+        title: '',
+        content: '',
+        type: 'General',
+        isActive: true,
+        effectiveDate: new Date().toISOString().split('T')[0],
+      };
+      updateField('policies', [...policies, newPolicy]);
+      return;
+    }
+
+    setIsSaving('new');
+    try {
+      const response = await authFetch(`/api/v1/hostels/${hostel.hostelId}/policies`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'New Policy',
+          content: '',
+          type: 'General',
+          effectiveDate: new Date().toISOString().split('T')[0],
+        }),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+        const data = result.data || result;
+        const newPolicy: HostelPolicy = {
+          id: data.id,
+          title: data.title || 'New Policy',
+          content: data.content || '',
+          type: data.type || 'General',
+          isActive: data.isActive ?? true,
+          effectiveDate: data.effectiveDate || new Date().toISOString().split('T')[0],
+          expiryDate: data.expiryDate || undefined,
+        };
+        updateField('policies', [...policies, newPolicy]);
+      }
+    } catch (error) {
+      console.error('Error creating policy:', error);
+    } finally {
+      setIsSaving(null);
+    }
+  };
+
+  const updatePolicy = (index: number, field: keyof HostelPolicy, value: any) => {
+    const updated = [...policies];
+    updated[index] = { ...updated[index], [field]: value };
+    updateField('policies', updated);
+  };
+
+  const savePolicy = async (index: number) => {
+    const policy = policies[index];
+    if (!hostel.hostelId || !policy.id) return;
+
+    const title = policy.title?.trim() || '';
+    if (!title) {
+      toast.error('Policy title is required.');
+      return;
+    }
+
+    setIsSaving(policy.id);
+    try {
+      await authFetch(`/api/v1/hostels/${hostel.hostelId}/policies/${policy.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title,
+          content: policy.content,
+          type: policy.type,
+          effectiveDate: policy.effectiveDate,
+          expiryDate: policy.expiryDate || '',
+        }),
+      });
+      toast.success('Policy saved');
+    } catch (error) {
+      console.error('Error saving policy:', error);
+    } finally {
+      setIsSaving(null);
+    }
+  };
+
+  const removePolicy = async (index: number) => {
+    const policy = policies[index];
+    if (hostel.hostelId && policy.id) {
+      try {
+        await authFetch(`/api/v1/hostels/${hostel.hostelId}/policies/${policy.id}`, { method: 'DELETE' });
+      } catch (error) {
+        console.error('Error deleting policy:', error);
+      }
+    }
+    updateField('policies', policies.filter((_, i) => i !== index));
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex justify-between items-center">
+        <h3 className="font-semibold text-neutral-900 dark:text-white">Hostel Policies</h3>
+        <Button variant="outline" size="sm" onClick={addPolicy} disabled={isSaving === 'new'}>
+          {isSaving === 'new' ? (
+            <><Icons.Loader2 className="w-4 h-4 mr-1 animate-spin" /> Adding...</>
+          ) : (
+            <><Icons.Plus className="w-4 h-4 mr-1" /> Add Policy</>
+          )}
+        </Button>
+      </div>
+
+      {policies.length === 0 ? (
+        <div className="text-center py-12 bg-neutral-50 dark:bg-neutral-800 rounded-xl">
+          <Icons.ScrollText className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
+          <p className="text-neutral-500">No policies added</p>
+          <Button variant="primary" size="sm" className="mt-4" onClick={addPolicy}>
+            Add First Policy
+          </Button>
+        </div>
+      ) : (
+        policies.map((policy, idx) => (
+          <Card key={policy.id}>
+            <CardContent className="p-4">
+              <div className="flex justify-between items-start mb-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-neutral-500">Policy {idx + 1}</span>
+                  <Badge variant="neutral">{policyTypeLabels[policy.type] || policy.type}</Badge>
+                </div>
+                <div className="flex gap-1">
+                  {hostel.hostelId && (
+                    <button
+                      onClick={() => savePolicy(idx)}
+                      disabled={isSaving === policy.id}
+                      className="p-1 text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded"
+                      title="Save policy"
+                    >
+                      {isSaving === policy.id ? (
+                        <Icons.Loader2 className="w-4 h-4 animate-spin" />
+                      ) : (
+                        <Icons.Save className="w-4 h-4" />
+                      )}
+                    </button>
+                  )}
+                  <button onClick={() => removePolicy(idx)} className="p-1 text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded">
+                    <Icons.Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+              <div className="space-y-4">
+                <input
+                  type="text"
+                  value={policy.title}
+                  onChange={(e) => updatePolicy(idx, 'title', e.target.value)}
+                  placeholder="Policy Title"
+                  className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white"
+                />
+                <RichTextEditor
+                  value={policy.content}
+                  onChange={(value) => updatePolicy(idx, 'content', value)}
+                  placeholder="Policy details..."
+                  minHeight="100px"
+                />
+                <div className="grid md:grid-cols-3 gap-4">
+                  <div>
+                    <label className="text-xs text-neutral-500 dark:text-neutral-400">Type</label>
+                    <select
+                      value={policy.type}
+                      onChange={(e) => updatePolicy(idx, 'type', e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white"
+                    >
+                      {POLICY_TYPES.map(t => (
+                        <option key={t} value={t}>{policyTypeLabels[t]}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-xs text-neutral-500 dark:text-neutral-400">Effective Date</label>
+                    <input
+                      type="date"
+                      value={policy.effectiveDate ? new Date(policy.effectiveDate).toISOString().split('T')[0] : ''}
+                      onChange={(e) => updatePolicy(idx, 'effectiveDate', e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs text-neutral-500 dark:text-neutral-400">Expiry Date (optional)</label>
+                    <input
+                      type="date"
+                      value={policy.expiryDate ? new Date(policy.expiryDate).toISOString().split('T')[0] : ''}
+                      onChange={(e) => updatePolicy(idx, 'expiryDate', e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white"
+                    />
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>

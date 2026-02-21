@@ -50,6 +50,7 @@ const statusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 
   'Completed': { variant: 'neutral', label: 'Completed', icon: <Icons.LogOut className="w-3 h-3" /> },
   'Cancelled': { variant: 'error', label: 'Cancelled', icon: <Icons.XCircle className="w-3 h-3" /> },
   'Rejected': { variant: 'error', label: 'Rejected', icon: <Icons.XCircle className="w-3 h-3" /> },
+  'NoShow': { variant: 'warning', label: 'No Show', icon: <Icons.UserX className="w-3 h-3" /> },
 };
 
 const paymentStatusConfig: Record<string, { variant: 'success' | 'warning' | 'error' | 'neutral'; label: string }> = {
@@ -102,7 +103,7 @@ const BookingsPage: React.FC = () => {
   const [sortColumn, setSortColumn] = useState<string>('createdat');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [filterCounts, setFilterCounts] = useState({
-    all: 0, active: 0, pending: 0, completed: 0, cancelled: 0
+    all: 0, active: 0, pending: 0, completed: 0, cancelled: 0, noshow: 0
   });
 
   useEffect(() => {
@@ -135,6 +136,7 @@ const BookingsPage: React.FC = () => {
         pending: data.filter(b => b.status === 'Pending' || b.status === 'PendingApproval').length,
         completed: data.filter(b => b.status === 'Completed').length,
         cancelled: data.filter(b => b.status === 'Cancelled' || b.status === 'Rejected').length,
+        noshow: data.filter(b => b.status === 'NoShow').length,
       };
       setFilterCounts(counts);
 
@@ -148,6 +150,8 @@ const BookingsPage: React.FC = () => {
         filteredBookings = filteredBookings.filter(b => b.status === 'Completed');
       } else if (activeFilter === 'cancelled') {
         filteredBookings = filteredBookings.filter(b => b.status === 'Cancelled' || b.status === 'Rejected');
+      } else if (activeFilter === 'noshow') {
+        filteredBookings = filteredBookings.filter(b => b.status === 'NoShow');
       }
 
       if (searchQuery) {
@@ -239,6 +243,7 @@ const BookingsPage: React.FC = () => {
     { key: 'pending', label: 'Pending', count: filterCounts.pending },
     { key: 'completed', label: 'Completed', count: filterCounts.completed },
     { key: 'cancelled', label: 'Cancelled', count: filterCounts.cancelled },
+    { key: 'noshow', label: 'No Show', count: filterCounts.noshow },
   ];
 
   const totalPages = Math.ceil(sortedBookings.length / pageSize);

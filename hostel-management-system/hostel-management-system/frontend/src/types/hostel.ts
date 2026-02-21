@@ -75,6 +75,16 @@ export interface HostelNotice {
   imageUrl?: string;
 }
 
+export interface HostelPolicy {
+  id: string;
+  title: string;
+  content: string;
+  type: 'General' | 'CheckIn' | 'CheckOut' | 'Payment' | 'Conduct' | 'Safety' | 'Facilities';
+  isActive: boolean;
+  effectiveDate: string;
+  expiryDate?: string;
+}
+
 export interface HostelDetails {
   hostelId: string;
   hostelCode: string;
@@ -108,6 +118,7 @@ export interface HostelDetails {
   amenities: HostelAmenity[];
   gallery: HostelGalleryImage[];
   notices: HostelNotice[];
+  policies?: HostelPolicy[];
 }
 
 export const defaultHostelDetails: Partial<HostelDetails> = {
@@ -124,6 +135,7 @@ export const defaultHostelDetails: Partial<HostelDetails> = {
   amenities: [],
   gallery: [],
   notices: [],
+  policies: [],
 };
 
 export const amenityCategories: HostelAmenity['category'][] = [

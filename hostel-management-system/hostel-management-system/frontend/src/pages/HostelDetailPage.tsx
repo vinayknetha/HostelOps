@@ -4,7 +4,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Card, CardContent, Button, Spinner, Badge, Icons
 } from '../components/ui';
-import type { HostelDetails, HostelFloor, HostelBuilding, HostelContact, HostelAmenity, HostelNotice } from '../types/hostel';
+import type { HostelDetails, HostelFloor, HostelBuilding, HostelContact, HostelAmenity, HostelNotice, HostelPolicy } from '../types/hostel';
 import { authFetch } from '../utils/authFetch';
 
 const containerVariants = {
@@ -35,12 +35,13 @@ const HostelDetailPage: React.FC = () => {
     setIsLoading(true);
     try {
       // Fetch hostel, buildings, floors data in parallel
-      const [hostelResponse, floorsResponse, buildingsResponse, noticesResponse, amenitiesResponse] = await Promise.all([
+      const [hostelResponse, floorsResponse, buildingsResponse, noticesResponse, amenitiesResponse, policiesResponse] = await Promise.all([
         authFetch(`/api/v1/hostels/${id}`),
         authFetch(`/api/v1/hostels/${id}/floors`),
         authFetch(`/api/v1/hostels/${id}/buildings-with-floors`),
         authFetch(`/api/v1/hostels/${id}/notices`),
         authFetch(`/api/v1/amenities/hostel/${id}`),
+        authFetch(`/api/v1/hostels/${id}/policies`),
       ]);
       
       if (hostelResponse.ok) {
@@ -112,6 +113,7 @@ const HostelDetailPage: React.FC = () => {
           amenities: [],
           gallery: [],
           notices: [],
+          policies: [],
         };
 
         // Fetch amenities
@@ -140,6 +142,21 @@ const HostelDetailPage: React.FC = () => {
           }));
         }
 
+        // Fetch policies
+        if (policiesResponse.ok) {
+          const policiesJson = await policiesResponse.json();
+          const policiesData = policiesJson?.data || policiesJson || [];
+          mappedHostel.policies = (Array.isArray(policiesData) ? policiesData : []).map((p: any) => ({
+            id: p.id,
+            title: p.title || '',
+            content: p.content || '',
+            type: p.type || 'General',
+            isActive: p.isActive ?? true,
+            effectiveDate: p.effectiveDate || new Date().toISOString().split('T')[0],
+            expiryDate: p.expiryDate || undefined,
+          }));
+        }
+
         setHostel(mappedHostel);
       } else {
         navigate('/hostels');
@@ -160,6 +177,7 @@ const HostelDetailPage: React.FC = () => {
     { id: 'amenities', label: 'Amenities', icon: <Icons.Star className="w-4 h-4" /> },
     { id: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
     { id: 'notices', label: 'Notices', icon: <Icons.Bell className="w-4 h-4" /> },
+    { id: 'policies', label: 'Policies', icon: <Icons.ScrollText className="w-4 h-4" /> },
   ];
 
   const getGenderColor = (gender: string) => {
@@ -395,6 +413,7 @@ const HostelDetailPage: React.FC = () => {
                 amenities: 'amenities',
                 gallery: 'gallery',
                 notices: 'notices',
+                policies: 'policies',
               };
               const editTab = tabMapping[activeTab];
               return editTab ? (
@@ -413,6 +432,7 @@ const HostelDetailPage: React.FC = () => {
             {activeTab === 'amenities' && <AmenitiesTab amenities={hostel.amenities} />}
             {activeTab === 'gallery' && <GalleryTab hostelId={hostel.hostelId} />}
             {activeTab === 'notices' && <NoticesTab notices={hostel.notices} />}
+            {activeTab === 'policies' && <PoliciesTab policies={hostel.policies || []} />}
           </CardContent>
         </Card>
       </motion.div>
@@ -980,6 +1000,84 @@ const ApproversTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
             </div>
           </CardContent>
         </Card>
+      ))}
+    </div>
+  );
+};
+
+const policyTypeLabels: Record<string, string> = {
+  General: 'General',
+  CheckIn: 'Check-In',
+  CheckOut: 'Check-Out',
+  Payment: 'Payment',
+  Conduct: 'Conduct',
+  Safety: 'Safety',
+  Facilities: 'Facilities',
+};
+
+const policyTypeColors: Record<string, string> = {
+  General: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
+  CheckIn: 'bg-green-100 text-green-600 dark:bg-green-900/30 dark:text-green-400',
+  CheckOut: 'bg-indigo-100 text-indigo-600 dark:bg-indigo-900/30 dark:text-indigo-400',
+  Payment: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400',
+  Conduct: 'bg-purple-100 text-purple-600 dark:bg-purple-900/30 dark:text-purple-400',
+  Safety: 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400',
+  Facilities: 'bg-teal-100 text-teal-600 dark:bg-teal-900/30 dark:text-teal-400',
+};
+
+const PoliciesTab: React.FC<{ policies: HostelPolicy[] }> = ({ policies }) => {
+  if (!policies || policies.length === 0) {
+    return (
+      <div className="text-center py-12">
+        <Icons.ScrollText className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
+        <p className="text-neutral-500">No policies defined</p>
+      </div>
+    );
+  }
+
+  // Group policies by type
+  const grouped = policies.reduce<Record<string, HostelPolicy[]>>((acc, p) => {
+    const type = p.type || 'General';
+    if (!acc[type]) acc[type] = [];
+    acc[type].push(p);
+    return acc;
+  }, {});
+
+  return (
+    <div className="space-y-6">
+      {Object.entries(grouped).map(([type, items]) => (
+        <div key={type}>
+          <h4 className="font-semibold text-neutral-900 dark:text-white mb-3 flex items-center gap-2">
+            <span className={`px-2 py-0.5 rounded text-xs font-medium ${policyTypeColors[type] || policyTypeColors.General}`}>
+              {policyTypeLabels[type] || type}
+            </span>
+          </h4>
+          <div className="space-y-3">
+            {items.map((policy) => (
+              <Card key={policy.id}>
+                <CardContent className="p-4">
+                  <div className="flex items-start gap-3">
+                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 ${policyTypeColors[policy.type] || policyTypeColors.General}`}>
+                      <Icons.ScrollText className="w-5 h-5" />
+                    </div>
+                    <div className="flex-1">
+                      <h4 className="font-semibold text-neutral-900 dark:text-white">{policy.title}</h4>
+                      {policy.effectiveDate && (
+                        <span className="text-xs text-neutral-500">
+                          Effective: {new Date(policy.effectiveDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+                          {policy.expiryDate && ` — Expires: ${new Date(policy.expiryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}`}
+                        </span>
+                      )}
+                      {policy.content && (
+                        <div className="text-sm text-neutral-600 dark:text-neutral-400 mt-2 prose prose-sm dark:prose-invert max-w-none [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5" dangerouslySetInnerHTML={{ __html: policy.content }} />
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
       ))}
     </div>
   );

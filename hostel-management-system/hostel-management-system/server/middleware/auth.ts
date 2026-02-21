@@ -48,6 +48,7 @@ const PUBLIC_GET_PATTERNS = [
   /^\/api\/hostels\/[^/]+\/buildings-with-floors$/,   // GET /api/hostels/:id/buildings-with-floors
   /^\/api\/hostels\/[^/]+\/gallery$/,                 // GET /api/hostels/:id/gallery
   /^\/api\/hostels\/[^/]+\/notices$/,                 // GET /api/hostels/:id/notices
+  /^\/api\/hostels\/[^/]+\/policies$/,                // GET /api/hostels/:id/policies
   /^\/api\/hostels\/[^/]+\/approvers$/,               // GET /api/hostels/:id/approvers
   /^\/api\/rooms\/?(\?.*)?$/,                         // GET /api/rooms
   /^\/api\/rooms\/available/,                         // GET /api/rooms/available

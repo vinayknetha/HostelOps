@@ -17,6 +17,13 @@ interface RoleDto {
   description?: string;
 }
 
+interface HostelAssignment {
+  id: string;
+  name: string;
+  isPrimary: boolean;
+  role: string;
+}
+
 interface EmployeeDto {
   id: string;
   tenantId: string;
@@ -33,6 +40,7 @@ interface EmployeeDto {
   lastLoginAt?: string;
   assignedHostelName?: string;
   roles: RoleDto[];
+  hostelAssignments?: HostelAssignment[];
 }
 
 interface Hostel {
@@ -461,7 +469,31 @@ const EmployeeDetailPage: React.FC = () => {
               ) : (
                 <>
                   <InfoRow icon={<Shield className="w-5 h-5" />} label="Role" value={roleDisplay} />
-                  <InfoRow icon={<Building2 className="w-5 h-5" />} label="Assigned Hostel" value={employee.assignedHostelName || 'Not Assigned'} />
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-lg bg-neutral-100 dark:bg-neutral-700 flex items-center justify-center text-neutral-600 dark:text-neutral-400">
+                      <Building2 className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <p className="text-sm text-neutral-500 dark:text-neutral-400">Assigned Hostels</p>
+                      {employee.hostelAssignments && employee.hostelAssignments.length > 0 ? (
+                        <div className="flex flex-wrap gap-1.5 mt-1">
+                          {employee.hostelAssignments.map(ha => (
+                            <span key={ha.id} className={cn(
+                              'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium',
+                              ha.isPrimary
+                                ? 'bg-primary-100 text-primary-800 dark:bg-primary-900/30 dark:text-primary-400'
+                                : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-300'
+                            )}>
+                              {ha.name}
+                              {ha.isPrimary && <span className="text-[10px] opacity-70">(Primary)</span>}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="font-medium text-neutral-900 dark:text-white">Not Assigned</p>
+                      )}
+                    </div>
+                  </div>
                   {employee.designation && <InfoRow icon={<MapPin className="w-5 h-5" />} label="Designation" value={employee.designation} />}
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-lg bg-neutral-100 dark:bg-neutral-700 flex items-center justify-center">

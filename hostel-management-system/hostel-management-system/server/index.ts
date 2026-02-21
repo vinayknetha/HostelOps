@@ -153,6 +153,20 @@ async function ensureSchema() {
           updatedby UUID
       );
 
+      CREATE TABLE IF NOT EXISTS hostelpolicies (
+          id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenantid UUID NOT NULL REFERENCES tenants(tenantid),
+          hostelid UUID NOT NULL REFERENCES hostels(hostelid) ON DELETE CASCADE,
+          title VARCHAR(500) NOT NULL,
+          content TEXT NOT NULL DEFAULT '',
+          type VARCHAR(50) NOT NULL DEFAULT 'General',
+          isactive BOOLEAN DEFAULT TRUE,
+          effectivedate TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          expirydate TIMESTAMP,
+          createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+
       CREATE TABLE IF NOT EXISTS hostelnotices (
           id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           tenantid UUID NOT NULL REFERENCES tenants(tenantid),
@@ -1270,9 +1284,7 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
     const result = await pool.query(`
       SELECT u.userid, u.email, u.firstname, u.lastname, u.phone,
              u.department, u.designation, u.employeeid, u.profileimageurl, u.isactive, u.lastloginat,
-             COALESCE(json_agg(json_build_object('id', ur.userroleid, 'code', r.rolecode, 'name', r.rolename)) FILTER (WHERE r.roleid IS NOT NULL), '[]') as roles,
-             (SELECT hw.hostelid FROM hostelwardens hw WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelid,
-             (SELECT h2.hostelname FROM hostelwardens hw2 JOIN hostels h2 ON h2.hostelid = hw2.hostelid WHERE hw2.userid = u.userid AND hw2.isprimary = true LIMIT 1) as assigned_hostelname
+             COALESCE(json_agg(json_build_object('id', ur.userroleid, 'code', r.rolecode, 'name', r.rolename)) FILTER (WHERE r.roleid IS NOT NULL), '[]') as roles
       FROM users u
       LEFT JOIN userroles ur ON u.userid = ur.userid
       LEFT JOIN roles r ON ur.roleid = r.roleid
@@ -1284,6 +1296,25 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
     }
     const u = result.rows[0];
     const roles = typeof u.roles === 'string' ? JSON.parse(u.roles) : (u.roles || []);
+
+    // Fetch all hostel assignments
+    const hostelsResult = await pool.query(`
+      SELECT hw.hostelid, h.hostelname, hw.isprimary, hw.role
+      FROM hostelwardens hw
+      JOIN hostels h ON h.hostelid = hw.hostelid
+      WHERE hw.userid = $1
+      ORDER BY hw.isprimary DESC, h.hostelname
+    `, [req.params.id]);
+
+    const hostelAssignments = hostelsResult.rows.map((hw: any) => ({
+      id: hw.hostelid,
+      name: hw.hostelname,
+      isPrimary: hw.isprimary,
+      role: hw.role,
+    }));
+
+    const primaryHostel = hostelAssignments.find((h: any) => h.isPrimary) || hostelAssignments[0] || null;
+
     res.json({
       success: true,
       data: {
@@ -1300,8 +1331,9 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
         isActive: u.isactive,
         lastLoginAt: u.lastloginat,
         roles,
-        assignedHostel: u.assigned_hostelid ? { id: u.assigned_hostelid, name: u.assigned_hostelname } : null,
-        assignedHostelName: u.assigned_hostelname || null,
+        assignedHostel: primaryHostel ? { id: primaryHostel.id, name: primaryHostel.name } : null,
+        assignedHostelName: primaryHostel?.name || null,
+        hostelAssignments,
       },
     });
   } catch (error) {
@@ -1451,6 +1483,16 @@ app.post('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
       await client.query(
         'INSERT INTO userroles (userid, roleid) VALUES ($1, $2) ON CONFLICT DO NOTHING',
         [newUser.userid, roleId]
+      );
+    }
+
+    // Create hostelwardens entry if hostelid is provided
+    if (hostelid) {
+      await client.query(
+        `INSERT INTO hostelwardens (hostelwardenid, hostelid, userid, role, isprimary, createdat)
+         VALUES (gen_random_uuid(), $1, $2, 'Warden', true, NOW())
+         ON CONFLICT (hostelid, userid) DO NOTHING`,
+        [hostelid, newUser.userid]
       );
     }
 
@@ -3157,6 +3199,74 @@ app.delete('/api/hostels/:hostelId/notices/:noticeId', requireRole(...HOSTEL_MGM
   } catch (error) { console.error('Error deleting notice:', error); res.status(500).json({ success: false, message: 'Failed to delete notice' }); }
 });
 
+// ─── Hostel Policies CRUD ───
+
+app.get('/api/hostels/:id/policies', async (req, res) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, hostelid, title, content, type, isactive, effectivedate, expirydate, createdat
+       FROM hostelpolicies WHERE hostelid = $1 AND isactive = true
+       ORDER BY type, effectivedate DESC`, [req.params.id]
+    );
+    res.json({ success: true, data: result.rows.map((p: any) => ({
+      id: p.id, hostelId: p.hostelid, title: p.title, content: p.content, type: p.type,
+      isActive: p.isactive, effectiveDate: p.effectivedate, expiryDate: p.expirydate, createdAt: p.createdat,
+    })) });
+  } catch (error) { console.error('Error fetching policies:', error); res.status(500).json({ success: false, message: 'Failed to fetch policies' }); }
+});
+
+app.post('/api/hostels/:id/policies', requireRole(...HOSTEL_MGMT), async (req, res) => {
+  try {
+    const hostelId = req.params.id;
+    const tenantId = await getTenantId(pool);
+    const { title, content, type, effectiveDate, expiryDate } = req.body;
+    const result = await pool.query(
+      `INSERT INTO hostelpolicies (id, tenantid, hostelid, title, content, type, isactive, effectivedate, expirydate, createdat)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, true, $6, $7, NOW()) RETURNING *`,
+      [tenantId, hostelId, title || 'New Policy', content || '', type || 'General', effectiveDate || new Date().toISOString(), expiryDate || null]
+    );
+    const p = result.rows[0];
+    res.status(201).json({ success: true, data: {
+      id: p.id, hostelId: p.hostelid, title: p.title, content: p.content, type: p.type,
+      isActive: p.isactive, effectiveDate: p.effectivedate, expiryDate: p.expirydate, createdAt: p.createdat,
+    }});
+  } catch (error) { console.error('Error creating policy:', error); res.status(500).json({ success: false, message: 'Failed to create policy' }); }
+});
+
+app.put('/api/hostels/:hostelId/policies/:policyId', requireRole(...HOSTEL_MGMT), async (req, res) => {
+  try {
+    const { hostelId, policyId } = req.params;
+    const { title, content, type, effectiveDate, expiryDate } = req.body;
+    const sets: string[] = []; const params: any[] = []; let idx = 1;
+    if (title !== undefined) { sets.push(`title = $${idx++}`); params.push(title); }
+    if (content !== undefined) { sets.push(`content = $${idx++}`); params.push(content); }
+    if (type !== undefined) { sets.push(`type = $${idx++}`); params.push(type); }
+    if (effectiveDate !== undefined) { sets.push(`effectivedate = $${idx++}`); params.push(effectiveDate); }
+    if (expiryDate !== undefined) { sets.push(`expirydate = $${idx++}`); params.push(expiryDate || null); }
+    if (sets.length === 0) return res.status(400).json({ success: false, message: 'No fields to update' });
+    sets.push(`updatedat = NOW()`);
+    params.push(policyId, hostelId);
+    const result = await pool.query(
+      `UPDATE hostelpolicies SET ${sets.join(', ')} WHERE id = $${idx} AND hostelid = $${idx + 1} RETURNING *`, params
+    );
+    if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Policy not found' });
+    const p = result.rows[0];
+    res.json({ success: true, data: {
+      id: p.id, hostelId: p.hostelid, title: p.title, content: p.content, type: p.type,
+      isActive: p.isactive, effectiveDate: p.effectivedate, expiryDate: p.expirydate, createdAt: p.createdat,
+    }});
+  } catch (error) { console.error('Error updating policy:', error); res.status(500).json({ success: false, message: 'Failed to update policy' }); }
+});
+
+app.delete('/api/hostels/:hostelId/policies/:policyId', requireRole(...HOSTEL_MGMT), async (req, res) => {
+  try {
+    const { hostelId, policyId } = req.params;
+    const result = await pool.query('DELETE FROM hostelpolicies WHERE id = $1 AND hostelid = $2 RETURNING id', [policyId, hostelId]);
+    if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Policy not found' });
+    res.json({ success: true, data: 'Policy deleted' });
+  } catch (error) { console.error('Error deleting policy:', error); res.status(500).json({ success: false, message: 'Failed to delete policy' }); }
+});
+
 app.get('/api/hostels/:id/statistics', async (req, res) => {
   try {
     const hostelId = req.params.id;
@@ -3828,6 +3938,87 @@ app.post('/api/bookings/:id/check-out', requireRole(...STAFF), async (req, res) 
     await client.query('ROLLBACK');
     console.error('Error checking out:', error);
     res.status(500).json({ success: false, message: 'Failed to check out' });
+  } finally {
+    client.release();
+  }
+});
+
+// Mark booking as no-show (guest didn't arrive)
+app.post('/api/bookings/:id/no-show', requireRole(...STAFF), async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const bookingId = req.params.id;
+
+    // 1. Verify booking exists and is in a valid state for no-show
+    const booking = await client.query(
+      `SELECT bookingid, bookingnumber, status FROM bookings WHERE bookingid = $1`, [bookingId]
+    );
+    if (booking.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+    const validStatuses = ['Confirmed', 'PaymentPending'];
+    if (!validStatuses.includes(booking.rows[0].status)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ success: false, message: `Cannot mark as no-show: booking is ${booking.rows[0].status}` });
+    }
+
+    // 2. Update booking status to NoShow
+    await client.query(
+      `UPDATE bookings SET status = 'NoShow', updatedat = NOW() WHERE bookingid = $1`, [bookingId]
+    );
+
+    // 3. Release assigned rooms (decrement occupancy for Reserved rooms, free up the room)
+    const roomsResult = await client.query(
+      `SELECT br.bookingroomid, br.roomid, br.numberofbeds, r.roomnumber, r.status as roomstatus
+       FROM bookingrooms br JOIN rooms r ON br.roomid = r.roomid
+       WHERE br.bookingid = $1`, [bookingId]
+    );
+
+    let roomsReleased = 0;
+    for (const room of roomsResult.rows) {
+      // Mark booking-room as NoShow
+      await client.query(
+        `UPDATE bookingrooms SET status = 'NoShow' WHERE bookingroomid = $1`, [room.bookingroomid]
+      );
+
+      // If room is Reserved (not Occupied by another booking), flip to Available
+      if (room.roomstatus === 'Reserved') {
+        const otherActive = await client.query(
+          `SELECT 1 FROM bookingrooms br JOIN bookings b ON b.bookingid = br.bookingid
+           WHERE br.roomid = $1 AND b.bookingid != $2 AND b.status IN ('Confirmed', 'PaymentPending', 'CheckedIn') LIMIT 1`,
+          [room.roomid, bookingId]
+        );
+        if (otherActive.rows.length === 0) {
+          await client.query(
+            `UPDATE rooms SET status = 'Available', updatedat = NOW() WHERE roomid = $1 AND status = 'Reserved'`, [room.roomid]
+          );
+        }
+      }
+      roomsReleased++;
+
+      // Log activity
+      const user = await getActivityUser(req);
+      await client.query(
+        `INSERT INTO roomactivity (roomid, action, description, oldvalue, newvalue, performedby, performedbyname, performedbyrole)
+         VALUES ($1, 'NoShow', $2, $3, $4, $5, $6, $7)`,
+        [room.roomid, `Room ${room.roomnumber} released — no-show (booking ${booking.rows[0].bookingnumber})`,
+         JSON.stringify({ status: room.roomstatus }), JSON.stringify({ status: 'Available' }),
+         user.userId, user.name, user.role]
+      ).catch(e => console.error('Failed to log no-show room activity:', e));
+    }
+
+    await client.query('COMMIT');
+
+    // Fire-and-forget notification
+    createEventNotifications(bookingId, 'CheckOut').catch(e => console.error('No-show notification error:', e));
+
+    res.json({ success: true, data: { id: bookingId, status: 'NoShow', roomsReleased } });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error marking no-show:', error);
+    res.status(500).json({ success: false, message: 'Failed to mark as no-show' });
   } finally {
     client.release();
   }
