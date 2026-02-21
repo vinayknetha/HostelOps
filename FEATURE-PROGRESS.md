@@ -236,7 +236,8 @@
 | Backend RBAC | -- | Done | -- | Done | **Production Ready** (49 endpoints, 3 tiers + hostel scoping) |
 | Hostel-Scoped Access | Done | Done | -- | Done | **Production Ready** (bookings, rooms, users filtered) |
 | Guest Booking Flow - Availability + Form | Done | Done | Done | Done | **Production Ready** |
-| Guest Booking Flow - Approval Chain | Done | Done | Done | Done | **Production Ready** (3-level: Staff -- Faculty -- Admin) |
+| Approval Level Management (CRUD) | Done | Done | Done | Done | **Production Ready** (TENANT_ADMIN only, add/edit/delete/reorder, audit logged) |
+| Guest Booking Flow - Approval Chain | Done | Done | Done | Done | **Production Ready** (dynamic levels from DB) |
 | Guest Booking Flow - Payment Link | Done | Done | Done | Done | **Production Ready** (crypto token, 48hr expiry, email) |
 | Guest Booking Flow - Payment Gateway | Done | Done | Done | Done | **Production Ready** (Razorpay: create-order, signature verify, webhook) |
 | Guest Booking Flow - ID Upload | Done | Done | Done | Done | **Production Ready** (upload endpoint + Object Storage + form UI + detail view) |
@@ -259,3 +260,4 @@
 - ~~Faculty lookup by email~~ -- Done (autocomplete component, resolves invitedbyuserid)
 - ~~Approval escalation~~ -- Done (30-min timer, 48h default, reminder notifications)
 - ~~Real-time push (SSE)~~ -- Done (EventSource endpoint, useNotificationStream hook, instant bell updates)
+- ~~Approval level management~~ -- Done (CRUD API + UI for TENANT_ADMIN, add/edit/delete/reorder levels, visual flow preview)

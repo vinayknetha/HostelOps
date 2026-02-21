@@ -1,9 +1,30 @@
-import React from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Card, CardContent, PageHeader, Icons
+  Card, CardContent, CardHeader, PageHeader, Button, Icons
 } from '../../components/ui';
+import { authFetch } from '../../utils/authFetch';
+import toast from 'react-hot-toast';
 
+// ─── Types ───────────────────────────────────────────────────────────
+interface ApprovalLevel {
+  id: string;
+  order: number;
+  name: string;
+  roleId: string | null;
+  roleCode: string;
+  roleName: string | null;
+  escalationHours: number;
+  isRequired: boolean;
+}
+
+interface Role {
+  id: string;
+  code: string;
+  name: string;
+}
+
+// ─── Permissions Matrix (static, kept for reference) ─────────────────
 interface Permission {
   action: string;
   admin: boolean;
@@ -15,142 +36,189 @@ interface Permission {
 }
 
 const PERMISSIONS: Permission[] = [
-  {
-    action: 'Create / Modify Hostel Policies',
-    admin: true,
-    warden: false,
-    caretaker: false,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: false,
-  },
-  {
-    action: 'Add / Remove Hostels',
-    admin: true,
-    warden: false,
-    caretaker: false,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: false,
-  },
-  {
-    action: 'Enable / Disable Guest Booking',
-    admin: true,
-    warden: false,
-    caretaker: false,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: false,
-  },
-  {
-    action: 'View All Bookings (Hostel-wide)',
-    admin: true,
-    warden: false,
-    caretaker: false,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: false,
-  },
-  {
-    action: 'View Hostel-Specific Bookings',
-    admin: true,
-    warden: true,
-    caretaker: true,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: true,
-  },
-  {
-    action: 'Approve / Reject Guest Booking for specific hostel',
-    admin: true,
-    warden: true,
-    caretaker: false,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: false,
-  },
-  {
-    action: 'Modify Booking Dates / Details',
-    admin: true,
-    warden: true,
-    caretaker: false,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: true,
-  },
-  {
-    action: 'Assign Rooms to Guests',
-    admin: true,
-    warden: true,
-    caretaker: true,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: false,
-  },
-  {
-    action: 'Check-in / Check-out Confirmation',
-    admin: true,
-    warden: true,
-    caretaker: true,
-    studentsNITC: true,
-    nonNITC: true,
-    centresFaculties: true,
-  },
-  {
-    action: 'Update Room Availability Status',
-    admin: true,
-    warden: true,
-    caretaker: true,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: false,
-  },
-  {
-    action: 'Generate Reports (Usage / Revenue)',
-    admin: true,
-    warden: true,
-    caretaker: true,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: false,
-  },
-  {
-    action: 'User Management (Add/Remove Staff)',
-    admin: true,
-    warden: false,
-    caretaker: false,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: false,
-  },
-  {
-    action: 'Bulk bookings',
-    admin: true,
-    warden: false,
-    caretaker: false,
-    studentsNITC: false,
-    nonNITC: false,
-    centresFaculties: true,
-  },
+  { action: 'Create / Modify Hostel Policies', admin: true, warden: false, caretaker: false, studentsNITC: false, nonNITC: false, centresFaculties: false },
+  { action: 'Add / Remove Hostels', admin: true, warden: false, caretaker: false, studentsNITC: false, nonNITC: false, centresFaculties: false },
+  { action: 'Enable / Disable Guest Booking', admin: true, warden: false, caretaker: false, studentsNITC: false, nonNITC: false, centresFaculties: false },
+  { action: 'View All Bookings (Hostel-wide)', admin: true, warden: false, caretaker: false, studentsNITC: false, nonNITC: false, centresFaculties: false },
+  { action: 'View Hostel-Specific Bookings', admin: true, warden: true, caretaker: true, studentsNITC: false, nonNITC: false, centresFaculties: true },
+  { action: 'Approve / Reject Guest Booking', admin: true, warden: true, caretaker: false, studentsNITC: false, nonNITC: false, centresFaculties: false },
+  { action: 'Modify Booking Dates / Details', admin: true, warden: true, caretaker: false, studentsNITC: false, nonNITC: false, centresFaculties: true },
+  { action: 'Assign Rooms to Guests', admin: true, warden: true, caretaker: true, studentsNITC: false, nonNITC: false, centresFaculties: false },
+  { action: 'Check-in / Check-out Confirmation', admin: true, warden: true, caretaker: true, studentsNITC: true, nonNITC: true, centresFaculties: true },
+  { action: 'Update Room Availability Status', admin: true, warden: true, caretaker: true, studentsNITC: false, nonNITC: false, centresFaculties: false },
+  { action: 'Generate Reports (Usage / Revenue)', admin: true, warden: true, caretaker: true, studentsNITC: false, nonNITC: false, centresFaculties: false },
+  { action: 'User Management (Add/Remove Staff)', admin: true, warden: false, caretaker: false, studentsNITC: false, nonNITC: false, centresFaculties: false },
+  { action: 'Bulk bookings', admin: true, warden: false, caretaker: false, studentsNITC: false, nonNITC: false, centresFaculties: true },
 ];
 
-const PermissionCell: React.FC<{ allowed: boolean }> = ({ allowed }) => {
-  return allowed ? (
-    <div className="flex items-center justify-center py-3">
-      <div className="bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-md p-1">
-        <Icons.Check className="w-5 h-5" strokeWidth={3} />
-      </div>
+const PermissionCell: React.FC<{ allowed: boolean }> = ({ allowed }) => (
+  <div className="flex items-center justify-center py-3">
+    <div className={`${allowed ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400' : 'bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400'} rounded-md p-1`}>
+      {allowed ? <Icons.Check className="w-5 h-5" strokeWidth={3} /> : <Icons.X className="w-5 h-5" strokeWidth={3} />}
     </div>
-  ) : (
-    <div className="flex items-center justify-center py-3">
-      <div className="bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 rounded-md p-1">
-        <Icons.X className="w-5 h-5" strokeWidth={3} />
-      </div>
-    </div>
-  );
-};
+  </div>
+);
 
+// ─── Main Page ───────────────────────────────────────────────────────
 const ApprovalConfigPage: React.FC = () => {
+  const [levels, setLevels] = useState<ApprovalLevel[]>([]);
+  const [roles, setRoles] = useState<Role[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
+  const [showPermissions, setShowPermissions] = useState(false);
+
+  // Edit form state
+  const [editForm, setEditForm] = useState({ name: '', roleCode: '', roleId: '', escalationHours: 48, isRequired: true });
+  // Add form state
+  const [addForm, setAddForm] = useState({ name: '', roleCode: '', roleId: '', escalationHours: 48, isRequired: true });
+
+  const fetchData = useCallback(async () => {
+    try {
+      const [levelsRes, rolesRes] = await Promise.all([
+        authFetch('/api/v1/config/approval-levels/manage'),
+        authFetch('/api/v1/config/roles'),
+      ]);
+      const levelsData = await levelsRes.json();
+      const rolesData = await rolesRes.json();
+      if (levelsData.success) setLevels(levelsData.data.levels);
+      if (rolesData.success) setRoles(rolesData.data);
+    } catch (err) {
+      console.error('Failed to load approval config:', err);
+      toast.error('Failed to load approval configuration');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { fetchData(); }, [fetchData]);
+
+  const handleAdd = async () => {
+    if (!addForm.name.trim() || !addForm.roleCode) {
+      toast.error('Level name and approver role are required');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await authFetch('/api/v1/config/approval-levels', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: addForm.name.trim(),
+          roleId: addForm.roleId || null,
+          roleCode: addForm.roleCode,
+          escalationHours: addForm.escalationHours,
+          isRequired: addForm.isRequired,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success('Approval level added');
+        setShowAddForm(false);
+        setAddForm({ name: '', roleCode: '', roleId: '', escalationHours: 48, isRequired: true });
+        await fetchData();
+      } else {
+        toast.error(data.message || 'Failed to add level');
+      }
+    } catch { toast.error('Failed to add level'); }
+    finally { setSaving(false); }
+  };
+
+  const startEdit = (level: ApprovalLevel) => {
+    setEditingId(level.id);
+    setEditForm({
+      name: level.name,
+      roleCode: level.roleCode,
+      roleId: level.roleId || '',
+      escalationHours: level.escalationHours,
+      isRequired: level.isRequired,
+    });
+  };
+
+  const handleUpdate = async () => {
+    if (!editingId || !editForm.name.trim() || !editForm.roleCode) {
+      toast.error('Level name and approver role are required');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await authFetch(`/api/v1/config/approval-levels/${editingId}`, {
+        method: 'PUT',
+        body: JSON.stringify({
+          name: editForm.name.trim(),
+          roleId: editForm.roleId || null,
+          roleCode: editForm.roleCode,
+          escalationHours: editForm.escalationHours,
+          isRequired: editForm.isRequired,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        toast.success('Approval level updated');
+        setEditingId(null);
+        await fetchData();
+      } else {
+        toast.error(data.message || 'Failed to update level');
+      }
+    } catch { toast.error('Failed to update level'); }
+    finally { setSaving(false); }
+  };
+
+  const handleDelete = async (id: string) => {
+    setSaving(true);
+    try {
+      const res = await authFetch(`/api/v1/config/approval-levels/${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        toast.success('Approval level deleted');
+        setDeleteConfirm(null);
+        await fetchData();
+      } else {
+        toast.error(data.message || 'Failed to delete level');
+      }
+    } catch { toast.error('Failed to delete level'); }
+    finally { setSaving(false); }
+  };
+
+  const handleMove = async (id: string, direction: 'up' | 'down') => {
+    const idx = levels.findIndex(l => l.id === id);
+    if ((direction === 'up' && idx === 0) || (direction === 'down' && idx === levels.length - 1)) return;
+    const newLevels = [...levels];
+    const swapIdx = direction === 'up' ? idx - 1 : idx + 1;
+    [newLevels[idx], newLevels[swapIdx]] = [newLevels[swapIdx], newLevels[idx]];
+    // Assign new order numbers
+    const reordered = newLevels.map((l, i) => ({ ...l, order: i + 1 }));
+    setLevels(reordered);
+    try {
+      const res = await authFetch('/api/v1/config/approval-levels-reorder', {
+        method: 'PUT',
+        body: JSON.stringify({ levels: reordered.map(l => ({ id: l.id, order: l.order })) }),
+      });
+      const data = await res.json();
+      if (!data.success) {
+        toast.error('Failed to reorder');
+        await fetchData();
+      }
+    } catch {
+      toast.error('Failed to reorder');
+      await fetchData();
+    }
+  };
+
+  const getRoleName = (code: string) => roles.find(r => r.code === code)?.name || code;
+
+  const selectClass = "w-full px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-600 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm focus:ring-2 focus:ring-primary-500 focus:border-primary-500";
+  const inputClass = selectClass;
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Icons.Loader2 className="w-8 h-8 animate-spin text-primary-600" />
+      </div>
+    );
+  }
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -159,159 +227,359 @@ const ApprovalConfigPage: React.FC = () => {
       className="space-y-6"
     >
       <PageHeader
-        title="Authorization & Permissions Matrix"
-        description="Role-based access control system showing permissions for all user roles"
+        title="Approval Workflow Configuration"
+        description="Configure approval levels for guest booking workflow"
       />
 
-      <Card className="border-l-4 border-l-blue-500 bg-blue-50 dark:bg-blue-900/20">
+      {/* Info banner */}
+      <Card className="border-l-4 border-l-primary-500 bg-primary-50 dark:bg-primary-900/20">
         <CardContent className="p-4">
           <div className="flex items-start gap-3">
-            <Icons.Info className="w-5 h-5 text-blue-600 dark:text-blue-400 flex-shrink-0 mt-0.5" />
+            <Icons.Info className="w-5 h-5 text-primary-600 dark:text-primary-400 flex-shrink-0 mt-0.5" />
             <div className="flex-1 text-sm text-slate-700 dark:text-slate-300">
-              <p className="font-medium text-blue-600 dark:text-blue-400 mb-1">Role-Based Authorization System</p>
-              <p>This matrix displays the permissions and access controls for each role in the hostel management system. 
-              Permissions are enforced through ASP.NET Core Authorization policies on the backend with role-based decorators on all endpoints.</p>
+              <p className="font-medium text-primary-600 dark:text-primary-400 mb-1">Booking Approval Workflow</p>
+              <p>
+                Each guest booking passes through the approval levels below in order.
+                Approvers with the assigned role at each level can approve or reject the booking.
+                Reorder levels using the arrow buttons. Changes take effect immediately for new bookings.
+              </p>
             </div>
           </div>
         </CardContent>
       </Card>
 
+      {/* Approval Levels Editor */}
       <Card>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse">
-              <thead>
-                <tr className="bg-slate-100 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600">
-                  <th className="px-6 py-4 text-left text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-80">
-                    Action / Permission
-                  </th>
-                  <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">
-                    Admin
-                  </th>
-                  <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">
-                    Warden
-                  </th>
-                  <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">
-                    Caretaker
-                  </th>
-                  <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">
-                    Students-NITC
-                  </th>
-                  <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">
-                    Non-NITC
-                  </th>
-                  <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white min-w-32">
-                    Centres/Concerned Faculties
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {PERMISSIONS.map((permission, idx) => (
-                  <motion.tr
-                    key={idx}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: idx * 0.05 }}
-                    className={`border-b border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors ${
-                      idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800/50'
-                    }`}
-                  >
-                    <td className="px-6 py-4 text-sm font-medium text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-700">
-                      {permission.action}
-                    </td>
-                    <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700">
-                      <PermissionCell allowed={permission.admin} />
-                    </td>
-                    <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700">
-                      <PermissionCell allowed={permission.warden} />
-                    </td>
-                    <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700">
-                      <PermissionCell allowed={permission.caretaker} />
-                    </td>
-                    <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700">
-                      <PermissionCell allowed={permission.studentsNITC} />
-                    </td>
-                    <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700">
-                      <PermissionCell allowed={permission.nonNITC} />
-                    </td>
-                    <td className="px-4 py-0 text-center">
-                      <PermissionCell allowed={permission.centresFaculties} />
-                    </td>
-                  </motion.tr>
-                ))}
-              </tbody>
-            </table>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+              <Icons.GitBranch className="w-5 h-5 text-primary-600" />
+              Approval Levels ({levels.length})
+            </h3>
+            {!showAddForm && (
+              <Button
+                size="sm"
+                onClick={() => setShowAddForm(true)}
+                leftIcon={<Icons.Plus className="w-4 h-4" />}
+              >
+                Add Level
+              </Button>
+            )}
           </div>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {levels.length === 0 && !showAddForm && (
+            <div className="text-center py-12 text-neutral-500">
+              <Icons.ListChecks className="w-12 h-12 mx-auto mb-3 opacity-50" />
+              <p className="font-medium">No approval levels configured</p>
+              <p className="text-sm mt-1">Add your first approval level to set up the booking workflow.</p>
+            </div>
+          )}
+
+          {levels.map((level, idx) => (
+            <motion.div
+              key={level.id}
+              layout
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className={`border rounded-xl p-4 ${
+                editingId === level.id
+                  ? 'border-primary-300 dark:border-primary-700 bg-primary-50/50 dark:bg-primary-900/10'
+                  : 'border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800/50'
+              }`}
+            >
+              {editingId === level.id ? (
+                /* ── Edit Mode ── */
+                <div className="space-y-4">
+                  <div className="flex items-center gap-2 text-sm font-medium text-primary-600 dark:text-primary-400">
+                    <Icons.Pencil className="w-4 h-4" />
+                    Editing Level {level.order}
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Level Name</label>
+                      <input
+                        className={inputClass}
+                        value={editForm.name}
+                        onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
+                        placeholder="e.g., Department Verification"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Approver Role</label>
+                      <select
+                        className={selectClass}
+                        value={editForm.roleCode}
+                        onChange={e => {
+                          const role = roles.find(r => r.code === e.target.value);
+                          setEditForm(f => ({ ...f, roleCode: e.target.value, roleId: role?.id || '' }));
+                        }}
+                      >
+                        <option value="">Select role...</option>
+                        {roles.map(r => <option key={r.id} value={r.code}>{r.name}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Escalation (hours)</label>
+                      <input
+                        type="number"
+                        className={inputClass}
+                        value={editForm.escalationHours}
+                        onChange={e => setEditForm(f => ({ ...f, escalationHours: parseInt(e.target.value) || 0 }))}
+                        min={1}
+                      />
+                    </div>
+                    <div className="flex items-end gap-2">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={editForm.isRequired}
+                          onChange={e => setEditForm(f => ({ ...f, isRequired: e.target.checked }))}
+                          className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                        />
+                        <span className="text-sm text-neutral-700 dark:text-neutral-300">Required</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    <Button size="sm" onClick={handleUpdate} isLoading={saving}>
+                      Save Changes
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setEditingId(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : deleteConfirm === level.id ? (
+                /* ── Delete Confirmation ── */
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <Icons.AlertTriangle className="w-5 h-5 text-red-500" />
+                    <span className="text-sm text-neutral-700 dark:text-neutral-300">
+                      Delete <strong>"{level.name}"</strong>? This cannot be undone.
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button size="sm" variant="danger" onClick={() => handleDelete(level.id)} isLoading={saving}>
+                      Delete
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setDeleteConfirm(null)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                /* ── Display Mode ── */
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-4">
+                    <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary-100 dark:bg-primary-900/30 text-primary-700 dark:text-primary-300 font-bold text-sm">
+                      {level.order}
+                    </div>
+                    <div>
+                      <div className="font-medium text-neutral-900 dark:text-white">{level.name}</div>
+                      <div className="flex items-center gap-3 mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                        <span className="flex items-center gap-1">
+                          <Icons.Shield className="w-3 h-3" />
+                          {level.roleName || getRoleName(level.roleCode)}
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Icons.Clock className="w-3 h-3" />
+                          {level.escalationHours}h escalation
+                        </span>
+                        {level.isRequired && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 text-[10px] font-medium">
+                            Required
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => handleMove(level.id, 'up')}
+                      disabled={idx === 0}
+                      className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 dark:hover:text-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      title="Move up"
+                    >
+                      <Icons.ChevronUp className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => handleMove(level.id, 'down')}
+                      disabled={idx === levels.length - 1}
+                      className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-700 hover:bg-neutral-100 dark:hover:text-neutral-200 dark:hover:bg-neutral-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+                      title="Move down"
+                    >
+                      <Icons.ChevronDown className="w-4 h-4" />
+                    </button>
+                    <div className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
+                    <button
+                      onClick={() => startEdit(level)}
+                      className="p-1.5 rounded-lg text-neutral-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:text-primary-400 dark:hover:bg-primary-900/20 transition-colors"
+                      title="Edit level"
+                    >
+                      <Icons.Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() => setDeleteConfirm(level.id)}
+                      className="p-1.5 rounded-lg text-neutral-400 hover:text-red-600 hover:bg-red-50 dark:hover:text-red-400 dark:hover:bg-red-900/20 transition-colors"
+                      title="Delete level"
+                    >
+                      <Icons.Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </motion.div>
+          ))}
+
+          {/* Add Level Form */}
+          {showAddForm && (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="border-2 border-dashed border-primary-300 dark:border-primary-700 rounded-xl p-4 bg-primary-50/30 dark:bg-primary-900/10"
+            >
+              <div className="flex items-center gap-2 text-sm font-medium text-primary-600 dark:text-primary-400 mb-4">
+                <Icons.Plus className="w-4 h-4" />
+                Add New Approval Level (will be added as Level {levels.length + 1})
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Level Name</label>
+                  <input
+                    className={inputClass}
+                    value={addForm.name}
+                    onChange={e => setAddForm(f => ({ ...f, name: e.target.value }))}
+                    placeholder="e.g., HOD Verification"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Approver Role</label>
+                  <select
+                    className={selectClass}
+                    value={addForm.roleCode}
+                    onChange={e => {
+                      const role = roles.find(r => r.code === e.target.value);
+                      setAddForm(f => ({ ...f, roleCode: e.target.value, roleId: role?.id || '' }));
+                    }}
+                  >
+                    <option value="">Select role...</option>
+                    {roles.map(r => <option key={r.id} value={r.code}>{r.name}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-neutral-600 dark:text-neutral-400 mb-1">Escalation (hours)</label>
+                  <input
+                    type="number"
+                    className={inputClass}
+                    value={addForm.escalationHours}
+                    onChange={e => setAddForm(f => ({ ...f, escalationHours: parseInt(e.target.value) || 0 }))}
+                    min={1}
+                  />
+                </div>
+                <div className="flex items-end gap-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={addForm.isRequired}
+                      onChange={e => setAddForm(f => ({ ...f, isRequired: e.target.checked }))}
+                      className="w-4 h-4 rounded border-neutral-300 text-primary-600 focus:ring-primary-500"
+                    />
+                    <span className="text-sm text-neutral-700 dark:text-neutral-300">Required</span>
+                  </label>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 pt-4">
+                <Button size="sm" onClick={handleAdd} isLoading={saving}>
+                  Add Level
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => { setShowAddForm(false); setAddForm({ name: '', roleCode: '', roleId: '', escalationHours: 48, isRequired: true }); }}>
+                  Cancel
+                </Button>
+              </div>
+            </motion.div>
+          )}
+
+          {/* Visual flow preview */}
+          {levels.length >= 2 && (
+            <div className="pt-4 border-t border-neutral-200 dark:border-neutral-700">
+              <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400 mb-3">Approval Flow Preview</p>
+              <div className="flex items-center gap-2 flex-wrap">
+                {levels.map((level, idx) => (
+                  <React.Fragment key={level.id}>
+                    <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-primary-50 dark:bg-primary-900/20 border border-primary-200 dark:border-primary-800">
+                      <span className="text-xs font-bold text-primary-700 dark:text-primary-300">{level.order}</span>
+                      <span className="text-xs text-primary-600 dark:text-primary-400">{level.name}</span>
+                    </div>
+                    {idx < levels.length - 1 && (
+                      <Icons.ArrowRight className="w-4 h-4 text-neutral-400 flex-shrink-0" />
+                    )}
+                  </React.Fragment>
+                ))}
+                <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200 dark:border-emerald-800">
+                  <Icons.CheckCircle className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                  <span className="text-xs text-emerald-600 dark:text-emerald-400">Approved</span>
+                </div>
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      <Card className="bg-gradient-to-r from-amber-50 to-orange-50 dark:from-amber-900/20 dark:to-orange-900/20 border-l-4 border-l-amber-500">
-        <CardContent className="p-6">
-          <h3 className="text-lg font-semibold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
-            <Icons.AlertCircle className="w-5 h-5 text-amber-600" />
-            Key Authorization Policies
-          </h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-sm">
-            <div>
-              <h4 className="font-medium text-slate-900 dark:text-white mb-3">Admin-Only Policies</h4>
-              <ul className="space-y-2 text-slate-700 dark:text-slate-300">
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-1">•</span>
-                  CanManageHostelPolicies
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-1">•</span>
-                  CanManageHostels
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-1">•</span>
-                  CanToggleGuestBooking
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-1">•</span>
-                  CanViewAllBookings
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-1">•</span>
-                  CanManageUsers
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-1">•</span>
-                  CanBulkBook
-                </li>
-              </ul>
+      {/* Permissions Matrix (collapsible) */}
+      <Card>
+        <CardHeader>
+          <button
+            onClick={() => setShowPermissions(!showPermissions)}
+            className="flex items-center justify-between w-full text-left"
+          >
+            <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+              <Icons.Shield className="w-5 h-5 text-slate-500" />
+              Authorization & Permissions Matrix
+            </h3>
+            {showPermissions
+              ? <Icons.ChevronUp className="w-5 h-5 text-neutral-400" />
+              : <Icons.ChevronDown className="w-5 h-5 text-neutral-400" />
+            }
+          </button>
+        </CardHeader>
+        {showPermissions && (
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600">
+                    <th className="px-6 py-4 text-left text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-80">Action / Permission</th>
+                    <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">Admin</th>
+                    <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">Warden</th>
+                    <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">Caretaker</th>
+                    <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">Students-NITC</th>
+                    <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 min-w-24">Non-NITC</th>
+                    <th className="px-4 py-4 text-center text-sm font-bold text-slate-900 dark:text-white min-w-32">Centres/Faculties</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PERMISSIONS.map((permission, idx) => (
+                    <tr
+                      key={idx}
+                      className={`border-b border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors ${
+                        idx % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800/50'
+                      }`}
+                    >
+                      <td className="px-6 py-4 text-sm font-medium text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-700">{permission.action}</td>
+                      <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700"><PermissionCell allowed={permission.admin} /></td>
+                      <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700"><PermissionCell allowed={permission.warden} /></td>
+                      <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700"><PermissionCell allowed={permission.caretaker} /></td>
+                      <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700"><PermissionCell allowed={permission.studentsNITC} /></td>
+                      <td className="px-4 py-0 text-center border-r border-slate-200 dark:border-slate-700"><PermissionCell allowed={permission.nonNITC} /></td>
+                      <td className="px-4 py-0 text-center"><PermissionCell allowed={permission.centresFaculties} /></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            <div>
-              <h4 className="font-medium text-slate-900 dark:text-white mb-3">Role-Based Operational Policies</h4>
-              <ul className="space-y-2 text-slate-700 dark:text-slate-300">
-                <li className="flex items-start gap-2">
-                  <span className="text-blue-600 dark:text-blue-400 font-bold mt-1">•</span>
-                  <span><span className="font-medium">CanApproveBookings</span> - Admin & Warden only</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-blue-600 dark:text-blue-400 font-bold mt-1">•</span>
-                  <span><span className="font-medium">CanModifyBookings</span> - Admin & Warden only</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-blue-600 dark:text-blue-400 font-bold mt-1">•</span>
-                  <span><span className="font-medium">CanViewHostelBookings</span> - All operational staff</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-blue-600 dark:text-blue-400 font-bold mt-1">•</span>
-                  <span><span className="font-medium">CanAssignRooms</span> - Admin, Warden, Caretaker</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-blue-600 dark:text-blue-400 font-bold mt-1">•</span>
-                  <span><span className="font-medium">CanManageCheckInOut</span> - All operational staff</span>
-                </li>
-                <li className="flex items-start gap-2">
-                  <span className="text-blue-600 dark:text-blue-400 font-bold mt-1">•</span>
-                  <span><span className="font-medium">CanGenerateReports</span> - All operational staff</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-        </CardContent>
+          </CardContent>
+        )}
       </Card>
     </motion.div>
   );

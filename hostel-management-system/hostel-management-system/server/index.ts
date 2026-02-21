@@ -6073,6 +6073,168 @@ app.get('/api/config/approval-levels', async (_req, res) => {
   }
 });
 
+// GET /api/config/approval-levels/manage - Detailed list for admin management
+app.get('/api/config/approval-levels/manage', requireRole(...ADMIN), async (req, res) => {
+  try {
+    const tenantId = await getTenantId(pool);
+    // Get or create default workflow
+    let wfResult = await pool.query(
+      `SELECT workflowid, workflowname FROM approvalworkflows WHERE tenantid = $1 AND isactive = true ORDER BY createdat ASC LIMIT 1`,
+      [tenantId]
+    );
+    if (wfResult.rows.length === 0) {
+      wfResult = await pool.query(
+        `INSERT INTO approvalworkflows (tenantid, workflowname, bookingtype) VALUES ($1, 'Default Guest Booking Approval', 'GuestBooking') RETURNING workflowid, workflowname`,
+        [tenantId]
+      );
+    }
+    const workflow = wfResult.rows[0];
+    const result = await pool.query(`
+      SELECT al.levelid, al.levelorder, al.levelname, al.approverroleid, al.approverrolecode,
+             al.escalationhours, al.isrequired, r.rolename as approverrolename
+      FROM approvallevels al
+      LEFT JOIN roles r ON al.approverroleid = r.roleid
+      WHERE al.workflowid = $1
+      ORDER BY al.levelorder ASC
+    `, [workflow.workflowid]);
+    res.json({
+      success: true,
+      data: {
+        workflowId: workflow.workflowid,
+        workflowName: workflow.workflowname,
+        levels: result.rows.map((l: any) => ({
+          id: l.levelid,
+          order: l.levelorder,
+          name: l.levelname,
+          roleId: l.approverroleid,
+          roleCode: l.approverrolecode,
+          roleName: l.approverrolename,
+          escalationHours: l.escalationhours,
+          isRequired: l.isrequired,
+        })),
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching approval levels for manage:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch approval levels' });
+  }
+});
+
+// POST /api/config/approval-levels - Add a new approval level
+app.post('/api/config/approval-levels', requireRole(...ADMIN), async (req, res) => {
+  try {
+    const tenantId = await getTenantId(pool);
+    const { name, roleId, roleCode, escalationHours, isRequired } = req.body;
+    if (!name || !roleCode) {
+      return res.status(400).json({ success: false, message: 'Level name and role are required' });
+    }
+    const wfResult = await pool.query(
+      `SELECT workflowid FROM approvalworkflows WHERE tenantid = $1 AND isactive = true ORDER BY createdat ASC LIMIT 1`,
+      [tenantId]
+    );
+    if (wfResult.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'No active workflow found' });
+    }
+    const workflowId = wfResult.rows[0].workflowid;
+    const orderResult = await pool.query(
+      `SELECT COALESCE(MAX(levelorder), 0) + 1 as nextorder FROM approvallevels WHERE workflowid = $1`,
+      [workflowId]
+    );
+    const nextOrder = orderResult.rows[0].nextorder;
+    const result = await pool.query(
+      `INSERT INTO approvallevels (workflowid, levelorder, levelname, approverroleid, approverrolecode, escalationhours, isrequired)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING levelid`,
+      [workflowId, nextOrder, name, roleId || null, roleCode, escalationHours || 48, isRequired !== false]
+    );
+    await logAudit(req, 'Created', 'ApprovalLevel', result.rows[0].levelid, `Added approval level "${name}" at order ${nextOrder}`);
+    res.json({ success: true, data: { id: result.rows[0].levelid, order: nextOrder } });
+  } catch (error) {
+    console.error('Error creating approval level:', error);
+    res.status(500).json({ success: false, message: 'Failed to create approval level' });
+  }
+});
+
+// PUT /api/config/approval-levels/:levelId - Update an approval level
+app.put('/api/config/approval-levels/:levelId', requireRole(...ADMIN), async (req, res) => {
+  try {
+    const { levelId } = req.params;
+    const { name, roleId, roleCode, escalationHours, isRequired } = req.body;
+    const sets: string[] = [];
+    const params: any[] = [];
+    let idx = 1;
+    if (name !== undefined) { sets.push(`levelname = $${idx++}`); params.push(name); }
+    if (roleId !== undefined) { sets.push(`approverroleid = $${idx++}`); params.push(roleId || null); }
+    if (roleCode !== undefined) { sets.push(`approverrolecode = $${idx++}`); params.push(roleCode); }
+    if (escalationHours !== undefined) { sets.push(`escalationhours = $${idx++}`); params.push(escalationHours); }
+    if (isRequired !== undefined) { sets.push(`isrequired = $${idx++}`); params.push(isRequired); }
+    if (sets.length === 0) return res.status(400).json({ success: false, message: 'No fields to update' });
+    params.push(levelId);
+    await pool.query(`UPDATE approvallevels SET ${sets.join(', ')} WHERE levelid = $${idx}`, params);
+    await logAudit(req, 'Updated', 'ApprovalLevel', levelId, `Updated approval level: ${JSON.stringify(req.body)}`);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error updating approval level:', error);
+    res.status(500).json({ success: false, message: 'Failed to update approval level' });
+  }
+});
+
+// PUT /api/config/approval-levels-reorder - Reorder approval levels
+app.put('/api/config/approval-levels-reorder', requireRole(...ADMIN), async (req, res) => {
+  try {
+    const { levels } = req.body;
+    if (!Array.isArray(levels)) return res.status(400).json({ success: false, message: 'levels array required' });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const { id, order } of levels) {
+        await client.query('UPDATE approvallevels SET levelorder = $1 WHERE levelid = $2', [order, id]);
+      }
+      await client.query('COMMIT');
+    } catch (e) {
+      await client.query('ROLLBACK');
+      throw e;
+    } finally {
+      client.release();
+    }
+    await logAudit(req, 'Reordered', 'ApprovalLevel', 'batch', `Reordered ${levels.length} approval levels`);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error reordering approval levels:', error);
+    res.status(500).json({ success: false, message: 'Failed to reorder approval levels' });
+  }
+});
+
+// DELETE /api/config/approval-levels/:levelId - Delete an approval level
+app.delete('/api/config/approval-levels/:levelId', requireRole(...ADMIN), async (req, res) => {
+  try {
+    const { levelId } = req.params;
+    // Check if level is referenced in approvalhistory
+    const historyCheck = await pool.query(
+      `SELECT COUNT(*) as cnt FROM approvalhistory WHERE levelid = $1`, [levelId]
+    );
+    if (parseInt(historyCheck.rows[0].cnt) > 0) {
+      return res.status(400).json({ success: false, message: 'Cannot delete: this level has existing approval history records. You can edit or reorder it instead.' });
+    }
+    const levelInfo = await pool.query('SELECT levelname, levelorder, workflowid FROM approvallevels WHERE levelid = $1', [levelId]);
+    if (levelInfo.rows.length === 0) return res.status(404).json({ success: false, message: 'Level not found' });
+    const { levelname, levelorder, workflowid } = levelInfo.rows[0];
+    await pool.query('DELETE FROM approvallevels WHERE levelid = $1', [levelId]);
+    // Re-number remaining levels
+    const remaining = await pool.query(
+      'SELECT levelid FROM approvallevels WHERE workflowid = $1 ORDER BY levelorder ASC',
+      [workflowid]
+    );
+    for (let i = 0; i < remaining.rows.length; i++) {
+      await pool.query('UPDATE approvallevels SET levelorder = $1 WHERE levelid = $2', [i + 1, remaining.rows[i].levelid]);
+    }
+    await logAudit(req, 'Deleted', 'ApprovalLevel', levelId, `Deleted approval level "${levelname}" (was order ${levelorder})`);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting approval level:', error);
+    res.status(500).json({ success: false, message: 'Failed to delete approval level' });
+  }
+});
+
 // PUT /api/v1/config/tenant - Update tenant info
 app.put(['/api/v1/config/tenant', '/api/config/tenant'], async (req, res) => {
   try {
