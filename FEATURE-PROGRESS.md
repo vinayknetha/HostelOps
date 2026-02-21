@@ -189,6 +189,77 @@
 
 ---
 
+## 5. Guest House Booking Flow
+
+### Complete Lifecycle (NITC Guest House Process)
+
+1. Guest opens the booking module and views room availability (dashboard shows "Available" / "Booked").
+2. Guest selects a room, provides personal details, and uploads their ID card.
+3. Guest provides the email ID and mobile number of the inviting faculty member.
+4. Request is submitted — notification sent to the inviting faculty and admin.
+5. Inviting faculty can **Confirm** or **Reject** the booking request.
+6. If faculty rejects → guest is notified of rejection.
+7. If faculty approves → request is forwarded to admin for final approval.
+8. If admin rejects → guest is notified, copy sent to inviting faculty.
+9. If admin approves → guest receives a payment link via email/notification, copy sent to inviting faculty.
+10. Guest completes payment → payment details sent to admin, caretaker, and accounts department.
+11. Caretaker receives notification with booking period and arrangement details.
+12. On the scheduled date, the guest checks in and the caretaker confirms check-in.
+13. If the guest does not show up → no-show gap (room stays reserved).
+14. Caretaker marks the room as "Occupied" upon check-in.
+15. Check-in and check-out notifications sent to admin, caretaker, and inviting faculty.
+16. Upon check-out, room status is updated back to "Available."
+
+### Phase / Actor Summary
+
+| Phase | Actor | Action / Status |
+|-------|-------|-----------------|
+| Initiation | Guest | Opens module, views availability, selects room, uploads ID |
+| Faculty Review | Inviting Faculty | Receives request; can Confirm or Reject |
+| Admin Review | Admin | If faculty approves, Admin performs final Approval or Rejection |
+| Payment | Guest | If Admin approves, Guest receives a payment link to complete booking |
+| Confirmation | System | Payment details sent to Admin, Caretaker, and Accounts |
+| Check-In | Caretaker | Confirms arrival; marks room status as "Occupied" |
+| Check-Out | Caretaker | Confirms departure; marks room status as "Available" |
+
+### Implementation Status
+
+| Step | Status | What Exists | What's Missing |
+|------|--------|-------------|----------------|
+| Guest views availability | ✅ Done | `PublicBookingPage.tsx`, `GET /api/rooms/available` | — |
+| Guest provides details + uploads ID | 🟡 Partial | Form captures name, email, phone, ID type/number, address, org; `idproofdocurl` DB column exists | No file upload endpoint or UI for ID card document |
+| Guest provides faculty email/phone | 🟡 Partial | `invitedby` field on booking form | No faculty lookup/validation by email; no auto-notification routing by faculty email |
+| Notification to faculty + admin | ✅ Done | `createNotificationsForBooking()` sends level-aware notifications | — |
+| Faculty confirms/rejects | ✅ Done | Level 2 approval (DEPT_HEAD/CONVENER), `ApprovalsPage.tsx` UI | No escalation if approval stale >48hrs |
+| Rejection → guest notified | ✅ Done | Rejection creates notification for booking creator | — |
+| Faculty approves → admin review | ✅ Done | Level 3 approval chain (HOSTEL_ADMIN) | — |
+| Admin rejects → guest + faculty notified | ✅ Done | Rejection notification to creator + previous approvers | — |
+| Admin approves → payment link to guest | 🟡 Partial | Payment link generated (crypto token, 48hr expiry), email sent to guest | No actual payment gateway integration (Razorpay/PayU) |
+| Guest completes payment | ❌ Missing | `payments` table schema exists with gateway columns | No gateway integration, no checkout page, no webhook handler |
+| Payment details → admin, caretaker, accounts | ❌ Missing | — | No payment-completion notifications to caretaker or accounts dept |
+| Caretaker notified of booking period | ❌ Missing | — | Caretaker never receives booking dates / arrangement details |
+| Guest checks in, caretaker confirms | 🟡 Partial | `POST /api/bookings/:id/check-in`, UI buttons on BookingDetailPage | No caretaker-specific dashboard |
+| No-show handling | ❌ Missing | `expectedarrivaltime` and `isblacklisted` columns exist in DB | No detection logic, no scheduled job, no no-show UI or reporting |
+| Room → "Occupied" on check-in | ✅ Done | Check-in endpoint updates `rooms.status = 'Occupied'`, increments `currentoccupancy`, sets `bookingrooms.status = 'Occupied'` in transaction | — |
+| Check-out → room "Available" | ✅ Done | Check-out endpoint decrements `currentoccupancy`, sets room `'Available'` if no other active bookings (preserves Maintenance/Blocked), sets `bookingrooms.status = 'CheckedOut'` | — |
+| Check-in/out notifications | ❌ Missing | — | No notifications triggered on check-in or check-out events |
+
+### Critical Gaps (Prioritized)
+
+| Priority | Gap | Details |
+|----------|-----|---------|
+| **P0** | Payment gateway integration | Integrate Razorpay/PayU; build checkout page; handle webhooks for payment confirmation |
+| **P0** | Room status automation | Check-in → set room "Occupied" + increment `currentoccupancy`; Check-out → set "Available" + decrement |
+| **P1** | ID document upload | File upload endpoint + S3/storage; UI on PublicBookingPage + BookingDetailPage |
+| **P1** | Check-in/out notifications | Notify admin, caretaker, and inviting faculty on check-in and check-out |
+| **P1** | Caretaker booking notification | Send caretaker booking period + arrangement details after payment confirmed |
+| **P2** | No-show detection + handling | Scheduled job to flag overdue check-ins; UI to mark no-show; room release logic |
+| **P2** | Payment-complete notifications | Notify caretaker + accounts department when payment is received |
+| **P3** | Faculty lookup by email | Auto-resolve inviting faculty from email; route approval request directly |
+| **P3** | Approval escalation timeout | Auto-escalate if approval pending >48 hours |
+
+---
+
 ## Summary
 
 | Feature | DB | Backend | Frontend | Integration | Overall |
@@ -210,13 +281,29 @@
 | User Mgmt for HOSTEL_ADMIN | ✅ | ✅ | ❌ | ❌ | **Backend Ready, UI Blocked** |
 | Bulk Bookings UI | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
 | Backend RBAC | — | ✅ | — | ✅ | **Production Ready** (49 endpoints protected across 3 tiers) |
+| Guest Booking Flow - Availability + Form | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
+| Guest Booking Flow - Approval Chain | ✅ | ✅ | ✅ | ✅ | **Production Ready** (3-level: Staff → Faculty → Admin) |
+| Guest Booking Flow - Payment Link | ✅ | ✅ | 🟡 | 🟡 | **Link Generated, No Gateway** |
+| Guest Booking Flow - Payment Gateway | ✅ | ❌ | ❌ | ❌ | **Not Implemented** (Razorpay/PayU needed) |
+| Guest Booking Flow - ID Upload | ✅ | ❌ | ❌ | ❌ | **Not Implemented** (DB column exists) |
+| Guest Booking Flow - Room Status Auto | ✅ | ❌ | — | ❌ | **Not Implemented** (check-in/out don't update room) |
+| Guest Booking Flow - No-Show Handling | ✅ | ❌ | ❌ | ❌ | **Not Implemented** (DB columns exist) |
+| Guest Booking Flow - Check-in/out Notifications | ✅ | ❌ | — | ❌ | **Not Implemented** |
+
+**P0 — Critical:**
+- Payment gateway integration (Razorpay/PayU) — checkout page, webhooks
+- Room status automation — check-in → "Occupied", check-out → "Available"
 
 **High Priority:**
 - User Management access for HOSTEL_ADMIN
 - Hostel-scoped access (WARDEN/CARETAKER restricted to their hostel's data)
+- ID document upload (endpoint + storage + UI)
+- Check-in/check-out notifications (admin, caretaker, faculty)
+- Caretaker booking notification (dates + arrangements)
 
 **Medium Priority:**
+- No-show detection + handling
+- Payment-complete notifications to caretaker + accounts
 - Hostel Policies
 - Audit log for sensitive operations
-- Bulk Bookings UI
-- Report Export
+- Faculty lookup by email, approval escalation timeouts
