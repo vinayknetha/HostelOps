@@ -31,8 +31,10 @@ const PUBLIC_PREFIXES = [
 ];
 
 const PUBLIC_PATTERNS = [
-  /^\/api\/payment\/[^/]+$/,           // GET /api/payment/:token
-  /^\/api\/payment\/[^/]+\/process$/,  // POST /api/payment/:token/process
+  /^\/api\/payment\/[^/]+$/,              // GET /api/payment/:token
+  /^\/api\/payment\/[^/]+\/process$/,     // POST /api/payment/:token/process
+  /^\/api\/payment\/[^/]+\/create-order$/,// POST /api/payment/:token/create-order
+  /^\/api\/payment\/webhook$/,            // POST /api/payment/webhook
 ];
 
 // GET-only public routes (read endpoints that don't require auth)

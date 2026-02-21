@@ -56,7 +56,15 @@ app.use(cors({
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
 }));
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({
+  limit: '10mb',
+  verify: (req: any, _res, buf) => {
+    // Save raw body for Razorpay webhook signature verification
+    if (req.url === '/api/payment/webhook' || req.url === '/api/v1/payment/webhook') {
+      req.rawBody = buf.toString();
+    }
+  },
+}));
 
 // Normalize /api/v1/* to /api/* so frontend v1-prefixed calls hit existing routes
 app.use((req, _res, next) => {
@@ -4690,72 +4698,280 @@ app.get('/api/payment/:token', async (req, res) => {
   }
 });
 
+// --- Razorpay Integration ---
+
+app.post('/api/payment/:token/create-order', async (req, res) => {
+  try {
+    const RAZORPAY_KEY_ID = process.env.RAZORPAY_KEY_ID;
+    const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
+
+    if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) {
+      return res.status(503).json({ error: 'Payment gateway not configured' });
+    }
+
+    const { token } = req.params;
+    if (!token || token.length !== 64) {
+      return res.status(400).json({ error: 'Invalid payment token' });
+    }
+
+    const result = await pool.query(`
+      SELECT b.*, g.firstname, g.lastname, g.email, g.phone
+      FROM bookings b
+      LEFT JOIN guests g ON b.guestid = g.guestid
+      WHERE b.paymenttoken = $1 AND b.status = 'PaymentPending'
+    `, [token]);
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Payment link not found or already processed' });
+    }
+
+    const booking = result.rows[0];
+
+    if (booking.paymentlinkexpiry && new Date(booking.paymentlinkexpiry) < new Date()) {
+      return res.status(410).json({ error: 'Payment link has expired' });
+    }
+
+    const dueAmount = booking.totalamount - (booking.paidamount || 0);
+    if (dueAmount <= 0) {
+      return res.status(400).json({ error: 'No amount due for this booking' });
+    }
+
+    // Create Razorpay order via REST API
+    const authHeader = 'Basic ' + Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString('base64');
+    const orderResponse = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': authHeader },
+      body: JSON.stringify({
+        amount: Math.round(dueAmount * 100), // amount in paise
+        currency: 'INR',
+        receipt: booking.bookingnumber,
+      }),
+    });
+
+    if (!orderResponse.ok) {
+      const errBody = await orderResponse.text();
+      console.error('Razorpay order creation failed:', errBody);
+      return res.status(502).json({ error: 'Failed to create payment order' });
+    }
+
+    const razorpayOrder = await orderResponse.json() as any;
+
+    // Insert payment row with Initiated status
+    const tenantId = await getTenantId(pool);
+    const paymentNumber = `PAY-${new Date().toISOString().slice(0,10).replace(/-/g, '')}-${String(Math.floor(Math.random() * 9999)).padStart(4, '0')}`;
+
+    await pool.query(`
+      INSERT INTO payments (
+        paymentid, tenantid, bookingid, paymentnumber, amount, currency,
+        paymentmethod, paymenttype, gatewayname, gatewayorderid, status, createdat
+      ) VALUES (
+        gen_random_uuid(), $1, $2, $3, $4, 'INR',
+        'Online', 'Full', 'Razorpay', $5, 'Initiated', NOW()
+      )
+    `, [tenantId, booking.bookingid, paymentNumber, dueAmount, razorpayOrder.id]);
+
+    const guestName = `${booking.firstname || ''} ${booking.lastname || ''}`.trim();
+
+    res.json({
+      orderId: razorpayOrder.id,
+      amount: dueAmount,
+      currency: 'INR',
+      keyId: RAZORPAY_KEY_ID,
+      bookingNumber: booking.bookingnumber,
+      guestName,
+      email: booking.email || '',
+      phone: booking.phone || '',
+    });
+  } catch (error) {
+    console.error('Error creating Razorpay order:', error);
+    res.status(500).json({ error: 'Failed to create payment order' });
+  }
+});
+
 app.post('/api/payment/:token/process', async (req, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    
+
+    const RAZORPAY_KEY_SECRET = process.env.RAZORPAY_KEY_SECRET;
+    if (!RAZORPAY_KEY_SECRET) {
+      await client.query('ROLLBACK');
+      return res.status(503).json({ error: 'Payment gateway not configured' });
+    }
+
     const { token } = req.params;
-    const { paymentMethod, transactionId } = req.body;
-    
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature } = req.body;
+
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Missing payment verification fields' });
+    }
+
     if (!token || token.length !== 64) {
       await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Invalid payment token' });
     }
-    
-    const bookingResult = await client.query(`
-      SELECT * FROM bookings 
-      WHERE paymenttoken = $1 AND status = 'PaymentPending'
-    `, [token]);
-    
-    if (bookingResult.rows.length === 0) {
-      await client.query('ROLLBACK');
-      return res.status(404).json({ error: 'Payment link not found or already processed' });
-    }
-    
-    const booking = bookingResult.rows[0];
-    
-    if (booking.paymentlinkexpiry && new Date(booking.paymentlinkexpiry) < new Date()) {
-      await client.query('ROLLBACK');
-      return res.status(410).json({ error: 'Payment link has expired' });
-    }
-    
-    const tenantId = await getTenantId(pool);
 
-    const paymentNumber = `PAY-${new Date().toISOString().slice(0,10).replace(/-/g, '')}-${String(Math.floor(Math.random() * 9999)).padStart(4, '0')}`;
-    
+    // Verify Razorpay signature
+    const expectedSignature = crypto
+      .createHmac('sha256', RAZORPAY_KEY_SECRET)
+      .update(`${razorpay_order_id}|${razorpay_payment_id}`)
+      .digest('hex');
+
+    if (expectedSignature !== razorpay_signature) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Payment verification failed: invalid signature' });
+    }
+
+    // Look up payment by gateway order id
+    const paymentResult = await client.query(
+      `SELECT * FROM payments WHERE gatewayorderid = $1`, [razorpay_order_id]
+    );
+
+    if (paymentResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Payment record not found' });
+    }
+
+    const payment = paymentResult.rows[0];
+
+    // Idempotent: if already completed, just return success
+    if (payment.status === 'Completed') {
+      await client.query('ROLLBACK');
+      return res.json({
+        success: true,
+        message: 'Payment already processed.',
+        paymentNumber: payment.paymentnumber,
+      });
+    }
+
+    // Update payment record
     await client.query(`
-      INSERT INTO payments (
-        paymentid, tenantid, bookingid, paymentnumber, amount, paymentmethod, 
-        paymenttype, transactionid, status, createdat
-      ) VALUES (
-        gen_random_uuid(), $1, $2, $3, $4, $5, 'Full', $6, 'Completed', NOW()
-      )
-    `, [tenantId, booking.bookingid, paymentNumber, booking.totalamount, paymentMethod || 'Online', transactionId || paymentNumber]);
-    
+      UPDATE payments
+      SET gatewaypaymentid = $1,
+          gatewaysignature = $2,
+          status = 'Completed',
+          completedat = NOW(),
+          updatedat = NOW()
+      WHERE paymentid = $3
+    `, [razorpay_payment_id, razorpay_signature, payment.paymentid]);
+
+    // Update booking
     await client.query(`
-      UPDATE bookings 
-      SET status = 'Confirmed', 
+      UPDATE bookings
+      SET status = 'Confirmed',
           paidamount = totalamount,
           paymentstatus = 'Completed',
           paymentcompletedat = NOW(),
           paymenttoken = NULL,
           updatedat = NOW()
       WHERE bookingid = $1
-    `, [booking.bookingid]);
-    
+    `, [payment.bookingid]);
+
     await client.query('COMMIT');
-    
+
     res.json({
       success: true,
-      message: 'Payment processed successfully. Your booking is now confirmed!',
-      paymentNumber,
-      bookingNumber: booking.bookingnumber,
+      message: 'Payment verified successfully. Your booking is now confirmed!',
+      paymentNumber: payment.paymentnumber,
     });
   } catch (error) {
     await client.query('ROLLBACK');
-    console.error('Error processing payment:', error);
-    res.status(500).json({ error: 'Failed to process payment' });
+    console.error('Error verifying payment:', error);
+    res.status(500).json({ error: 'Failed to verify payment' });
+  } finally {
+    client.release();
+  }
+});
+
+// Razorpay webhook handler (backup for frontend callback)
+app.post('/api/payment/webhook', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    const RAZORPAY_WEBHOOK_SECRET = process.env.RAZORPAY_WEBHOOK_SECRET;
+
+    if (!RAZORPAY_WEBHOOK_SECRET) {
+      // Webhook not configured — accept silently
+      return res.status(200).json({ status: 'ok' });
+    }
+
+    const signature = req.headers['x-razorpay-signature'] as string;
+    const rawBody = (req as any).rawBody;
+
+    if (!signature || !rawBody) {
+      return res.status(400).json({ error: 'Missing signature or body' });
+    }
+
+    const expectedSignature = crypto
+      .createHmac('sha256', RAZORPAY_WEBHOOK_SECRET)
+      .update(rawBody)
+      .digest('hex');
+
+    if (expectedSignature !== signature) {
+      return res.status(400).json({ error: 'Invalid webhook signature' });
+    }
+
+    const event = req.body;
+
+    if (event.event === 'payment.captured') {
+      const razorpayPaymentId = event.payload?.payment?.entity?.id;
+      const razorpayOrderId = event.payload?.payment?.entity?.order_id;
+
+      if (!razorpayOrderId) {
+        return res.status(200).json({ status: 'ok', message: 'No order_id in payload' });
+      }
+
+      await client.query('BEGIN');
+
+      // Find payment by gateway order id
+      const paymentResult = await client.query(
+        `SELECT * FROM payments WHERE gatewayorderid = $1`, [razorpayOrderId]
+      );
+
+      if (paymentResult.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(200).json({ status: 'ok', message: 'Payment record not found' });
+      }
+
+      const payment = paymentResult.rows[0];
+
+      // Idempotent: skip if already completed
+      if (payment.status === 'Completed') {
+        await client.query('ROLLBACK');
+        return res.status(200).json({ status: 'ok', message: 'Already completed' });
+      }
+
+      // Update payment
+      await client.query(`
+        UPDATE payments
+        SET gatewaypaymentid = $1,
+            gatewayresponse = $2,
+            status = 'Completed',
+            completedat = NOW(),
+            updatedat = NOW()
+        WHERE paymentid = $3
+      `, [razorpayPaymentId, JSON.stringify(event.payload?.payment?.entity || {}), payment.paymentid]);
+
+      // Update booking
+      await client.query(`
+        UPDATE bookings
+        SET status = 'Confirmed',
+            paidamount = totalamount,
+            paymentstatus = 'Completed',
+            paymentcompletedat = NOW(),
+            paymenttoken = NULL,
+            updatedat = NOW()
+        WHERE bookingid = $1
+      `, [payment.bookingid]);
+
+      await client.query('COMMIT');
+    }
+
+    res.status(200).json({ status: 'ok' });
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Webhook error:', error);
+    res.status(200).json({ status: 'ok' }); // Always return 200 to prevent retries
   } finally {
     client.release();
   }
