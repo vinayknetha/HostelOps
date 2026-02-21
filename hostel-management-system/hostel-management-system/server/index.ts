@@ -609,7 +609,119 @@ async function ensureSchema() {
              OR (a.approverroleid IS NULL) = (b.approverroleid IS NULL) AND a.createdat > b.createdat)
     `);
 
-    console.log('[Schema] All tables, columns and indexes verified');
+    // Seed notification templates for multi-channel booking notifications
+    const seedTenantId = await getTenantId(pool);
+    const templateSeeds = [
+      {
+        code: 'BOOKING_PENDING',
+        channel: 'Email',
+        name: 'Booking Received - Guest Email',
+        subject: 'Your booking {{BookingNumber}} has been received',
+        body: `Dear {{GuestName}},
+
+Thank you for your booking request ({{BookingNumber}}).
+
+Booking Details:
+- Check-in: {{CheckInDate}}
+- Check-out: {{CheckOutDate}}
+- Purpose: {{Purpose}}
+- Organization: {{Organization}}
+
+Your booking is currently pending approval. You will be notified once it has been reviewed.
+
+You can check the status of your booking at: {{BookingStatusUrl}}
+
+Best regards,
+{{InstitutionName}}`
+      },
+      {
+        code: 'BOOKING_PENDING',
+        channel: 'SMS',
+        name: 'Booking Received - Guest SMS',
+        subject: '',
+        body: 'Booking {{BookingNumber}} received. Check-in: {{CheckInDate}}. Status: Pending Approval.'
+      },
+      {
+        code: 'BOOKING_RECEIVED',
+        channel: 'Email',
+        name: 'New Booking Submitted - Admin Email',
+        subject: 'New booking {{BookingNumber}} submitted for your hostel',
+        body: `A new booking has been submitted for your hostel.
+
+Booking {{BookingNumber}}:
+- Guest: {{GuestName}}
+- Organization: {{Organization}}
+- Check-in: {{CheckInDate}}
+- Check-out: {{CheckOutDate}}
+- Purpose: {{Purpose}}
+
+This booking is currently in the approval workflow. You will be notified when it reaches your approval stage.
+
+Best regards,
+{{InstitutionName}}`
+      },
+      {
+        code: 'BOOKING_RECEIVED',
+        channel: 'SMS',
+        name: 'New Booking Submitted - Admin SMS',
+        subject: '',
+        body: 'New booking {{BookingNumber}} by {{GuestName}} needs review. Check-in: {{CheckInDate}}.'
+      },
+      {
+        code: 'APPROVAL_REQUIRED',
+        channel: 'SMS',
+        name: 'Approval Required - SMS',
+        subject: '',
+        body: 'Booking {{BookingNumber}} requires your approval. Guest: {{GuestName}}, Check-in: {{CheckInDate}}.'
+      },
+      {
+        code: 'BOOKING_CONFIRMED',
+        channel: 'Email',
+        name: 'Booking Confirmed + Payment Receipt',
+        subject: 'Booking Confirmed - {{BookingNumber}}',
+        body: `Dear {{GuestName}},
+
+Your booking has been confirmed! Here are your booking and payment details:
+
+BOOKING DETAILS:
+- Booking Number: {{BookingNumber}}
+- Hostel: {{HostelName}}
+- Room: {{RoomNumber}}
+- Check-in: {{CheckInDate}}
+- Check-out: {{CheckOutDate}}
+- Purpose: {{Purpose}}
+- Organization: {{Organization}}
+
+PAYMENT RECEIPT:
+- Amount Paid: Rs. {{Amount}}
+- Payment Reference: {{PaymentRef}}
+- Payment Date: {{PaymentDate}}
+
+Please keep this email as your confirmation and payment receipt.
+
+Best regards,
+{{InstitutionName}}`
+      },
+      {
+        code: 'BOOKING_CONFIRMED',
+        channel: 'SMS',
+        name: 'Booking Confirmed - SMS',
+        subject: '',
+        body: 'Booking {{BookingNumber}} confirmed! Check-in: {{CheckInDate}}, {{HostelName}}. Payment of Rs.{{Amount}} received. Ref: {{PaymentRef}}.'
+      },
+    ];
+
+    for (const t of templateSeeds) {
+      await pool.query(`
+        INSERT INTO notificationtemplates (templateid, tenantid, templatecode, channel, templatename, subject, body, isactive, createdat)
+        SELECT gen_random_uuid(), $1, $2, $3, $4, $5, $6, true, NOW()
+        WHERE NOT EXISTS (
+          SELECT 1 FROM notificationtemplates WHERE tenantid = $1 AND templatecode = $2 AND channel = $3
+        )
+      `, [seedTenantId, t.code, t.channel, t.name, t.subject, t.body]);
+    }
+
+    console.log('[Schema] All tables, columns, indexes and templates verified');
   } catch (error) {
     console.error('[Schema] Error ensuring schema:', error);
   }
@@ -2171,31 +2283,38 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
     `, [bookingId, levelId, currentLevel, approverId, comments || null]);
     
     let newStatus = booking.status;
-    let newLevel = currentLevel + 1;
     let paymentLink: string | null = null;
-    
-    if (currentLevel >= 3) {
+
+    // Dynamic level progression: find max configured level and next configured level
+    const maxLevelResult = await client.query(
+      `SELECT MAX(levelorder) as maxlevel FROM approvallevels WHERE approverroleid IS NOT NULL`
+    );
+    const maxLevel = maxLevelResult.rows[0]?.maxlevel || 3;
+
+    let newLevel: number;
+    if (currentLevel >= maxLevel) {
+      // Final approval — move to PaymentPending
+      newLevel = currentLevel;
       newStatus = 'PaymentPending';
-      newLevel = 3;
-      
+
       const crypto = require('crypto');
       const paymentToken = crypto.randomBytes(32).toString('hex');
       paymentLink = `/pay/${paymentToken}`;
-      
+
       await client.query(`
-        UPDATE bookings 
-        SET paymentlink = $1, 
+        UPDATE bookings
+        SET paymentlink = $1,
             paymenttoken = $2,
             paymentlinkexpiry = NOW() + INTERVAL '48 hours'
         WHERE bookingid = $3
       `, [paymentLink, paymentToken, bookingId]);
-      
+
       const guestResult = await client.query(
-        'SELECT g.email, g.firstname, g.lastname FROM guests g WHERE g.guestid = $1',
+        'SELECT g.email, g.phone, g.firstname, g.lastname FROM guests g WHERE g.guestid = $1',
         [booking.guestid]
       );
       const guest = guestResult.rows[0];
-      
+
       if (guest) {
         const tenantId = await getTenantId(pool);
 
@@ -2218,9 +2337,34 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
           `Dear ${guest.firstname || 'Guest'},\n\nYour booking ${booking.bookingnumber} has been approved!\n\nPlease complete your payment within 48 hours to confirm your reservation.\n\nTotal Amount: Rs. ${booking.totalamount}\n\nPayment Link: ${paymentLink}\n\nBest regards,\n${institutionName}`,
           bookingId
         ]);
+
+        // Also send SMS to guest with payment link
+        if (guest.phone) {
+          await client.query(`
+            INSERT INTO notifications (
+              notificationid, tenantid, channel, recipientphone,
+              body, referencetype, referenceid, status, createdat
+            ) VALUES (
+              gen_random_uuid(), $1, 'SMS', $2,
+              $3, 'Payment', $4, 'Pending', NOW()
+            )
+          `, [
+            tenantId,
+            guest.phone,
+            `Booking ${booking.bookingnumber} approved! Pay Rs.${booking.totalamount} within 48hrs: ${paymentLink}`,
+            bookingId
+          ]);
+        }
       }
+    } else {
+      // Find next configured level (skip levels with no approverroleid)
+      const nextLevelResult = await client.query(
+        `SELECT MIN(levelorder) as nextlevel FROM approvallevels WHERE levelorder > $1 AND approverroleid IS NOT NULL`,
+        [currentLevel]
+      );
+      newLevel = nextLevelResult.rows[0]?.nextlevel || currentLevel + 1;
     }
-    
+
     await client.query(`
       UPDATE bookings
       SET currentapprovallevel = $1,
@@ -2231,7 +2375,7 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
     `, [newLevel, newStatus, bookingId]);
 
     // Notify next-level approvers if booking is not fully approved yet
-    if (newStatus !== 'PaymentPending' && newLevel <= 3) {
+    if (newStatus !== 'PaymentPending') {
       try {
         const hostelResult = await client.query(
           `SELECT r.hostelid FROM bookingrooms br JOIN rooms r ON br.roomid = r.roomid WHERE br.bookingid = $1 LIMIT 1`,
@@ -2628,12 +2772,13 @@ app.post('/api/bookings', async (req, res) => {
     }
     
     const origin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
+    const bkGuestName = `${firstName} ${lastName}`.trim();
     await createNotificationsForBooking(
       client,
       bookingId,
       returnedBookingNumber,
       hostelId,
-      `${firstName} ${lastName}`.trim(),
+      bkGuestName,
       bookingDetails.purpose || '',
       checkInDate,
       checkOutDate,
@@ -2642,6 +2787,29 @@ app.post('/api/bookings', async (req, res) => {
     );
 
     await client.query('COMMIT');
+
+    // Post-commit notifications (non-critical — booking already saved)
+    const notifVars = {
+      BookingNumber: returnedBookingNumber,
+      GuestName: bkGuestName,
+      Purpose: bookingDetails.purpose || '',
+      CheckInDate: checkInDate ? new Date(checkInDate).toLocaleDateString() : '',
+      CheckOutDate: checkOutDate ? new Date(checkOutDate).toLocaleDateString() : '',
+      Organization: guestDetails.organization || '',
+      BookingStatusUrl: origin ? `${origin}/booking-status?ref=${returnedBookingNumber}` : '',
+    };
+    try {
+      // Guest confirmation (Email + SMS)
+      const guestEmail = guestDetails.email;
+      const guestPhone = `${guestDetails.phoneCountryCode || ''} ${guestDetails.phoneNumber || ''}`.trim();
+      if (guestEmail || guestPhone) {
+        await sendGuestNotification(pool, 'BOOKING_PENDING', { email: guestEmail, phone: guestPhone || undefined }, bookingId, notifVars);
+      }
+      // Admin FYI (InApp + Email + SMS)
+      await sendAdminFYINotification(pool, bookingId, returnedBookingNumber, hostelId, notifVars);
+    } catch (notifErr) {
+      console.error('Non-fatal: failed to send guest/admin notifications', notifErr);
+    }
 
     res.json({
       success: true,
@@ -4881,6 +5049,25 @@ app.post('/api/bookings/public', async (req, res) => {
       console.error('Non-fatal: failed to create notifications for public booking', notifErr);
     }
 
+    // Guest confirmation + Admin FYI (non-critical)
+    const pubNotifVars = {
+      BookingNumber: b.bookingnumber,
+      GuestName: guestName || '',
+      Purpose: purpose || '',
+      CheckInDate: checkInDate ? new Date(checkInDate).toLocaleDateString() : '',
+      CheckOutDate: checkOutDate ? new Date(checkOutDate).toLocaleDateString() : '',
+      Organization: guestDetails?.organization || '',
+      BookingStatusUrl: publicOrigin ? `${publicOrigin}/booking-status?ref=${b.bookingnumber}` : '',
+    };
+    try {
+      if (guestEmail || guestPhone) {
+        await sendGuestNotification(pool, 'BOOKING_PENDING', { email: guestEmail, phone: guestPhone || undefined }, b.bookingid, pubNotifVars);
+      }
+      await sendAdminFYINotification(pool, b.bookingid, b.bookingnumber, hostelId, pubNotifVars);
+    } catch (notifErr) {
+      console.error('Non-fatal: failed to send guest/admin notifications for public booking', notifErr);
+    }
+
     res.status(201).json({ success: true, bookingNumber: b.bookingnumber, data: { id: b.bookingid, bookingNumber: b.bookingnumber, status: b.status } });
   } catch (error) { console.error('Error creating public booking:', error); res.status(500).json({ success: false, message: 'Failed to create booking' }); }
 });
@@ -5499,8 +5686,9 @@ async function createEventNotifications(
       broadcastToUser(userId, 'notification', { type: eventType.toLowerCase(), bookingId, subject, body });
 
       // Queue email if user has it enabled
-      const userEmailResult = await pool.query('SELECT email FROM users WHERE userid = $1', [userId]);
-      const userEmail = userEmailResult.rows[0]?.email;
+      const userInfoResult = await pool.query('SELECT email, phone FROM users WHERE userid = $1', [userId]);
+      const userEmail = userInfoResult.rows[0]?.email;
+      const userPhone = userInfoResult.rows[0]?.phone;
       if (userEmail && await isChannelEnabledForUser(userId, notifType, 'Email')) {
         await pool.query(`
           INSERT INTO notifications (
@@ -5512,12 +5700,234 @@ async function createEventNotifications(
           )
         `, [tenantId, userId, userEmail, subject, body, bookingId]);
       }
+
+      // Queue SMS if user has it enabled and has a phone number
+      if (userPhone && await isChannelEnabledForUser(userId, notifType, 'SMS')) {
+        await pool.query(`
+          INSERT INTO notifications (
+            notificationid, tenantid, channel, recipientuserid, recipientphone,
+            body, referencetype, referenceid, status, createdat
+          ) VALUES (
+            gen_random_uuid(), $1, 'SMS', $2, $3,
+            $4, 'Booking', $5, 'Pending', NOW()
+          )
+        `, [tenantId, userId, userPhone, body, bookingId]);
+      }
     }
 
     console.log(`Created ${recipientIds.length} ${eventType} notifications for booking ${bk.bookingnumber}`);
   } catch (error) {
     // Non-critical: log but don't fail the parent operation
     console.error(`Error creating ${eventType} notifications:`, error);
+  }
+}
+
+// Module-level template variable replacer — shared by all notification helpers
+function replaceTemplateVars(
+  text: string,
+  vars: Record<string, string>,
+  configs: Record<string, string> = {}
+): string {
+  return text
+    .replace(/\{\{BookingNumber\}\}/g, vars['BookingNumber'] || '')
+    .replace(/\{\{GuestName\}\}/g, vars['GuestName'] || '')
+    .replace(/\{\{Purpose\}\}/g, vars['Purpose'] || 'Not specified')
+    .replace(/\{\{Organization\}\}/g, vars['Organization'] || 'Not specified')
+    .replace(/\{\{CheckInDate\}\}/g, vars['CheckInDate'] || '')
+    .replace(/\{\{CheckOutDate\}\}/g, vars['CheckOutDate'] || '')
+    .replace(/\{\{BookingStatusUrl\}\}/g, vars['BookingStatusUrl'] || '')
+    .replace(/\{\{InstitutionName\}\}/g, configs['institution_name'] || vars['InstitutionName'] || '')
+    .replace(/\{\{InstitutionAddress\}\}/g, configs['institution_address'] || '')
+    .replace(/\{\{ContactNumber\}\}/g, configs['guest_house_phone'] || '')
+    .replace(/\{\{ContactEmail\}\}/g, configs['guest_house_email'] || '')
+    .replace(/\{\{CheckInTime\}\}/g, configs['check_in_time'] || '')
+    .replace(/\{\{CheckOutTime\}\}/g, configs['check_out_time'] || '')
+    .replace(/\{\{ApproverName\}\}/g, vars['ApproverName'] || '')
+    .replace(/\{\{HostelName\}\}/g, vars['HostelName'] || '')
+    .replace(/\{\{RoomNumber\}\}/g, vars['RoomNumber'] || '')
+    .replace(/\{\{Amount\}\}/g, vars['Amount'] || '')
+    .replace(/\{\{PaymentRef\}\}/g, vars['PaymentRef'] || '')
+    .replace(/\{\{PaymentDate\}\}/g, vars['PaymentDate'] || '');
+}
+
+// Send Email + SMS notifications to a guest (non-user) — no InApp, no preference checks
+async function sendGuestNotification(
+  db: any,
+  templateCode: string,
+  guest: { email?: string; phone?: string },
+  bookingId: string,
+  vars: Record<string, string>
+) {
+  try {
+    const tenantId = await getTenantId(pool);
+
+    // Fetch system configs for template variables
+    const configResult = await pool.query('SELECT configkey, configvalue FROM systemconfigurations');
+    const configs: Record<string, string> = {};
+    for (const row of configResult.rows) configs[row.configkey] = row.configvalue || '';
+
+    // Queue Email notification
+    if (guest.email) {
+      const emailTemplate = await db.query(
+        "SELECT subject, body FROM notificationtemplates WHERE templatecode = $1 AND channel = 'Email' AND isactive = true LIMIT 1",
+        [templateCode]
+      );
+      const tmpl = emailTemplate.rows[0];
+      const subject = replaceTemplateVars(tmpl?.subject || `Booking ${vars['BookingNumber']}`, vars, configs);
+      const body = replaceTemplateVars(tmpl?.body || `Your booking ${vars['BookingNumber']} update.`, vars, configs);
+
+      await db.query(`
+        INSERT INTO notifications (
+          notificationid, tenantid, channel, recipientemail,
+          subject, body, referencetype, referenceid, status, createdat
+        ) VALUES (
+          gen_random_uuid(), $1, 'Email', $2,
+          $3, $4, 'Booking', $5, 'Pending', NOW()
+        )
+      `, [tenantId, guest.email, subject, body, bookingId]);
+    }
+
+    // Queue SMS notification (only if phone provided)
+    if (guest.phone) {
+      const smsTemplate = await db.query(
+        "SELECT body FROM notificationtemplates WHERE templatecode = $1 AND channel = 'SMS' AND isactive = true LIMIT 1",
+        [templateCode]
+      );
+      const smsBody = replaceTemplateVars(
+        smsTemplate.rows[0]?.body || `Booking ${vars['BookingNumber']} update.`,
+        vars, configs
+      );
+
+      await db.query(`
+        INSERT INTO notifications (
+          notificationid, tenantid, channel, recipientphone,
+          body, referencetype, referenceid, status, createdat
+        ) VALUES (
+          gen_random_uuid(), $1, 'SMS', $2,
+          $3, 'Booking', $4, 'Pending', NOW()
+        )
+      `, [tenantId, guest.phone, smsBody, bookingId]);
+    }
+
+    console.log(`[GuestNotif] Queued ${templateCode} for guest (email=${!!guest.email}, phone=${!!guest.phone})`);
+  } catch (error) {
+    console.error(`[GuestNotif] Error sending ${templateCode}:`, error);
+  }
+}
+
+// Send FYI notifications to Hostel Admins (highest approval level) — InApp + Email + SMS
+async function sendAdminFYINotification(
+  db: any,
+  bookingId: string,
+  bookingNumber: string,
+  hostelId: number,
+  vars: Record<string, string>
+) {
+  try {
+    const tenantId = await getTenantId(pool);
+
+    // Fetch system configs for template variables
+    const configResult = await pool.query('SELECT configkey, configvalue FROM systemconfigurations');
+    const configs: Record<string, string> = {};
+    for (const row of configResult.rows) configs[row.configkey] = row.configvalue || '';
+
+    // Find the highest configured approval level and its role
+    const maxLevelResult = await db.query(`
+      SELECT al.approverroleid, r.rolecode, al.levelorder
+      FROM approvallevels al
+      JOIN roles r ON al.approverroleid = r.roleid
+      WHERE al.approverroleid IS NOT NULL
+      ORDER BY al.levelorder DESC
+      LIMIT 1
+    `);
+
+    if (maxLevelResult.rows.length === 0) return;
+    const { approverroleid, rolecode } = maxLevelResult.rows[0];
+
+    // Find users with that role for this hostel
+    const hostelSpecificRoles = ['HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'];
+    let adminUsers;
+    if (hostelSpecificRoles.includes(rolecode)) {
+      adminUsers = await db.query(
+        `SELECT DISTINCT u.userid, u.email, u.phone, u.firstname, u.lastname
+         FROM users u JOIN userroles ur ON u.userid = ur.userid
+         WHERE u.isactive = true AND ur.roleid = $1 AND u.hostelid = $2`,
+        [approverroleid, hostelId]
+      );
+    } else {
+      adminUsers = await db.query(
+        `SELECT DISTINCT u.userid, u.email, u.phone, u.firstname, u.lastname
+         FROM users u JOIN userroles ur ON u.userid = ur.userid
+         WHERE u.isactive = true AND ur.roleid = $1`,
+        [approverroleid]
+      );
+    }
+
+    // Load templates for each channel
+    const emailTmpl = await db.query(
+      "SELECT subject, body FROM notificationtemplates WHERE templatecode = 'BOOKING_RECEIVED' AND channel = 'Email' AND isactive = true LIMIT 1"
+    );
+    const smsTmpl = await db.query(
+      "SELECT body FROM notificationtemplates WHERE templatecode = 'BOOKING_RECEIVED' AND channel = 'SMS' AND isactive = true LIMIT 1"
+    );
+
+    const defaultSubject = `New booking ${bookingNumber} submitted for your hostel`;
+    const defaultBody = `A new booking ${bookingNumber} by ${vars['GuestName'] || 'a guest'} has been submitted. Check-in: ${vars['CheckInDate'] || 'N/A'}.`;
+
+    for (const admin of adminUsers.rows) {
+      const adminName = `${admin.firstname || ''} ${admin.lastname || ''}`.trim();
+      const localVars = { ...vars, ApproverName: adminName };
+
+      const subject = replaceTemplateVars(emailTmpl.rows[0]?.subject || defaultSubject, localVars, configs);
+      const body = replaceTemplateVars(emailTmpl.rows[0]?.body || defaultBody, localVars, configs);
+
+      // InApp — always
+      await db.query(`
+        INSERT INTO notifications (
+          notificationid, tenantid, channel, recipientuserid,
+          subject, body, referencetype, referenceid, status, createdat
+        ) VALUES (
+          gen_random_uuid(), $1, 'InApp', $2,
+          $3, $4, 'Booking', $5, 'Sent', NOW()
+        )
+      `, [tenantId, admin.userid, subject, body, bookingId]);
+
+      broadcastToUser(admin.userid, 'notification', { type: 'booking_received', bookingId, subject, body });
+
+      // Email — if enabled
+      if (admin.email && await isChannelEnabledForUser(admin.userid, 'BOOKING_RECEIVED', 'Email')) {
+        await db.query(`
+          INSERT INTO notifications (
+            notificationid, tenantid, channel, recipientuserid, recipientemail,
+            subject, body, referencetype, referenceid, status, createdat
+          ) VALUES (
+            gen_random_uuid(), $1, 'Email', $2, $3,
+            $4, $5, 'Booking', $6, 'Pending', NOW()
+          )
+        `, [tenantId, admin.userid, admin.email, subject, body, bookingId]);
+      }
+
+      // SMS — if enabled and phone exists
+      if (admin.phone && await isChannelEnabledForUser(admin.userid, 'BOOKING_RECEIVED', 'SMS')) {
+        const smsBody = replaceTemplateVars(
+          smsTmpl.rows[0]?.body || `New booking ${bookingNumber} by ${vars['GuestName'] || 'guest'}. Check-in: ${vars['CheckInDate'] || 'N/A'}.`,
+          localVars, configs
+        );
+        await db.query(`
+          INSERT INTO notifications (
+            notificationid, tenantid, channel, recipientuserid, recipientphone,
+            body, referencetype, referenceid, status, createdat
+          ) VALUES (
+            gen_random_uuid(), $1, 'SMS', $2, $3,
+            $4, 'Booking', $5, 'Pending', NOW()
+          )
+        `, [tenantId, admin.userid, admin.phone, smsBody, bookingId]);
+      }
+    }
+
+    console.log(`[AdminFYI] Sent BOOKING_RECEIVED to ${adminUsers.rows.length} admin(s) for booking ${bookingNumber}`);
+  } catch (error) {
+    console.error('[AdminFYI] Error:', error);
   }
 }
 
@@ -5532,10 +5942,17 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       configs[row.configkey] = row.configvalue || '';
     }
 
+    // Fetch Email template (InApp reuses email template subject/body)
     const templateResult = await client.query(
-      "SELECT * FROM notificationtemplates WHERE templatecode = 'APPROVAL_REQUIRED' AND isactive = true LIMIT 1"
+      "SELECT * FROM notificationtemplates WHERE templatecode = 'APPROVAL_REQUIRED' AND channel = 'Email' AND isactive = true LIMIT 1"
     );
     const template = templateResult.rows[0];
+
+    // Fetch SMS template
+    const smsTemplateResult = await client.query(
+      "SELECT body FROM notificationtemplates WHERE templatecode = 'APPROVAL_REQUIRED' AND channel = 'SMS' AND isactive = true LIMIT 1"
+    );
+    const smsTemplate = smsTemplateResult.rows[0];
 
     // Look up which role approves at the current level
     const levelResult = await client.query(`
@@ -5557,7 +5974,7 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
 
       if (hostelSpecificRoles.includes(roleCode)) {
         usersResult = await client.query(`
-          SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, r.rolename
+          SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, u.phone, r.rolename
           FROM users u
           JOIN userroles ur ON u.userid = ur.userid
           JOIN roles r ON ur.roleid = r.roleid
@@ -5566,7 +5983,7 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
         `, [approverRoleId, hostelId]);
       } else {
         usersResult = await client.query(`
-          SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, r.rolename
+          SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, u.phone, r.rolename
           FROM users u
           JOIN userroles ur ON u.userid = ur.userid
           JOIN roles r ON ur.roleid = r.roleid
@@ -5580,7 +5997,7 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       // Fallback: if approvallevels not configured for this level, use original broad query
       console.warn(`No approverroleid configured for level ${approvalLevel}, falling back to broad notification`);
       usersResult = await client.query(`
-        SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, r.rolename
+        SELECT DISTINCT u.userid, u.firstname, u.lastname, u.email, u.phone, r.rolename
         FROM users u
         JOIN userroles ur ON u.userid = ur.userid
         JOIN roles r ON ur.roleid = r.roleid
@@ -5592,23 +6009,15 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       `, [hostelId]);
     }
 
-    // Reusable function to replace all template variables in a string
-    const replaceTemplateVars = (text: string, extraVars: Record<string, string> = {}) => {
-      return text
-        .replace(/\{\{BookingNumber\}\}/g, bookingNumber)
-        .replace(/\{\{GuestName\}\}/g, guestName)
-        .replace(/\{\{Purpose\}\}/g, purpose || 'Not specified')
-        .replace(/\{\{Organization\}\}/g, organization || 'Not specified')
-        .replace(/\{\{CheckInDate\}\}/g, checkInDate ? new Date(checkInDate).toLocaleDateString() : '')
-        .replace(/\{\{CheckOutDate\}\}/g, checkOutDate ? new Date(checkOutDate).toLocaleDateString() : '')
-        .replace(/\{\{BookingStatusUrl\}\}/g, baseUrl ? `${baseUrl}/booking-status?ref=${bookingNumber}` : '')
-        .replace(/\{\{InstitutionName\}\}/g, configs['institution_name'] || '')
-        .replace(/\{\{InstitutionAddress\}\}/g, configs['institution_address'] || '')
-        .replace(/\{\{ContactNumber\}\}/g, configs['guest_house_phone'] || '')
-        .replace(/\{\{ContactEmail\}\}/g, configs['guest_house_email'] || '')
-        .replace(/\{\{CheckInTime\}\}/g, configs['check_in_time'] || '')
-        .replace(/\{\{CheckOutTime\}\}/g, configs['check_out_time'] || '')
-        .replace(/\{\{ApproverName\}\}/g, extraVars['ApproverName'] || '');
+    // Build template variable map for the module-level replaceTemplateVars
+    const templateVars: Record<string, string> = {
+      BookingNumber: bookingNumber,
+      GuestName: guestName,
+      Purpose: purpose || 'Not specified',
+      Organization: organization || 'Not specified',
+      CheckInDate: checkInDate ? new Date(checkInDate).toLocaleDateString() : '',
+      CheckOutDate: checkOutDate ? new Date(checkOutDate).toLocaleDateString() : '',
+      BookingStatusUrl: baseUrl ? `${baseUrl}/booking-status?ref=${bookingNumber}` : '',
     };
 
     for (const user of usersResult.rows) {
@@ -5616,9 +6025,10 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       let body = template?.body || 'A new booking {{BookingNumber}} for {{GuestName}} requires your approval.';
 
       const approverName = `${user.firstname || ''} ${user.lastname || ''}`.trim();
-      subject = replaceTemplateVars(subject, { ApproverName: approverName });
-      body = replaceTemplateVars(body, { ApproverName: approverName });
-      
+      const userVars = { ...templateVars, ApproverName: approverName };
+      subject = replaceTemplateVars(subject, userVars, configs);
+      body = replaceTemplateVars(body, userVars, configs);
+
       await client.query(`
         INSERT INTO notifications (
           notificationid, tenantid, templateid, channel, recipientuserid, recipientemail,
@@ -5651,6 +6061,23 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
             $4, $5, 'Booking', $6, 'Pending', NOW()
           )
         `, [tenantId, user.userid, user.email, subject, body, bookingId]);
+      }
+
+      // Queue SMS notification if user has it enabled and has a phone number
+      if (user.phone && await isChannelEnabledForUser(user.userid, 'APPROVAL_REQUIRED', 'SMS')) {
+        const smsBody = replaceTemplateVars(
+          smsTemplate?.body || `Booking ${bookingNumber} requires your approval. Guest: ${guestName}.`,
+          userVars, configs
+        );
+        await client.query(`
+          INSERT INTO notifications (
+            notificationid, tenantid, channel, recipientuserid, recipientphone,
+            body, referencetype, referenceid, status, createdat
+          ) VALUES (
+            gen_random_uuid(), $1, 'SMS', $2, $3,
+            $4, 'Booking', $5, 'Pending', NOW()
+          )
+        `, [tenantId, user.userid, user.phone, smsBody, bookingId]);
       }
     }
 
@@ -5878,6 +6305,44 @@ app.post('/api/payment/:token/process', async (req, res) => {
     createEventNotifications(payment.bookingid, 'PaymentCompleted').catch(e => console.error('Payment notification error:', e));
     logAudit(req, 'PAYMENT_COMPLETED', 'Payment', payment.paymentid, `Payment ${payment.paymentnumber} completed for booking ${payment.bookingid}`);
 
+    // Guest booking confirmation + payment receipt (Email + SMS)
+    (async () => {
+      try {
+        const guestInfo = await pool.query(`
+          SELECT g.email, g.phone, g.firstname, g.lastname, g.organization,
+                 b.bookingnumber, b.checkindate, b.checkoutdate, b.purpose, b.totalamount,
+                 h.hostelname, r.roomnumber
+          FROM guests g
+          JOIN bookings b ON b.guestid = g.guestid
+          LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+          LEFT JOIN rooms r ON br.roomid = r.roomid
+          LEFT JOIN hostels h ON r.hostelid = h.hostelid
+          WHERE b.bookingid = $1
+          LIMIT 1
+        `, [payment.bookingid]);
+        const gi = guestInfo.rows[0];
+        if (gi && (gi.email || gi.phone)) {
+          await sendGuestNotification(pool, 'BOOKING_CONFIRMED',
+            { email: gi.email, phone: gi.phone },
+            payment.bookingid, {
+              BookingNumber: gi.bookingnumber,
+              GuestName: `${gi.firstname || ''} ${gi.lastname || ''}`.trim(),
+              CheckInDate: gi.checkindate ? new Date(gi.checkindate).toLocaleDateString() : '',
+              CheckOutDate: gi.checkoutdate ? new Date(gi.checkoutdate).toLocaleDateString() : '',
+              Purpose: gi.purpose || '',
+              Organization: gi.organization || '',
+              HostelName: gi.hostelname || '',
+              RoomNumber: gi.roomnumber || '',
+              Amount: gi.totalamount ? Number(gi.totalamount).toLocaleString('en-IN') : '',
+              PaymentRef: payment.paymentnumber || razorpay_payment_id,
+              PaymentDate: new Date().toLocaleDateString('en-IN'),
+            });
+        }
+      } catch (e) {
+        console.error('Non-fatal: guest confirmation after payment error:', e);
+      }
+    })();
+
     res.json({
       success: true,
       message: 'Payment verified successfully. Your booking is now confirmed!',
@@ -5976,6 +6441,44 @@ app.post('/api/payment/webhook', async (req, res) => {
 
       // Fire-and-forget: notify hostel staff of payment completion
       createEventNotifications(payment.bookingid, 'PaymentCompleted').catch(e => console.error('Webhook payment notification error:', e));
+
+      // Guest booking confirmation + payment receipt (Email + SMS)
+      (async () => {
+        try {
+          const guestInfo = await pool.query(`
+            SELECT g.email, g.phone, g.firstname, g.lastname, g.organization,
+                   b.bookingnumber, b.checkindate, b.checkoutdate, b.purpose, b.totalamount,
+                   h.hostelname, r.roomnumber
+            FROM guests g
+            JOIN bookings b ON b.guestid = g.guestid
+            LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+            LEFT JOIN rooms r ON br.roomid = r.roomid
+            LEFT JOIN hostels h ON r.hostelid = h.hostelid
+            WHERE b.bookingid = $1
+            LIMIT 1
+          `, [payment.bookingid]);
+          const gi = guestInfo.rows[0];
+          if (gi && (gi.email || gi.phone)) {
+            await sendGuestNotification(pool, 'BOOKING_CONFIRMED',
+              { email: gi.email, phone: gi.phone },
+              payment.bookingid, {
+                BookingNumber: gi.bookingnumber,
+                GuestName: `${gi.firstname || ''} ${gi.lastname || ''}`.trim(),
+                CheckInDate: gi.checkindate ? new Date(gi.checkindate).toLocaleDateString() : '',
+                CheckOutDate: gi.checkoutdate ? new Date(gi.checkoutdate).toLocaleDateString() : '',
+                Purpose: gi.purpose || '',
+                Organization: gi.organization || '',
+                HostelName: gi.hostelname || '',
+                RoomNumber: gi.roomnumber || '',
+                Amount: gi.totalamount ? Number(gi.totalamount).toLocaleString('en-IN') : '',
+                PaymentRef: payment.paymentnumber || razorpayPaymentId,
+                PaymentDate: new Date().toLocaleDateString('en-IN'),
+              });
+          }
+        } catch (e) {
+          console.error('Non-fatal: guest confirmation after webhook payment error:', e);
+        }
+      })();
     }
 
     res.status(200).json({ status: 'ok' });
