@@ -21,6 +21,7 @@ interface BookingDetail {
   guest_address: string;
   guest_idtype: string;
   guest_idnumber: string;
+  guest_idproofdocurl: string;
   hostelid: string;
   hostelname: string;
   checkindate: string;
@@ -598,6 +599,21 @@ const BookingDetailPage: React.FC = () => {
                   <div>
                     <p className="text-sm text-neutral-500 dark:text-slate-500">ID Number</p>
                     <p className="text-neutral-900 dark:text-white">{booking.guest_idnumber}</p>
+                  </div>
+                )}
+                {booking.guest_idproofdocurl && (
+                  <div>
+                    <p className="text-sm text-neutral-500 dark:text-slate-500">ID Document</p>
+                    <a
+                      href={booking.guest_idproofdocurl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-sm text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300 font-medium"
+                    >
+                      <Icons.FileText className="w-4 h-4" />
+                      View Document
+                      <Icons.ExternalLink className="w-3 h-3" />
+                    </a>
                   </div>
                 )}
               </div>

@@ -35,6 +35,7 @@ const PUBLIC_PATTERNS = [
   /^\/api\/payment\/[^/]+\/process$/,     // POST /api/payment/:token/process
   /^\/api\/payment\/[^/]+\/create-order$/,// POST /api/payment/:token/create-order
   /^\/api\/payment\/webhook$/,            // POST /api/payment/webhook
+  /^\/api\/upload\/id-proof$/,            // POST /api/upload/id-proof (guest booking form)
 ];
 
 // GET-only public routes (read endpoints that don't require auth)

@@ -8,14 +8,14 @@
 | 2 | Add / Remove Hostels | **PARTIAL** | POST/PUT exist, no DELETE | Add/Edit pages exist | Can add and edit hostels. No delete hostel endpoint |
 | 3 | Enable / Disable Guest Booking | **YES** | `isActive` + `isFeatured` on PUT /api/hostels/:id | Toggle switches on Hostel Edit page | `isActive` = hostel operational, `isFeatured` = show on homepage |
 | 4 | View All Bookings (Hostel-wide) | **YES** | GET /api/bookings | BookingsPage | Admin sees ALL bookings across all hostels |
-| 5 | View Hostel-Specific Bookings | **YES** | `?hostelId=` filter works | Auto-scoped for HOSTEL_ADMIN, WARDEN, CARETAKER | SUPER_ADMIN/TENANT_ADMIN see all hostels |
+| 5 | View Hostel-Specific Bookings | **YES** | `?hostelId=` filter + auto-scoping | Auto-scoped for HOSTEL_ADMIN, WARDEN, CARETAKER | SUPER_ADMIN/TENANT_ADMIN see all hostels |
 | 6 | Approve / Reject Booking | **YES** | POST approve/reject | Approve/Reject buttons | Works at Level 3 (Hostel Administration) |
 | 7 | Modify Booking Dates / Details | **YES** | PUT /api/bookings/:id | Edit button on Stay Details card | Admin can edit dates, guests, purpose, department inline |
 | 8 | Assign Rooms to Guests | **YES** | POST assign-room, DELETE rooms/:id, GET rooms | Room Assignment card + picker modal | Admin can assign/remove rooms from any booking |
 | 9 | Check-in / Check-out | **YES** | POST check-in/check-out | Check-in/Check-out buttons in sidebar | Visible when status is Confirmed/PaymentPending or CheckedIn |
 | 10 | Update Room Availability Status | **YES** | PUT /api/rooms/:id | RoomsPage edit | Admin can edit room status, beds, rate |
 | 11 | Generate Reports | **YES** | 4 endpoints + CSV export | ReportsPage wired to APIs | Dashboard, occupancy, revenue trend, departments, CSV export dropdown |
-| 12 | User Management (Add/Remove Staff) | **API ONLY** | Full CRUD endpoints | Employees page blocked for HOSTEL_ADMIN | Frontend restricts to SUPER_ADMIN/TENANT_ADMIN only |
+| 12 | User Management (Add/Remove Staff) | **YES** | Full CRUD endpoints | Employees page open to HOSTEL_ADMIN (hostel-scoped) | HOSTEL_ADMIN sees only their hostel's staff |
 | 13 | Bulk Bookings | **YES** | POST /api/bookings/bulk | BulkBookingsPage with CSV import | Multi-guest form, CSV paste, results table |
 
 ---
@@ -32,16 +32,6 @@
 - **What's needed**: `DELETE /api/hostels/:id` endpoint with cascade logic (rooms, floors, buildings, bookings, wardens)
 - **Reference**: `scripts/remove-hostels.mjs` already implements the cascade deletion logic
 - **Priority**: Low (rare operation, can use script)
-
-### 7. Hostel-Specific Booking Scoping for Admin
-- **What's needed**: Frontend `BookingsPage.tsx` should auto-filter by `hostelId` for HOSTEL_ADMIN (like it does for WARDEN/CARETAKER)
-- **Current behavior**: HOSTEL_ADMIN sees ALL bookings, not just their hostel's
-- **Priority**: High
-
-### 8. Modify Booking Dates / Details (UI)
-- **What's needed**: Edit form in `BookingDetailPage.tsx` to modify dates, purpose, guest count, department, notes
-- **Backend**: `PUT /api/bookings/:id` already supports all these fields
-- **Priority**: High
 
 ### 9. Assign Rooms to Existing Bookings -- DONE
 - **Implemented**:
@@ -66,12 +56,11 @@
   - Revenue endpoint enhanced with `monthlyTrend[]` (last 6 months) and `todayRevenue`
   - Occupancy chart shows per-hostel bars with color coding (green < 50%, amber 50-80%, red > 80%)
 
-### 12. User Management for HOSTEL_ADMIN
-- **Options**:
-  - A) Open `/admin/employees` to HOSTEL_ADMIN with scoped view (only their hostel's staff)
-  - B) Build a separate lightweight Staff Management page for HOSTEL_ADMIN
-- **Backend**: All CRUD endpoints exist and work, just need frontend access
-- **Priority**: High
+### 12. User Management for HOSTEL_ADMIN -- DONE
+- **Implemented**:
+  - `/admin/employees` open to HOSTEL_ADMIN role (App.tsx + sidebar nav)
+  - Backend auto-scopes GET /api/users: HOSTEL_ADMIN sees only users assigned to their hostel
+  - Uses hostelwardens table + direct hostelid on users to determine hostel membership
 
 ### 13. Bulk Bookings (UI) -- DONE
 - **Implemented**:
@@ -84,30 +73,27 @@
 
 ---
 
-## 1. Notifications - In-App Alerts System
+## 1. Notifications - In-App Alerts System -- DONE
 
 ### What's Working
 | Component | Status | Notes |
 |-----------|--------|-------|
 | Database tables (`notifications`, `notificationtemplates`) | Done | Full schema with indexes |
-| Server: `GET /api/notifications?userId=` | Done | Returns last 20 with booking info |
+| Server: `GET /api/notifications?userId=` | Done | Supports pagination (`page`, `pageSize`, `filter=unread`) + backward-compatible raw array |
 | Server: `PATCH /api/notifications/:id/read` | Done | Mark single as read |
 | Server: `PATCH /api/notifications/mark-all-read` | Done | Mark all as read for user |
+| Server: `DELETE /api/notifications/:id` | Done | Delete single notification |
 | Server: `GET /api/notification-templates` | Done | Fetch templates |
 | Server: `PUT /api/notification-templates/:id` | Done | Update templates |
 | Server: `createNotificationsForBooking()` | Done | Level-aware: notifies correct role per approval level |
-| Bell icon dropdown (MainLayout header) | Done | Badge count, 2-min polling, mark-as-read |
+| Server: `createEventNotifications()` | Done | Notifies hostel staff, admin, faculty on CheckIn/CheckOut/PaymentCompleted |
+| Bell icon dropdown (MainLayout header) | Done | Badge count, 2-min polling, mark-as-read, click navigates to booking |
+| Dedicated `/notifications` page | Done | Paginated history, All/Unread filter, mark-as-read, delete, sidebar nav |
 | Template management (SettingsPage) | Done | Edit templates, toggle active |
 
 ### What's Missing
 | Component | Status | Priority |
 |-----------|--------|----------|
-| Dedicated `/notifications` page (full history) | Not Started | High |
-| Route `/notifications` in App.tsx | Not Started | High |
-| Notification filtering (type, date, read/unread) | Not Started | Medium |
-| Pagination for older notifications (beyond last 20) | Not Started | Medium |
-| Bulk actions (delete, archive) | Not Started | Low |
-| `DELETE /api/notifications/:id` endpoint | Not Started | Medium |
 | Email/SMS sending integration | Not Started | Low |
 | Per-user notification preferences | Not Started | Low |
 | Real-time push (WebSocket/SSE) | Not Started | Low |
@@ -161,16 +147,7 @@
   - `STAFF` = + WARDEN, CARETAKER (booking edit/status, check-in/out, room assignment, guest create/edit, room stats/activity)
 - Endpoints left open for **any authenticated user**: view bookings, create booking, cancel booking, approvals, dashboard, notifications, payments, guest search, profile
 - Endpoints left **fully public** (via auth.ts `PUBLIC_GET_PATTERNS`): GET hostels, rooms, amenities, config/roles, statistics, gallery, notices, buildings-with-floors, payment tokens
-
-### What's Still Needed
-| Component | Status | Priority |
-|-----------|--------|----------|
-| Apply `requireRole()` to admin-only endpoints | Done | -- |
-| Apply `requireRole()` to hostel management endpoints | Done | -- |
-| Apply `requireRole()` to staff operation endpoints | Done | -- |
-| Apply `requireRole()` to report endpoints | Done | -- |
-| Hostel-scoped access (WARDEN/CARETAKER can only access their hostel's data) | Not Started | Medium |
-| Audit log for sensitive operations | Not Started | Low |
+- **Hostel-scoped access**: WARDEN/CARETAKER auto-filtered to their hostel's bookings, rooms, and users
 
 ---
 
@@ -221,25 +198,19 @@
 | Admin rejects -- guest + faculty notified | Done | Rejection notification to creator + previous approvers | -- |
 | Admin approves -- payment link to guest | Done | Payment link generated (crypto token, 48hr expiry), email sent to guest | -- |
 | Guest completes payment (Razorpay) | Done | `PaymentCheckoutPage.tsx`, `POST create-order`, `POST process` (signature verification), `POST webhook` | -- |
-| Payment details -- admin, caretaker, accounts | Missing | -- | No payment-completion notifications to caretaker or accounts dept |
-| Caretaker notified of booking period | Missing | -- | Caretaker never receives booking dates / arrangement details |
+| Payment details -- admin, caretaker, accounts | Done | `createEventNotifications('PaymentCompleted')` notifies hostel staff, admin, and inviting faculty | -- |
+| Caretaker notified of booking period | Done | PaymentCompleted event notification includes booking details | -- |
 | Guest checks in, caretaker confirms | Partial | `POST /api/bookings/:id/check-in`, UI buttons on BookingDetailPage | No caretaker-specific dashboard |
 | No-show handling | Missing | `expectedarrivaltime` and `isblacklisted` columns exist in DB | No detection logic, no scheduled job, no no-show UI or reporting |
 | Room -- "Occupied" on check-in | Done | Check-in endpoint updates `rooms.status = 'Occupied'`, increments `currentoccupancy`, sets `bookingrooms.status = 'Occupied'` in transaction | -- |
 | Check-out -- room "Available" | Done | Check-out endpoint decrements `currentoccupancy`, sets room `'Available'` if no other active bookings (preserves Maintenance/Blocked), sets `bookingrooms.status = 'CheckedOut'` | -- |
-| Check-in/out notifications | Missing | -- | No notifications triggered on check-in or check-out events |
+| Check-in/out notifications | Done | `createEventNotifications('CheckIn'/'CheckOut')` notifies hostel staff, admin, and inviting faculty | -- |
 
 ### Gaps (Prioritized)
 
 | Priority | Gap | Details |
 |----------|-----|---------|
-| **P1** | Check-in/out notifications | Notify admin, caretaker, and inviting faculty on check-in and check-out |
-| **P1** | Caretaker booking notification | Send caretaker booking period + arrangement details after payment confirmed |
-| **P1** | Payment-complete notifications | Notify admin, caretaker + accounts department when payment is received |
 | **P1** | ID document upload | File upload endpoint + storage; UI on PublicBookingPage + BookingDetailPage |
-| **P1** | User Management for HOSTEL_ADMIN | Open `/admin/employees` to HOSTEL_ADMIN with scoped view |
-| **P1** | Hostel-scoped access | WARDEN/CARETAKER restricted to their hostel's data |
-| **P1** | Notifications full page | Dedicated `/notifications` page with history, filtering, pagination |
 | **P2** | No-show detection + handling | Scheduled job to flag overdue check-ins; UI to mark no-show; room release logic |
 | **P3** | Faculty lookup by email | Auto-resolve inviting faculty from email; route approval request directly |
 | **P3** | Approval escalation timeout | Auto-escalate if approval pending >48 hours |
@@ -252,7 +223,8 @@
 |---------|:--:|:-------:|:--------:|:-----------:|:-------:|
 | Notifications - Bell Icon | Done | Done | Done | Done | **Production Ready** |
 | Notifications - Level-Aware | Done | Done | -- | Done | **Production Ready** |
-| Notifications - Full Page | Done | Done | Missing | Missing | **Not Implemented** |
+| Notifications - Event Alerts | Done | Done | -- | Done | **Production Ready** (CheckIn/CheckOut/PaymentCompleted) |
+| Notifications - Full Page | Done | Done | Done | Done | **Production Ready** (paginated, filtered, delete) |
 | Notification Templates | Done | Done | Done | Done | **Production Ready** |
 | Email/SMS Notifications | Done | Missing | Partial | Missing | **Not Implemented** |
 | Reports Page UI | Done | Done | Done | Done | **Production Ready** (wired to all 4 APIs) |
@@ -265,9 +237,10 @@
 | Check-in / Check-out Room Status | Done | Done | -- | Done | **Production Ready** (auto Occupied/Available) |
 | Modify Booking UI | Done | Done | Done | Done | **Production Ready** |
 | Assign Room to Booking | Done | Done | Done | Done | **Production Ready** (POST assign-room, DELETE rooms/:id, GET rooms) |
-| User Mgmt for HOSTEL_ADMIN | Done | Done | Missing | Missing | **Backend Ready, UI Blocked** |
+| User Mgmt for HOSTEL_ADMIN | Done | Done | Done | Done | **Production Ready** (hostel-scoped) |
 | Bulk Bookings UI | Done | Done | Done | Done | **Production Ready** |
-| Backend RBAC | -- | Done | -- | Done | **Production Ready** (49 endpoints protected across 3 tiers) |
+| Backend RBAC | -- | Done | -- | Done | **Production Ready** (49 endpoints, 3 tiers + hostel scoping) |
+| Hostel-Scoped Access | Done | Done | -- | Done | **Production Ready** (bookings, rooms, users filtered) |
 | Guest Booking Flow - Availability + Form | Done | Done | Done | Done | **Production Ready** |
 | Guest Booking Flow - Approval Chain | Done | Done | Done | Done | **Production Ready** (3-level: Staff -- Faculty -- Admin) |
 | Guest Booking Flow - Payment Link | Done | Done | Done | Done | **Production Ready** (crypto token, 48hr expiry, email) |
@@ -275,17 +248,9 @@
 | Guest Booking Flow - ID Upload | Done | Missing | Missing | Missing | **Not Implemented** (DB column exists) |
 | Guest Booking Flow - Room Status Auto | Done | Done | -- | Done | **Production Ready** (check-in/out update room status + occupancy) |
 | Guest Booking Flow - No-Show Handling | Done | Missing | Missing | Missing | **Not Implemented** (DB columns exist) |
-| Guest Booking Flow - Check-in/out Notifications | Done | Missing | -- | Missing | **Not Implemented** |
-| Guest Booking Flow - Payment Notifications | Done | Missing | -- | Missing | **Not Implemented** |
 
 **P1 -- High Priority (Current Sprint):**
-- Check-in/out notifications (admin, caretaker, faculty)
-- Caretaker booking notification (dates + arrangements after payment)
-- Payment-complete notifications (admin, caretaker, accounts)
 - ID document upload (endpoint + storage + UI)
-- User Management access for HOSTEL_ADMIN
-- Hostel-scoped access (WARDEN/CARETAKER restricted to their hostel)
-- Notifications full page (/notifications with history, filters)
 
 **P2 -- Medium Priority:**
 - No-show detection + handling

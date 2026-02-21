@@ -6,7 +6,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { Pool } from 'pg';
-import { registerObjectStorageRoutes } from './replit_integrations/object_storage';
+import { registerObjectStorageRoutes, ObjectStorageService } from './replit_integrations/object_storage';
 import multer from 'multer';
 import * as XLSX from 'xlsx';
 import bcrypt from 'bcryptjs';
@@ -36,6 +36,14 @@ const imageUpload = multer({
   limits: { fileSize: 5 * 1024 * 1024 },  // 5MB max
   fileFilter: (_req, file, cb) => {
     cb(null, file.mimetype.startsWith('image/'));
+  },
+});
+const idProofUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },  // 5MB max
+  fileFilter: (_req, file, cb) => {
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    cb(null, allowed.includes(file.mimetype));
   },
 });
 
@@ -343,6 +351,12 @@ async function ensureSchema() {
         END IF;
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='rooms' AND column_name='roomcategory') THEN
           ALTER TABLE rooms ADD COLUMN roomcategory VARCHAR(20) DEFAULT 'Bookable';
+        END IF;
+        -- Widen idproofdocurl to TEXT so base64 data URLs or long object paths fit
+        IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='guests' AND column_name='idproofdocurl') THEN
+          ALTER TABLE guests ALTER COLUMN idproofdocurl TYPE TEXT;
+        ELSE
+          ALTER TABLE guests ADD COLUMN idproofdocurl TEXT;
         END IF;
       END $$;
     `);
@@ -1159,6 +1173,7 @@ app.get('/api/bookings/:id', async (req, res) => {
         g.address as guest_address,
         g.idprooftype as guest_idtype,
         g.idproofnumber as guest_idnumber,
+        g.idproofdocurl as guest_idproofdocurl,
         h.hostelname,
         h.hostelcode,
         h.hostelid as booking_hostelid,
@@ -3532,15 +3547,15 @@ app.post('/api/rooms/types', requireRole(...HOSTEL_MGMT), async (req, res) => {
 app.post('/api/guests', requireRole(...STAFF), async (req, res) => {
   try {
     const tenantId = await getTenantId(pool);
-    const { firstName, lastName, email, phone, alternatePhone, gender, dateOfBirth, idProofType, idProofNumber, address, city, state, country, pinCode, organization, designation } = req.body;
+    const { firstName, lastName, email, phone, alternatePhone, gender, dateOfBirth, idProofType, idProofNumber, idProofDocUrl, address, city, state, country, pinCode, organization, designation } = req.body;
     if (email) {
       const existing = await pool.query('SELECT guestid FROM guests WHERE LOWER(email) = LOWER($1)', [email]);
       if (existing.rows.length > 0) return res.status(400).json({ success: false, message: 'Guest with this email already exists' });
     }
     const result = await pool.query(
-      `INSERT INTO guests (guestid, tenantid, firstname, lastname, email, phone, alternatephone, gender, dateofbirth, idprooftype, idproofnumber, address, city, state, country, pincode, organization, designation, createdat)
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, NOW()) RETURNING *`,
-      [tenantId, firstName, lastName, email, phone, alternatePhone, gender, dateOfBirth, idProofType, idProofNumber, address, city, state, country, pinCode, organization, designation]
+      `INSERT INTO guests (guestid, tenantid, firstname, lastname, email, phone, alternatephone, gender, dateofbirth, idprooftype, idproofnumber, idproofdocurl, address, city, state, country, pincode, organization, designation, createdat)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, NOW()) RETURNING *`,
+      [tenantId, firstName, lastName, email, phone, alternatePhone, gender, dateOfBirth, idProofType, idProofNumber, idProofDocUrl || null, address, city, state, country, pinCode, organization, designation]
     );
     const g = result.rows[0];
     res.status(201).json({ success: true, data: {
@@ -3585,7 +3600,7 @@ app.get('/api/guests/:id', async (req, res) => {
 app.put('/api/guests/:id', requireRole(...STAFF), async (req, res) => {
   try {
     const { id } = req.params;
-    const fields = ['firstName:firstname', 'lastName:lastname', 'email:email', 'phone:phone', 'alternatePhone:alternatephone', 'gender:gender', 'dateOfBirth:dateofbirth', 'idProofType:idprooftype', 'idProofNumber:idproofnumber', 'address:address', 'city:city', 'state:state', 'country:country', 'pinCode:pincode', 'organization:organization', 'designation:designation'];
+    const fields = ['firstName:firstname', 'lastName:lastname', 'email:email', 'phone:phone', 'alternatePhone:alternatephone', 'gender:gender', 'dateOfBirth:dateofbirth', 'idProofType:idprooftype', 'idProofNumber:idproofnumber', 'idProofDocUrl:idproofdocurl', 'address:address', 'city:city', 'state:state', 'country:country', 'pinCode:pincode', 'organization:organization', 'designation:designation'];
     const sets: string[] = []; const params: any[] = []; let idx = 1;
     for (const mapping of fields) {
       const [jsKey, dbKey] = mapping.split(':');
@@ -4027,7 +4042,7 @@ app.post('/api/bookings/public', async (req, res) => {
         // Update guest details
         await pool.query(
           `UPDATE guests SET firstname=$1, lastname=$2, phone=$3, idprooftype=$4, idproofnumber=$5,
-           address=$6, organization=$7, designation=$8, updatedat=NOW() WHERE guestid=$9`,
+           address=$6, organization=$7, designation=$8, idproofdocurl=COALESCE($9, idproofdocurl), updatedat=NOW() WHERE guestid=$10`,
           [
             (guestName || '').split(' ')[0] || '',
             (guestName || '').split(' ').slice(1).join(' ') || '',
@@ -4037,17 +4052,19 @@ app.post('/api/bookings/public', async (req, res) => {
             guestDetails?.address || '',
             guestDetails?.organization || '',
             guestDetails?.designation || '',
+            guestDetails?.idProofDocUrl || null,
             guestId
           ]
         );
       } else {
         const names = (guestName || '').split(' ');
         const guestResult = await pool.query(
-          `INSERT INTO guests (guestid, tenantid, firstname, lastname, email, phone, idprooftype, idproofnumber, address, organization, designation, createdat)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW()) RETURNING guestid`,
+          `INSERT INTO guests (guestid, tenantid, firstname, lastname, email, phone, idprooftype, idproofnumber, idproofdocurl, address, organization, designation, createdat)
+           VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW()) RETURNING guestid`,
           [
             tenantId, names[0] || '', names.slice(1).join(' ') || '', guestEmail, guestPhone,
             guestDetails?.idProofType || '', guestDetails?.idProofNumber || '',
+            guestDetails?.idProofDocUrl || null,
             guestDetails?.address || '', guestDetails?.organization || '', guestDetails?.designation || ''
           ]
         );
@@ -4173,6 +4190,42 @@ app.post('/api/config/upload-logo', requireRole(...ADMIN), imageUpload.single('l
     await pool.query('UPDATE tenants SET logourl = $1, updatedat = NOW() WHERE tenantid = $2', [dataUrl, tenantId]);
     res.json({ success: true, data: { logoUrl: dataUrl } });
   } catch (error) { console.error('Error uploading logo:', error); res.status(500).json({ success: false, message: 'Failed to upload logo' }); }
+});
+
+// =============================================================================
+// ID PROOF UPLOAD ENDPOINT (public — used by guest booking form)
+// =============================================================================
+
+app.post('/api/upload/id-proof', idProofUpload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file provided. Accepted formats: JPEG, PNG, WebP, PDF (max 5MB).' });
+
+    // Try Replit Object Storage first
+    try {
+      const oss = new ObjectStorageService();
+      const uploadURL = await oss.getObjectEntityUploadURL();
+      // PUT the file buffer to the presigned URL
+      const putRes = await fetch(uploadURL, {
+        method: 'PUT',
+        headers: { 'Content-Type': req.file.mimetype },
+        body: req.file.buffer,
+      });
+      if (putRes.ok) {
+        const objectPath = oss.normalizeObjectEntityPath(uploadURL);
+        return res.json({ url: objectPath });
+      }
+    } catch (_e) {
+      // Object Storage not available (e.g. local dev) — fall back to base64
+    }
+
+    // Fallback: convert to base64 data URL
+    const base64 = req.file.buffer.toString('base64');
+    const dataUrl = `data:${req.file.mimetype};base64,${base64}`;
+    res.json({ url: dataUrl });
+  } catch (error) {
+    console.error('Error uploading ID proof:', error);
+    res.status(500).json({ error: 'Failed to upload file' });
+  }
 });
 
 // =============================================================================

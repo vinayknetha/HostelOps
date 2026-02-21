@@ -164,6 +164,8 @@ const PublicBookingPage: React.FC = () => {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [idProofFile, setIdProofFile] = useState<File | null>(null);
+  const [idProofUploading, setIdProofUploading] = useState(false);
 
   const [guestDetails, setGuestDetails] = useState<GuestDetails>({
     fullName: '',
@@ -494,8 +496,27 @@ const PublicBookingPage: React.FC = () => {
     if (!validateStep2()) return;
 
     setIsSubmitting(true);
-    
+
     try {
+      // Upload ID proof document if selected
+      let idProofDocUrl: string | undefined;
+      if (idProofFile) {
+        setIdProofUploading(true);
+        try {
+          const formData = new FormData();
+          formData.append('file', idProofFile);
+          const uploadRes = await fetch('/api/v1/upload/id-proof', { method: 'POST', body: formData });
+          if (uploadRes.ok) {
+            const uploadData = await uploadRes.json();
+            idProofDocUrl = uploadData.url;
+          }
+        } catch (uploadErr) {
+          console.error('ID proof upload failed (non-blocking):', uploadErr);
+        } finally {
+          setIdProofUploading(false);
+        }
+      }
+
       const response = await fetch('/api/v1/bookings/public', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -505,7 +526,7 @@ const PublicBookingPage: React.FC = () => {
           roomTypeId: selectedRoomType,
           checkInDate,
           checkOutDate,
-          guestDetails,
+          guestDetails: { ...guestDetails, idProofDocUrl },
           bookingDetails,
           totalAmount: totalPrice,
           nights,
@@ -566,6 +587,7 @@ const PublicBookingPage: React.FC = () => {
     setSubmitSuccess(false);
     setErrors({});
     setBookingNumber('');
+    setIdProofFile(null);
   };
 
   if (submitSuccess) {
@@ -1307,6 +1329,51 @@ const PublicBookingPage: React.FC = () => {
                         className={`w-full px-4 py-3 rounded-xl bg-slate-900/50 border ${errors.idProofNumber ? 'border-red-500' : 'border-slate-700'} text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors`}
                       />
                       {errors.idProofNumber && <p className="text-red-400 text-xs mt-1">{errors.idProofNumber}</p>}
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-sm text-slate-400 mb-2">Upload ID Proof Document</label>
+                      <div className="relative">
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,application/pdf"
+                          onChange={(e) => setIdProofFile(e.target.files?.[0] || null)}
+                          className="hidden"
+                          id="id-proof-upload"
+                        />
+                        <label
+                          htmlFor="id-proof-upload"
+                          className="flex items-center gap-3 w-full px-4 py-3 rounded-xl bg-slate-900/50 border border-slate-700 text-slate-400 hover:border-amber-500/50 transition-colors cursor-pointer"
+                        >
+                          <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5" />
+                          </svg>
+                          <span className="truncate">
+                            {idProofFile ? idProofFile.name : 'Choose file (JPEG, PNG, PDF — max 5MB)'}
+                          </span>
+                          {idProofFile && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.preventDefault(); setIdProofFile(null); }}
+                              className="ml-auto text-slate-500 hover:text-red-400 flex-shrink-0"
+                            >
+                              <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                              </svg>
+                            </button>
+                          )}
+                        </label>
+                      </div>
+                      {idProofUploading && (
+                        <p className="text-amber-400 text-xs mt-1 flex items-center gap-1">
+                          <svg className="w-3 h-3 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+                          </svg>
+                          Uploading document...
+                        </p>
+                      )}
+                      <p className="text-slate-500 text-xs mt-1">Upload a scanned copy of your ID proof for verification</p>
                     </div>
 
                     <div className="sm:col-span-2">
