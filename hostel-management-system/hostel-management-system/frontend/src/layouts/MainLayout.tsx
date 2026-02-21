@@ -76,6 +76,12 @@ const navigationItems = [
     roles: ['SUPER_ADMIN', 'TENANT_ADMIN', 'HOSTEL_ADMIN'],
   },
   {
+    label: 'Audit Log',
+    icon: Icons.FileText,
+    path: '/admin/audit-log',
+    roles: ['SUPER_ADMIN', 'TENANT_ADMIN'],
+  },
+  {
     label: 'Settings',
     icon: Icons.Settings,
     path: '/settings',

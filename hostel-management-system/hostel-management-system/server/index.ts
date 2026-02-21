@@ -261,6 +261,20 @@ async function ensureSchema() {
           createdat TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
           UNIQUE(tenantid, section, slotkey)
       );
+
+      CREATE TABLE IF NOT EXISTS auditlogs (
+          auditlogid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          tenantid UUID NOT NULL,
+          userid UUID,
+          username VARCHAR(200),
+          action VARCHAR(50) NOT NULL,
+          entitytype VARCHAR(100) NOT NULL,
+          entityid VARCHAR(100),
+          details TEXT,
+          ipaddress VARCHAR(50),
+          useragent VARCHAR(500),
+          createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+      );
     `);
 
     // Fix hostelwardens table if it was created with wrong schema
@@ -388,6 +402,10 @@ async function ensureSchema() {
       CREATE INDEX IF NOT EXISTS idx_buildings_hostelid ON buildings(hostelid);
       CREATE INDEX IF NOT EXISTS idx_hostelfloors_buildingid ON hostelfloors(buildingid);
       CREATE UNIQUE INDEX IF NOT EXISTS idx_hostelfloors_building_floor ON hostelfloors(buildingid, floornumber) WHERE buildingid IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_auditlogs_tenantid ON auditlogs(tenantid);
+      CREATE INDEX IF NOT EXISTS idx_auditlogs_userid ON auditlogs(userid);
+      CREATE INDEX IF NOT EXISTS idx_auditlogs_createdat ON auditlogs(createdat DESC);
+      CREATE INDEX IF NOT EXISTS idx_auditlogs_entitytype_entityid ON auditlogs(entitytype, entityid);
     `);
 
     console.log('[Schema] All tables, columns and indexes verified');
@@ -521,6 +539,30 @@ ensureSchema()
   .then(() => migrateExistingHostelsToBuildings())
   .then(() => seedFacilityRoomTypes())
   .then(() => runPendingMigrations());
+
+// Audit log helper — fire-and-forget, never fails the parent operation
+async function logAudit(
+  req: any,
+  action: string,
+  entityType: string,
+  entityId: string,
+  details?: string
+): Promise<void> {
+  try {
+    const tenantId = await getTenantId(pool);
+    const user = req.user;
+    const userId = user?.userId || null;
+    const username = user?.email || 'system';
+    await pool.query(
+      `INSERT INTO auditlogs (tenantid, userid, username, action, entitytype, entityid, details, ipaddress, useragent)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [tenantId, userId, username, action, entityType, entityId, details || null,
+       req.ip || null, (req.headers['user-agent'] || '').substring(0, 500)]
+    );
+  } catch (err) {
+    console.error('Audit log error (non-fatal):', err);
+  }
+}
 
 // Debug endpoint to check table schema - development only
 if (process.env.NODE_ENV === 'development') {
@@ -1498,6 +1540,7 @@ app.post('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
 
     await client.query('COMMIT');
 
+    logAudit(req, 'CREATE', 'User', newUser.userid, `Created user ${email}`);
     res.status(201).json(newUser);
   } catch (error) {
     await client.query('ROLLBACK');
@@ -1557,6 +1600,7 @@ app.put('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
 
     await client.query('COMMIT');
 
+    logAudit(req, 'UPDATE', 'User', userId, `Updated user ${result.rows[0].email}`);
     res.json(result.rows[0]);
   } catch (error) {
     await client.query('ROLLBACK');
@@ -1755,6 +1799,8 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
 
     await client.query('COMMIT');
 
+    logAudit(req, 'APPROVE', 'Booking', bookingId, `Approved booking at level ${currentLevel}`);
+
     const updatedBooking = await pool.query('SELECT * FROM bookings WHERE bookingid = $1', [bookingId]);
     res.json({
       booking: updatedBooking.rows[0],
@@ -1823,8 +1869,10 @@ app.post('/api/bookings/:id/reject', async (req, res) => {
     
     await client.query('COMMIT');
     
+    logAudit(req, 'REJECT', 'Booking', bookingId, `Rejected booking: ${comments || 'no reason'}`);
+
     const updatedBooking = await pool.query('SELECT * FROM bookings WHERE bookingid = $1', [bookingId]);
-    res.json({ 
+    res.json({
       booking: updatedBooking.rows[0],
       message: 'Booking rejected'
     });
@@ -2751,6 +2799,7 @@ app.post('/api/hostels', requireRole(...HOSTEL_MGMT), async (req, res) => {
       [tenantId, code, name, type || 'Boys', campus, description, address, imageUrl, wardenId, caretakerId, convenerId, contactPhone, contactEmail]
     );
     const h = result.rows[0];
+    logAudit(req, 'CREATE', 'Hostel', h.hostelid, `Created hostel ${name} (${code})`);
     res.status(201).json({ success: true, data: { id: h.hostelid, code: h.hostelcode, name: h.hostelname, type: h.hosteltype } });
   } catch (error) { console.error('Error creating hostel:', error); res.status(500).json({ success: false, message: 'Failed to create hostel' }); }
 });
@@ -2797,6 +2846,7 @@ app.put('/api/hostels/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
       `UPDATE hostels SET ${sets.join(', ')} WHERE hostelid = $${idx} RETURNING *`, params
     );
     const h = result.rows[0];
+    logAudit(req, 'UPDATE', 'Hostel', id, `Updated hostel ${h.hostelname}`);
     res.json({ success: true, data: { id: h.hostelid, code: h.hostelcode, name: h.hostelname, type: h.hosteltype, description: h.description, address: h.address, imageUrl: h.imageurl, contactPhone: h.contactphone, contactEmail: h.contactemail, isActive: h.isactive, isFeatured: h.isfeatured || false } });
   } catch (error) { console.error('Error updating hostel:', error); res.status(500).json({ success: false, message: 'Failed to update hostel' }); }
 });
@@ -2844,6 +2894,7 @@ app.delete('/api/hostels/:id', requireRole(...HOSTEL_MGMT), async (req, res) => 
     client.release();
 
     console.log(`Deleted hostel: ${hostel.rows[0].hostelname} (${hostel.rows[0].hostelcode})`);
+    logAudit(req, 'DELETE', 'Hostel', id, `Deleted hostel ${hostel.rows[0].hostelname} (${hostel.rows[0].hostelcode})`);
     res.json({ success: true, message: `Hostel "${hostel.rows[0].hostelname}" deleted` });
   } catch (error) {
     await client.query('ROLLBACK').catch(() => {});
@@ -3737,6 +3788,7 @@ app.put('/api/guests/:id', requireRole(...STAFF), async (req, res) => {
 app.post('/api/users/:id/activate', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     await pool.query('UPDATE users SET isactive = true, updatedat = NOW() WHERE userid = $1', [req.params.id]);
+    logAudit(req, 'ACTIVATE', 'User', req.params.id, 'Activated user');
     res.json({ success: true, data: { message: 'User activated' } });
   } catch (error) { console.error('Error activating user:', error); res.status(500).json({ success: false, message: 'Failed to activate user' }); }
 });
@@ -3744,6 +3796,7 @@ app.post('/api/users/:id/activate', requireRole(...HOSTEL_MGMT), async (req, res
 app.post('/api/users/:id/deactivate', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     await pool.query('UPDATE users SET isactive = false, updatedat = NOW() WHERE userid = $1', [req.params.id]);
+    logAudit(req, 'DEACTIVATE', 'User', req.params.id, 'Deactivated user');
     res.json({ success: true, data: { message: 'User deactivated' } });
   } catch (error) { console.error('Error deactivating user:', error); res.status(500).json({ success: false, message: 'Failed to deactivate user' }); }
 });
@@ -3758,6 +3811,7 @@ app.delete('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
     await pool.query('UPDATE hostels SET caretakerid = NULL WHERE caretakerid = $1', [userId]);
     await pool.query('UPDATE hostels SET convener_id = NULL WHERE convener_id = $1', [userId]);
     await pool.query('DELETE FROM users WHERE userid = $1', [userId]);
+    logAudit(req, 'DELETE', 'User', userId, 'Deleted user');
     res.json({ success: true, data: { message: 'User deleted' } });
   } catch (error) { console.error('Error deleting user:', error); res.status(500).json({ success: false, message: 'Failed to delete user' }); }
 });
@@ -3798,6 +3852,7 @@ app.post('/api/bookings/:id/cancel', async (req, res) => {
        WHERE bookingid = $2 RETURNING bookingid, bookingnumber, status`, [reason || null, req.params.id]
     );
     if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Booking not found' });
+    logAudit(req, 'CANCEL', 'Booking', req.params.id, `Cancelled booking ${result.rows[0].bookingnumber}: ${reason || 'no reason'}`);
     res.json({ success: true, data: { id: result.rows[0].bookingid, bookingNumber: result.rows[0].bookingnumber, status: 'Cancelled' } });
   } catch (error) { console.error('Error cancelling booking:', error); res.status(500).json({ success: false, message: 'Failed to cancel booking' }); }
 });
@@ -3853,6 +3908,7 @@ app.post('/api/bookings/:id/check-in', requireRole(...STAFF), async (req, res) =
 
     // Fire-and-forget: notify hostel staff of check-in
     createEventNotifications(bookingId, 'CheckIn').catch(e => console.error('Check-in notification error:', e));
+    logAudit(req, 'CHECK_IN', 'Booking', bookingId, `Checked in booking ${result.rows[0].bookingnumber}, ${roomsUpdated} room(s)`);
 
     res.json({ success: true, data: { id: result.rows[0].bookingid, status: 'CheckedIn', roomsUpdated } });
   } catch (error) {
@@ -3932,6 +3988,7 @@ app.post('/api/bookings/:id/check-out', requireRole(...STAFF), async (req, res) 
 
     // Fire-and-forget: notify hostel staff of check-out
     createEventNotifications(bookingId, 'CheckOut').catch(e => console.error('Check-out notification error:', e));
+    logAudit(req, 'CHECK_OUT', 'Booking', bookingId, `Checked out booking ${result.rows[0].bookingnumber}, ${roomsUpdated} room(s)`);
 
     res.json({ success: true, data: { id: result.rows[0].bookingid, status: 'CheckedOut', roomsUpdated } });
   } catch (error) {
@@ -4013,6 +4070,7 @@ app.post('/api/bookings/:id/no-show', requireRole(...STAFF), async (req, res) =>
 
     // Fire-and-forget notification
     createEventNotifications(bookingId, 'CheckOut').catch(e => console.error('No-show notification error:', e));
+    logAudit(req, 'NO_SHOW', 'Booking', bookingId, `Marked booking ${booking.rows[0].bookingnumber} as no-show, ${roomsReleased} room(s) released`);
 
     res.json({ success: true, data: { id: bookingId, status: 'NoShow', roomsReleased } });
   } catch (error) {
@@ -5294,6 +5352,7 @@ app.post('/api/payment/:token/process', async (req, res) => {
 
     // Fire-and-forget: notify hostel staff of payment completion
     createEventNotifications(payment.bookingid, 'PaymentCompleted').catch(e => console.error('Payment notification error:', e));
+    logAudit(req, 'PAYMENT_COMPLETED', 'Payment', payment.paymentid, `Payment ${payment.paymentnumber} completed for booking ${payment.bookingid}`);
 
     res.json({
       success: true,
@@ -6252,6 +6311,66 @@ app.get(['/api/v1/superadmin/impersonate/validate/:sessionId', '/api/superadmin/
     const s = result.rows[0];
     res.json({ success: true, data: { valid: !s.endedat, session: { id: s.impersonationsessionid, targetUserId: s.targetuserid } } });
   } catch (error) { res.status(500).json({ success: false, message: 'Validation failed' }); }
+});
+
+// =============================================================================
+// AUDIT LOG ENDPOINT
+// =============================================================================
+app.get('/api/audit-logs', requireRole(...ADMIN), async (req, res) => {
+  try {
+    const tenantId = await getTenantId(pool);
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const pageSize = Math.min(100, Math.max(1, parseInt(req.query.pageSize as string) || 20));
+    const { entityType, action, userId, startDate, endDate } = req.query;
+
+    const conditions = ['tenantid = $1'];
+    const params: any[] = [tenantId];
+    let idx = 2;
+
+    if (entityType) { conditions.push(`entitytype = $${idx++}`); params.push(entityType); }
+    if (action) { conditions.push(`action = $${idx++}`); params.push(action); }
+    if (userId) { conditions.push(`userid = $${idx++}`); params.push(userId); }
+    if (startDate) { conditions.push(`createdat >= $${idx++}`); params.push(startDate); }
+    if (endDate) { conditions.push(`createdat <= $${idx++}`); params.push(endDate); }
+
+    const where = conditions.join(' AND ');
+
+    const countResult = await pool.query(`SELECT COUNT(*) as total FROM auditlogs WHERE ${where}`, params);
+    const total = parseInt(countResult.rows[0].total);
+
+    const offset = (page - 1) * pageSize;
+    const dataResult = await pool.query(
+      `SELECT auditlogid, userid, username, action, entitytype, entityid, details, ipaddress, createdat
+       FROM auditlogs WHERE ${where}
+       ORDER BY createdat DESC
+       LIMIT $${idx++} OFFSET $${idx++}`,
+      [...params, pageSize, offset]
+    );
+
+    res.json({
+      success: true,
+      data: dataResult.rows.map((r: any) => ({
+        id: r.auditlogid,
+        userId: r.userid,
+        username: r.username,
+        action: r.action,
+        entityType: r.entitytype,
+        entityId: r.entityid,
+        details: r.details,
+        ipAddress: r.ipaddress,
+        createdAt: r.createdat,
+      })),
+      pagination: {
+        currentPage: page,
+        pageSize,
+        totalItems: total,
+        totalPages: Math.ceil(total / pageSize),
+      },
+    });
+  } catch (error) {
+    console.error('Error fetching audit logs:', error);
+    res.status(500).json({ success: false, message: 'Failed to fetch audit logs' });
+  }
 });
 
 // Start server immediately to satisfy deployment health checks

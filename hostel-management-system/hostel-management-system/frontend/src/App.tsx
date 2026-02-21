@@ -42,6 +42,7 @@ const TenantInfoPage = lazy(() => import('./pages/admin/TenantInfoPage'));
 const EmployeesPage = lazy(() => import('./pages/admin/EmployeesPage'));
 const EmployeeDetailPage = lazy(() => import('./pages/admin/EmployeeDetailPage'));
 const LandingPageCustomizationPage = lazy(() => import('./pages/admin/LandingPageCustomizationPage'));
+const AuditLogPage = lazy(() => import('./pages/admin/AuditLogPage'));
 
 // Query Client configuration
 const queryClient = new QueryClient({
@@ -274,6 +275,14 @@ const App: React.FC = () => {
                   element={
                     <ProtectedRoute allowedRoles={['TENANT_ADMIN']}>
                       <LandingPageCustomizationPage />
+                    </ProtectedRoute>
+                  }
+                />
+                <Route
+                  path="/admin/audit-log"
+                  element={
+                    <ProtectedRoute allowedRoles={['SUPER_ADMIN', 'TENANT_ADMIN']}>
+                      <AuditLogPage />
                     </ProtectedRoute>
                   }
                 />
