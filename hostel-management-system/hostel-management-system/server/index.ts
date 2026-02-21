@@ -247,6 +247,42 @@ app.get('/api/test-booking-notification', async (req, res) => {
   }
 });
 
+// Emergency: stop all pending/processing notifications for a booking
+app.get('/api/stop-notifications', async (req, res) => {
+  try {
+    const bookingNumber = (req.query.booking as string || '').trim();
+    if (!bookingNumber) {
+      return res.json({ usage: '/api/stop-notifications?booking=BK-MLWWXVYZ' });
+    }
+    // Find booking
+    const bk = await pool.query('SELECT bookingid FROM bookings WHERE bookingnumber = $1 LIMIT 1', [bookingNumber]);
+    if (bk.rows.length === 0) return res.json({ error: 'Booking not found' });
+    const bookingId = bk.rows[0].bookingid;
+
+    // Cancel all pending/processing notifications for this booking
+    const result = await pool.query(`
+      UPDATE notifications SET status = 'Cancelled', updatedat = NOW()
+      WHERE referenceid = $1 AND status IN ('Pending', 'Processing')
+      RETURNING notificationid, channel, recipientemail, recipientphone, status
+    `, [bookingId]);
+
+    // Also show what was already sent
+    const sent = await pool.query(`
+      SELECT notificationid, channel, recipientemail, recipientphone, status, subject, createdat, sentat
+      FROM notifications WHERE referenceid = $1
+      ORDER BY createdat DESC
+    `, [bookingId]);
+
+    res.json({
+      cancelled: result.rows.length,
+      cancelledRows: result.rows,
+      allNotifications: sent.rows,
+    });
+  } catch (err: any) {
+    res.json({ error: err.message });
+  }
+});
+
 app.use(authMiddleware);
 
 // Health check endpoint - responds immediately for deployment verification
