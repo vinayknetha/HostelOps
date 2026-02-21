@@ -84,7 +84,7 @@ const ApprovalConfigPage: React.FC = () => {
       const levelsData = await levelsRes.json();
       const rolesData = await rolesRes.json();
       if (levelsData.success) setLevels(levelsData.data.levels);
-      if (rolesData.success) setRoles(rolesData.data);
+      if (rolesData.success) setRoles(rolesData.data.filter((r: Role) => r.code !== 'SUPER_ADMIN' && r.code !== 'TENANT_ADMIN'));
     } catch (err) {
       console.error('Failed to load approval config:', err);
       toast.error('Failed to load approval configuration');
