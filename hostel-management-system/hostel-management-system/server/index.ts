@@ -90,65 +90,6 @@ app.get('/health', (req, res) => {
   res.status(200).json({ status: 'ok', version: '2026-02-16a', timestamp: new Date().toISOString() });
 });
 
-// Test email endpoint — open in browser: /api/test-email?to=you@example.com
-app.get('/api/test-email', async (req, res) => {
-  const to = (req.query.to as string || '').trim();
-  if (!to) {
-    return res.status(400).json({
-      error: 'Missing ?to= parameter',
-      usage: '/api/test-email?to=you@example.com',
-      smtp: {
-        host: process.env.SMTP_HOST || '(not set)',
-        user: process.env.SMTP_USER ? '***configured***' : '(not set)',
-        pass: process.env.SMTP_PASS ? '***configured***' : '(not set)',
-        port: process.env.SMTP_PORT || '(not set)',
-        fromName: process.env.SMTP_FROM_NAME || '(not set)',
-        from: process.env.SMTP_FROM || '(not set)',
-      },
-    });
-  }
-
-  const smtpHost = process.env.SMTP_HOST;
-  const smtpUser = process.env.SMTP_USER;
-  if (!smtpHost || !smtpUser) {
-    return res.json({
-      success: false,
-      error: 'SMTP not configured',
-      smtp: { SMTP_HOST: smtpHost || 'MISSING', SMTP_USER: smtpUser ? 'set' : 'MISSING', SMTP_PASS: process.env.SMTP_PASS ? 'set' : 'MISSING' },
-    });
-  }
-
-  const fromName = process.env.SMTP_FROM_NAME || 'HostelOps';
-  const fromAddr = process.env.SMTP_FROM || smtpUser;
-
-  try {
-    const nodemailer = require('nodemailer');
-    const transport = nodemailer.createTransport({
-      host: smtpHost,
-      port: parseInt(process.env.SMTP_PORT || '587', 10),
-      secure: process.env.SMTP_PORT === '465',
-      auth: { user: smtpUser, pass: process.env.SMTP_PASS },
-    });
-
-    await transport.sendMail({
-      from: `"${fromName}" <${fromAddr}>`,
-      to,
-      subject: `[HostelOps] Test Email - ${new Date().toLocaleString()}`,
-      text: `This is a test email from HostelOps.\n\nSMTP Host: ${smtpHost}\nFrom: "${fromName}" <${fromAddr}>\nSent at: ${new Date().toISOString()}`,
-      html: `<div style="font-family:sans-serif;padding:20px;max-width:500px;margin:auto;border:1px solid #e5e7eb;border-radius:12px">
-        <h2 style="color:#f59e0b">HostelOps - Test Email</h2>
-        <p>If you see this, email delivery is working correctly.</p>
-        <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0"/>
-        <p style="font-size:13px;color:#6b7280">SMTP Host: ${smtpHost}<br/>From: "${fromName}" &lt;${fromAddr}&gt;<br/>Sent: ${new Date().toISOString()}</p>
-      </div>`,
-    });
-
-    res.json({ success: true, message: `Test email sent to ${to}`, from: `"${fromName}" <${fromAddr}>` });
-  } catch (err: any) {
-    res.json({ success: false, error: err.message, code: err.code, from: `"${fromName}" <${fromAddr}>` });
-  }
-});
-
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   connectionTimeoutMillis: 5000,
@@ -711,6 +652,38 @@ async function sendEmail(to: string, subject: string, textBody: string, htmlBody
     return false;
   }
 }
+
+// Test email endpoint — open in browser: /api/test-email?to=you@example.com
+app.get('/api/test-email', async (req, res) => {
+  const to = (req.query.to as string || '').trim();
+  const smtpStatus = {
+    host: process.env.SMTP_HOST || '(not set)',
+    user: process.env.SMTP_USER ? '***configured***' : '(not set)',
+    pass: process.env.SMTP_PASS ? '***configured***' : '(not set)',
+    port: process.env.SMTP_PORT || '(not set)',
+    fromName: process.env.SMTP_FROM_NAME || '(not set, defaults to HostelOps)',
+    from: process.env.SMTP_FROM || process.env.SMTP_USER || '(not set)',
+    transporterReady: !!getEmailTransporter(),
+  };
+
+  if (!to) {
+    return res.json({ error: 'Missing ?to= parameter', usage: '/api/test-email?to=you@example.com', smtp: smtpStatus });
+  }
+
+  const fromName = process.env.SMTP_FROM_NAME || 'HostelOps';
+  const fromAddr = process.env.SMTP_FROM || process.env.SMTP_USER || '';
+  const subject = `[HostelOps] Test Email - ${new Date().toLocaleString()}`;
+  const text = `This is a test email from HostelOps.\n\nFrom: "${fromName}" <${fromAddr}>\nSent at: ${new Date().toISOString()}`;
+  const html = `<div style="font-family:sans-serif;padding:20px;max-width:500px;margin:auto;border:1px solid #e5e7eb;border-radius:12px">
+    <h2 style="color:#f59e0b">HostelOps - Test Email</h2>
+    <p>If you see this, email delivery is working correctly.</p>
+    <hr style="border:none;border-top:1px solid #e5e7eb;margin:16px 0"/>
+    <p style="font-size:13px;color:#6b7280">From: "${fromName}" &lt;${fromAddr}&gt;<br/>Sent: ${new Date().toISOString()}</p>
+  </div>`;
+
+  const sent = await sendEmail(to, subject, text, html);
+  res.json({ success: sent, message: sent ? `Test email sent to ${to}` : 'Failed to send — check server logs', smtp: smtpStatus });
+});
 
 // Fire-and-forget SMS send — never throws
 async function sendSMS(phone: string, message: string): Promise<boolean> {
