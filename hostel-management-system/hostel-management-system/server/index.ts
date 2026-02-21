@@ -245,6 +245,28 @@ app.get('/api/test-booking-notification', async (req, res) => {
       PaymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
     };
 
+    // Ensure all templates exist (in case ensureSchema() seeding failed)
+    const missingTemplates = [
+      { code: 'BOOKING_PENDING', channel: 'Email', name: 'Booking Received - Guest Email', subject: 'Booking Request Received - {{BookingNumber}}', body: 'Dear {{GuestName}},\n\nThank you for your booking request ({{BookingNumber}}).\n\nBooking Details:\n- Check-in: {{CheckInDate}}\n- Check-out: {{CheckOutDate}}\n- Purpose: {{Purpose}}\n- Organization: {{Organization}}\n\nYour booking is currently pending approval. You will be notified once it has been reviewed.\n\nYou can check the status of your booking at: {{BookingStatusUrl}}\n\nBest regards,\n{{InstitutionName}}' },
+      { code: 'BOOKING_PENDING', channel: 'SMS', name: 'Booking Received - Guest SMS', subject: '', body: 'Booking {{BookingNumber}} received. Check-in: {{CheckInDate}}. Status: Pending Approval.' },
+      { code: 'BOOKING_RECEIVED', channel: 'Email', name: 'New Booking Submitted - Admin Email', subject: 'New booking {{BookingNumber}} submitted for your hostel', body: 'A new booking has been submitted for your hostel.\n\nBooking {{BookingNumber}}:\n- Guest: {{GuestName}}\n- Organization: {{Organization}}\n- Check-in: {{CheckInDate}}\n- Check-out: {{CheckOutDate}}\n- Purpose: {{Purpose}}\n\nThis booking is currently in the approval workflow.\n\nBest regards,\n{{InstitutionName}}' },
+      { code: 'BOOKING_RECEIVED', channel: 'SMS', name: 'New Booking Submitted - Admin SMS', subject: '', body: 'New booking {{BookingNumber}} by {{GuestName}} needs review. Check-in: {{CheckInDate}}.' },
+      { code: 'APPROVAL_REQUIRED', channel: 'SMS', name: 'Approval Required - SMS', subject: '', body: 'Booking {{BookingNumber}} requires your approval. Guest: {{GuestName}}, Check-in: {{CheckInDate}}.' },
+      { code: 'BOOKING_CONFIRMED', channel: 'Email', name: 'Booking Confirmed + Payment Receipt', subject: 'Booking Confirmed - {{BookingNumber}}', body: 'Dear {{GuestName}},\n\nYour booking has been confirmed!\n\nBOOKING DETAILS:\n- Booking Number: {{BookingNumber}}\n- Hostel: {{HostelName}}\n- Room: {{RoomNumber}}\n- Check-in: {{CheckInDate}}\n- Check-out: {{CheckOutDate}}\n\nPAYMENT RECEIPT:\n- Amount Paid: Rs. {{Amount}}\n- Payment Reference: {{PaymentRef}}\n- Payment Date: {{PaymentDate}}\n\nBest regards,\n{{InstitutionName}}' },
+      { code: 'BOOKING_CONFIRMED', channel: 'SMS', name: 'Booking Confirmed - SMS', subject: '', body: 'Booking {{BookingNumber}} confirmed! Check-in: {{CheckInDate}}, {{HostelName}}. Payment of Rs.{{Amount}} received. Ref: {{PaymentRef}}.' },
+    ];
+    let seededCount = 0;
+    for (const t of missingTemplates) {
+      try {
+        const r = await pool.query(`
+          INSERT INTO notificationtemplates (templateid, tenantid, templatecode, channel, templatename, subject, body, isactive, createdat)
+          SELECT gen_random_uuid(), $1, $2, $3, $4, $5, $6, true, NOW()
+          WHERE NOT EXISTS (SELECT 1 FROM notificationtemplates WHERE tenantid = $1 AND templatecode = $2 AND channel = $3)
+        `, [tenantId, t.code, t.channel, t.name, t.subject, t.body]);
+        if (r.rowCount && r.rowCount > 0) seededCount++;
+      } catch (e: any) { /* skip if exists */ }
+    }
+
     // All templates to test
     const templateCodes = filterTemplate
       ? [filterTemplate]
@@ -293,6 +315,7 @@ app.get('/api/test-booking-notification', async (req, res) => {
       success: true,
       booking: { id: booking.bookingid, number: booking.bookingnumber, hostel: room.hostelname, room: room.roomnumber },
       recipientEmail,
+      templatesSeeded: seededCount,
       sampleData: sampleVars,
       queued,
       allTemplates: allTemplates.rows,
@@ -771,13 +794,17 @@ Best regards,
     ];
 
     for (const t of templateSeeds) {
-      await pool.query(`
-        INSERT INTO notificationtemplates (templateid, tenantid, templatecode, channel, templatename, subject, body, isactive, createdat)
-        SELECT gen_random_uuid(), $1, $2, $3, $4, $5, $6, true, NOW()
-        WHERE NOT EXISTS (
-          SELECT 1 FROM notificationtemplates WHERE tenantid = $1 AND templatecode = $2 AND channel = $3
-        )
-      `, [seedTenantId, t.code, t.channel, t.name, t.subject, t.body]);
+      try {
+        await pool.query(`
+          INSERT INTO notificationtemplates (templateid, tenantid, templatecode, channel, templatename, subject, body, isactive, createdat)
+          SELECT gen_random_uuid(), $1, $2, $3, $4, $5, $6, true, NOW()
+          WHERE NOT EXISTS (
+            SELECT 1 FROM notificationtemplates WHERE tenantid = $1 AND templatecode = $2 AND channel = $3
+          )
+        `, [seedTenantId, t.code, t.channel, t.name, t.subject, t.body]);
+      } catch (e: any) {
+        console.error(`[Schema] Failed to seed template ${t.code}/${t.channel}:`, e.message);
+      }
     }
 
     console.log('[Schema] All tables, columns, indexes and templates verified');
