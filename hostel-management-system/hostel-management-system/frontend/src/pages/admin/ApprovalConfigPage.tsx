@@ -68,7 +68,7 @@ const ApprovalConfigPage: React.FC = () => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
-  const [showPermissions, setShowPermissions] = useState(false);
+  const [showPermissions, setShowPermissions] = useState(true);
 
   // Edit form state
   const [editForm, setEditForm] = useState({ name: '', roleCode: '', roleId: '', escalationHours: 48, isRequired: true });
