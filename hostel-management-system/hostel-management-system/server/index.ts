@@ -636,8 +636,8 @@ async function sendEmail(to: string, subject: string, textBody: string, htmlBody
       console.log('[Email] SMTP not configured, skipping email to', to);
       return false;
     }
-    const fromName = process.env.SMTP_FROM_NAME || 'HostelOps';
-    const fromAddr = process.env.SMTP_FROM || process.env.SMTP_USER;
+    const fromName = process.env.SMTP_FROM_NAME || process.env.EMAIL_FROM_NAME || 'HostelOps';
+    const fromAddr = process.env.SMTP_FROM || process.env.EMAIL_FROM || process.env.SMTP_USER;
     await transport.sendMail({
       from: `"${fromName}" <${fromAddr}>`,
       to,
