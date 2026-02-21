@@ -6531,34 +6531,60 @@ app.get('/api/public/demo-bookings', async (req, res) => {
 // Public booking status endpoint - no authentication required
 app.get('/api/public/booking-status', async (req, res) => {
   try {
-    const { email, bookingId } = req.query;
-    
-    if (!email || !bookingId) {
-      return res.status(400).json({ error: 'Email and booking ID are required' });
+    const { email, bookingId, ref } = req.query;
+    const lookupRef = (ref as string || bookingId as string || '').trim();
+
+    if (!lookupRef) {
+      return res.status(400).json({ error: 'Booking reference is required' });
     }
-    
-    // Find booking by email and booking number or booking ID
-    const bookingResult = await pool.query(`
-      SELECT DISTINCT ON (b.bookingid)
-        b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
-        b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
-        g.firstname as guest_firstname, g.lastname as guest_lastname,
-        g.email as guest_email, g.phone as guest_phone,
-        h.hostelname,
-        u.firstname || ' ' || u.lastname as invitedby,
-        STRING_AGG(DISTINCT r.roomnumber, ', ') as roomnumbers
-      FROM bookings b
-      JOIN guests g ON b.guestid = g.guestid
-      LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
-      LEFT JOIN rooms r ON br.roomid = r.roomid
-      LEFT JOIN hostels h ON r.hostelid = h.hostelid
-      LEFT JOIN users u ON b.invitedbyuserid = u.userid
-      WHERE LOWER(g.email) = LOWER($1)
-        AND (b.bookingnumber = $2 OR b.bookingid::text = $2)
-      GROUP BY b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
-        b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
-        g.firstname, g.lastname, g.email, g.phone, h.hostelname, u.firstname, u.lastname
-    `, [email, bookingId]);
+
+    // Two modes: with email (manual form) or ref-only (link from notification)
+    let bookingResult;
+    if (email) {
+      bookingResult = await pool.query(`
+        SELECT DISTINCT ON (b.bookingid)
+          b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
+          b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
+          g.firstname as guest_firstname, g.lastname as guest_lastname,
+          g.email as guest_email, g.phone as guest_phone,
+          h.hostelname,
+          u.firstname || ' ' || u.lastname as invitedby,
+          STRING_AGG(DISTINCT r.roomnumber, ', ') as roomnumbers
+        FROM bookings b
+        JOIN guests g ON b.guestid = g.guestid
+        LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+        LEFT JOIN rooms r ON br.roomid = r.roomid
+        LEFT JOIN hostels h ON r.hostelid = h.hostelid
+        LEFT JOIN users u ON b.invitedbyuserid = u.userid
+        WHERE LOWER(g.email) = LOWER($1)
+          AND (b.bookingnumber = $2 OR b.bookingid::text = $2)
+        GROUP BY b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
+          b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
+          g.firstname, g.lastname, g.email, g.phone, h.hostelname, u.firstname, u.lastname
+      `, [email, lookupRef]);
+    } else {
+      // Direct lookup by booking number (from notification link)
+      bookingResult = await pool.query(`
+        SELECT DISTINCT ON (b.bookingid)
+          b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
+          b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
+          g.firstname as guest_firstname, g.lastname as guest_lastname,
+          g.email as guest_email, g.phone as guest_phone,
+          h.hostelname,
+          u.firstname || ' ' || u.lastname as invitedby,
+          STRING_AGG(DISTINCT r.roomnumber, ', ') as roomnumbers
+        FROM bookings b
+        JOIN guests g ON b.guestid = g.guestid
+        LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+        LEFT JOIN rooms r ON br.roomid = r.roomid
+        LEFT JOIN hostels h ON r.hostelid = h.hostelid
+        LEFT JOIN users u ON b.invitedbyuserid = u.userid
+        WHERE b.bookingnumber = $1 OR b.bookingid::text = $1
+        GROUP BY b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
+          b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
+          g.firstname, g.lastname, g.email, g.phone, h.hostelname, u.firstname, u.lastname
+      `, [lookupRef]);
+    }
     
     if (bookingResult.rows.length === 0) {
       return res.status(404).json({ error: 'No booking found with the provided email and booking ID' });

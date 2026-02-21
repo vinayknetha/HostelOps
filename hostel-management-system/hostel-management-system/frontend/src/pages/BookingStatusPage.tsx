@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useTenantBranding } from '../hooks/useTenantBranding';
 
 interface ApprovalStep {
@@ -60,12 +60,40 @@ const bookingIdRegex = /^[A-Za-z0-9-]{4,50}$/;
 
 const BookingStatusPage: React.FC = () => {
   const { logoUrl, institutionName, tagline } = useTenantBranding();
+  const [searchParams] = useSearchParams();
   const [email, setEmail] = useState('');
   const [bookingId, setBookingId] = useState('');
   const [booking, setBooking] = useState<BookingDetails | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
+
+  // Auto-load booking when opened via notification link (?ref=BK-XXXX)
+  useEffect(() => {
+    const ref = searchParams.get('ref');
+    if (ref) {
+      setBookingId(ref);
+      (async () => {
+        setIsLoading(true);
+        setSearched(true);
+        try {
+          const response = await fetch(`/api/v1/public/booking-status?ref=${encodeURIComponent(ref)}`);
+          const data = await response.json();
+          if (response.ok) {
+            setBooking(data);
+            setEmail(data.guestemail || '');
+          } else {
+            setError(data.error || 'Booking not found');
+          }
+        } catch {
+          setError('Failed to retrieve booking. Please try again.');
+        } finally {
+          setIsLoading(false);
+        }
+      })();
+    }
+  }, [searchParams]);
+
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedEmail = email.trim();
