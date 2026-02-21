@@ -43,21 +43,21 @@
 - **Backend**: `PUT /api/bookings/:id` already supports all these fields
 - **Priority**: High
 
-### 9. Assign Rooms to Existing Bookings — DONE
+### 9. Assign Rooms to Existing Bookings -- DONE
 - **Implemented**:
-  - `POST /api/bookings/:id/assign-room` — assigns a room with overlap checking, auto-calculates rate
-  - `DELETE /api/bookings/:id/rooms/:roomId` — removes a room assignment, recalculates total
-  - `GET /api/bookings/:id/rooms` — lists assigned rooms with full details
+  - `POST /api/bookings/:id/assign-room` -- assigns a room with overlap checking, auto-calculates rate
+  - `DELETE /api/bookings/:id/rooms/:roomId` -- removes a room assignment, recalculates total
+  - `GET /api/bookings/:id/rooms` -- lists assigned rooms with full details
   - Room Assignment card in BookingDetailPage with assigned rooms list + "Assign Room" picker modal
   - Available rooms filtered by hostel and date range, overlap detection prevents double-booking
 
-### 10. Check-in / Check-out (UI) — DONE
+### 10. Check-in / Check-out (UI) -- DONE
 - **Implemented**:
   - Check-in button: sidebar card "Guest Arrival" with blue "Check In Guest" button, visible when status is `Confirmed` or `PaymentPending`
   - Check-out button: sidebar card "Guest Departure" with indigo "Check Out Guest" button, visible when status is `CheckedIn`
   - Both buttons require admin role and show confirmation dialog before calling backend
 
-### 11. Report Export — DONE
+### 11. Report Export -- DONE
 - **Implemented**:
   - `GET /api/reports/export/:reportType` returns CSV with proper headers and Content-Disposition
   - Supported types: `bookings`, `revenue`, `occupancy`, `departments`
@@ -73,7 +73,7 @@
 - **Backend**: All CRUD endpoints exist and work, just need frontend access
 - **Priority**: High
 
-### 13. Bulk Bookings (UI) — DONE
+### 13. Bulk Bookings (UI) -- DONE
 - **Implemented**:
   - `/bookings/bulk` page with multi-guest form (add/remove rows dynamically)
   - CSV paste mode: paste CSV text, parse into guest rows with Name, Email, Phone, ID Type, ID Number
@@ -115,7 +115,7 @@
 
 ---
 
-## 2. Dashboard Reports (/reports)
+## 2. Dashboard Reports (/reports) -- DONE
 
 ### What's Working
 | Component | Status | Notes |
@@ -125,25 +125,10 @@
 | Server: `GET /api/reports/occupancy/trend` | Done | Occupancy by hostel |
 | Server: `GET /api/reports/revenue` | Done | Revenue by payment method |
 | Server: `GET /api/reports/bookings/by-department` | Done | Department-wise stats |
+| Server: `GET /api/reports/export/:reportType` | Done | CSV export for bookings, revenue, occupancy, departments |
 | ReportsPage.tsx UI layout | Done | 4 stat cards, charts, department bars, quick stats |
 | SimpleBarChart / SimpleLineChart components | Done | Basic SVG chart implementations |
-| Date range selector (7/30/90 days, This Year) | Done | UI only, not wired |
-
-### What's Missing
-| Component | Status | Priority |
-|-----------|--------|----------|
-| Wire ReportsPage to backend APIs (replace mock data) | Not Started | **Critical** |
-| Date range filtering on API calls | Not Started | High |
-| Export endpoint implementation (`GET /api/reports/export/:type`) | Not Started | Medium |
-| Export button wired to backend | Not Started | Medium |
-| Hostel filter on reports | Not Started | Medium |
-| Booking type / status filters | Not Started | Medium |
-| Drill-down (click department → see bookings) | Not Started | Low |
-| PDF/print export | Not Started | Low |
-| Data refresh indicator | Not Started | Low |
-| Room utilization reports | Not Started | Low |
-| Guest analytics | Not Started | Low |
-| Revenue forecasting | Not Started | Low |
+| Export dropdown wired to backend | Done | 4 CSV export options via blob URL download |
 
 ---
 
@@ -152,7 +137,7 @@
 ### Current State
 - `hostelwardens` table supports multiple rows per user (UNIQUE on `hostelid, userid`)
 - `isprimary` flag marks the main hostel
-- UI currently treats it as **single hostel** — edit overwrites the primary assignment
+- UI currently treats it as **single hostel** -- edit overwrites the primary assignment
 
 ### What's Needed
 | Component | Status | Priority |
@@ -166,7 +151,7 @@
 
 ---
 
-## 4. Backend Role-Based Access Control — DONE
+## 4. Backend Role-Based Access Control -- DONE
 
 ### Implementation
 - `requireRole()` middleware applied to **49 endpoints** across 3 access tiers
@@ -180,10 +165,10 @@
 ### What's Still Needed
 | Component | Status | Priority |
 |-----------|--------|----------|
-| Apply `requireRole()` to admin-only endpoints | Done | — |
-| Apply `requireRole()` to hostel management endpoints | Done | — |
-| Apply `requireRole()` to staff operation endpoints | Done | — |
-| Apply `requireRole()` to report endpoints | Done | — |
+| Apply `requireRole()` to admin-only endpoints | Done | -- |
+| Apply `requireRole()` to hostel management endpoints | Done | -- |
+| Apply `requireRole()` to staff operation endpoints | Done | -- |
+| Apply `requireRole()` to report endpoints | Done | -- |
 | Hostel-scoped access (WARDEN/CARETAKER can only access their hostel's data) | Not Started | Medium |
 | Audit log for sensitive operations | Not Started | Low |
 
@@ -196,16 +181,16 @@
 1. Guest opens the booking module and views room availability (dashboard shows "Available" / "Booked").
 2. Guest selects a room, provides personal details, and uploads their ID card.
 3. Guest provides the email ID and mobile number of the inviting faculty member.
-4. Request is submitted — notification sent to the inviting faculty and admin.
+4. Request is submitted -- notification sent to the inviting faculty and admin.
 5. Inviting faculty can **Confirm** or **Reject** the booking request.
-6. If faculty rejects → guest is notified of rejection.
-7. If faculty approves → request is forwarded to admin for final approval.
-8. If admin rejects → guest is notified, copy sent to inviting faculty.
-9. If admin approves → guest receives a payment link via email/notification, copy sent to inviting faculty.
-10. Guest completes payment → payment details sent to admin, caretaker, and accounts department.
+6. If faculty rejects -- guest is notified of rejection.
+7. If faculty approves -- request is forwarded to admin for final approval.
+8. If admin rejects -- guest is notified, copy sent to inviting faculty.
+9. If admin approves -- guest receives a payment link via email/notification, copy sent to inviting faculty.
+10. Guest completes payment -- payment details sent to admin, caretaker, and accounts department.
 11. Caretaker receives notification with booking period and arrangement details.
 12. On the scheduled date, the guest checks in and the caretaker confirms check-in.
-13. If the guest does not show up → no-show gap (room stays reserved).
+13. If the guest does not show up -- no-show gap (room stays reserved).
 14. Caretaker marks the room as "Occupied" upon check-in.
 15. Check-in and check-out notifications sent to admin, caretaker, and inviting faculty.
 16. Upon check-out, room status is updated back to "Available."
@@ -226,35 +211,36 @@
 
 | Step | Status | What Exists | What's Missing |
 |------|--------|-------------|----------------|
-| Guest views availability | ✅ Done | `PublicBookingPage.tsx`, `GET /api/rooms/available` | — |
-| Guest provides details + uploads ID | 🟡 Partial | Form captures name, email, phone, ID type/number, address, org; `idproofdocurl` DB column exists | No file upload endpoint or UI for ID card document |
-| Guest provides faculty email/phone | 🟡 Partial | `invitedby` field on booking form | No faculty lookup/validation by email; no auto-notification routing by faculty email |
-| Notification to faculty + admin | ✅ Done | `createNotificationsForBooking()` sends level-aware notifications | — |
-| Faculty confirms/rejects | ✅ Done | Level 2 approval (DEPT_HEAD/CONVENER), `ApprovalsPage.tsx` UI | No escalation if approval stale >48hrs |
-| Rejection → guest notified | ✅ Done | Rejection creates notification for booking creator | — |
-| Faculty approves → admin review | ✅ Done | Level 3 approval chain (HOSTEL_ADMIN) | — |
-| Admin rejects → guest + faculty notified | ✅ Done | Rejection notification to creator + previous approvers | — |
-| Admin approves → payment link to guest | 🟡 Partial | Payment link generated (crypto token, 48hr expiry), email sent to guest | No actual payment gateway integration (Razorpay/PayU) |
-| Guest completes payment | ❌ Missing | `payments` table schema exists with gateway columns | No gateway integration, no checkout page, no webhook handler |
-| Payment details → admin, caretaker, accounts | ❌ Missing | — | No payment-completion notifications to caretaker or accounts dept |
-| Caretaker notified of booking period | ❌ Missing | — | Caretaker never receives booking dates / arrangement details |
-| Guest checks in, caretaker confirms | 🟡 Partial | `POST /api/bookings/:id/check-in`, UI buttons on BookingDetailPage | No caretaker-specific dashboard |
-| No-show handling | ❌ Missing | `expectedarrivaltime` and `isblacklisted` columns exist in DB | No detection logic, no scheduled job, no no-show UI or reporting |
-| Room → "Occupied" on check-in | ✅ Done | Check-in endpoint updates `rooms.status = 'Occupied'`, increments `currentoccupancy`, sets `bookingrooms.status = 'Occupied'` in transaction | — |
-| Check-out → room "Available" | ✅ Done | Check-out endpoint decrements `currentoccupancy`, sets room `'Available'` if no other active bookings (preserves Maintenance/Blocked), sets `bookingrooms.status = 'CheckedOut'` | — |
-| Check-in/out notifications | ❌ Missing | — | No notifications triggered on check-in or check-out events |
+| Guest views availability | Done | `PublicBookingPage.tsx`, `GET /api/rooms/available` | -- |
+| Guest provides details + uploads ID | Partial | Form captures name, email, phone, ID type/number, address, org; `idproofdocurl` DB column exists | No file upload endpoint or UI for ID card document |
+| Guest provides faculty email/phone | Partial | `invitedby` field on booking form | No faculty lookup/validation by email; no auto-notification routing by faculty email |
+| Notification to faculty + admin | Done | `createNotificationsForBooking()` sends level-aware notifications | -- |
+| Faculty confirms/rejects | Done | Level 2 approval (DEPT_HEAD/CONVENER), `ApprovalsPage.tsx` UI | No escalation if approval stale >48hrs |
+| Rejection -- guest notified | Done | Rejection creates notification for booking creator | -- |
+| Faculty approves -- admin review | Done | Level 3 approval chain (HOSTEL_ADMIN) | -- |
+| Admin rejects -- guest + faculty notified | Done | Rejection notification to creator + previous approvers | -- |
+| Admin approves -- payment link to guest | Done | Payment link generated (crypto token, 48hr expiry), email sent to guest | -- |
+| Guest completes payment (Razorpay) | Done | `PaymentCheckoutPage.tsx`, `POST create-order`, `POST process` (signature verification), `POST webhook` | -- |
+| Payment details -- admin, caretaker, accounts | Missing | -- | No payment-completion notifications to caretaker or accounts dept |
+| Caretaker notified of booking period | Missing | -- | Caretaker never receives booking dates / arrangement details |
+| Guest checks in, caretaker confirms | Partial | `POST /api/bookings/:id/check-in`, UI buttons on BookingDetailPage | No caretaker-specific dashboard |
+| No-show handling | Missing | `expectedarrivaltime` and `isblacklisted` columns exist in DB | No detection logic, no scheduled job, no no-show UI or reporting |
+| Room -- "Occupied" on check-in | Done | Check-in endpoint updates `rooms.status = 'Occupied'`, increments `currentoccupancy`, sets `bookingrooms.status = 'Occupied'` in transaction | -- |
+| Check-out -- room "Available" | Done | Check-out endpoint decrements `currentoccupancy`, sets room `'Available'` if no other active bookings (preserves Maintenance/Blocked), sets `bookingrooms.status = 'CheckedOut'` | -- |
+| Check-in/out notifications | Missing | -- | No notifications triggered on check-in or check-out events |
 
-### Critical Gaps (Prioritized)
+### Gaps (Prioritized)
 
 | Priority | Gap | Details |
 |----------|-----|---------|
-| **P0** | Payment gateway integration | Integrate Razorpay/PayU; build checkout page; handle webhooks for payment confirmation |
-| **P0** | Room status automation | Check-in → set room "Occupied" + increment `currentoccupancy`; Check-out → set "Available" + decrement |
-| **P1** | ID document upload | File upload endpoint + S3/storage; UI on PublicBookingPage + BookingDetailPage |
 | **P1** | Check-in/out notifications | Notify admin, caretaker, and inviting faculty on check-in and check-out |
 | **P1** | Caretaker booking notification | Send caretaker booking period + arrangement details after payment confirmed |
+| **P1** | Payment-complete notifications | Notify admin, caretaker + accounts department when payment is received |
+| **P1** | ID document upload | File upload endpoint + storage; UI on PublicBookingPage + BookingDetailPage |
+| **P1** | User Management for HOSTEL_ADMIN | Open `/admin/employees` to HOSTEL_ADMIN with scoped view |
+| **P1** | Hostel-scoped access | WARDEN/CARETAKER restricted to their hostel's data |
+| **P1** | Notifications full page | Dedicated `/notifications` page with history, filtering, pagination |
 | **P2** | No-show detection + handling | Scheduled job to flag overdue check-ins; UI to mark no-show; room release logic |
-| **P2** | Payment-complete notifications | Notify caretaker + accounts department when payment is received |
 | **P3** | Faculty lookup by email | Auto-resolve inviting faculty from email; route approval request directly |
 | **P3** | Approval escalation timeout | Auto-escalate if approval pending >48 hours |
 
@@ -264,46 +250,50 @@
 
 | Feature | DB | Backend | Frontend | Integration | Overall |
 |---------|:--:|:-------:|:--------:|:-----------:|:-------:|
-| Notifications - Bell Icon | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
-| Notifications - Level-Aware | ✅ | ✅ | — | ✅ | **Production Ready** |
-| Notifications - Full Page | ✅ | ✅ | ❌ | ❌ | **Not Implemented** |
-| Notification Templates | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
-| Email/SMS Notifications | ✅ | ❌ | ⚠️ | ❌ | **Not Implemented** |
-| Reports Page UI | ✅ | ✅ | ✅ | ✅ | **Production Ready** (wired to all 4 APIs) |
-| Reports API Endpoints | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
-| Report Export | ✅ | ✅ | ✅ | ✅ | **Production Ready** (CSV: bookings, revenue, occupancy, departments) |
-| Multi-Hostel Assignment | ✅ | ⚠️ | ❌ | ❌ | **Schema Ready, Single-Hostel UI** |
-| Hostel Policies | ❌ | ❌ | ❌ | ❌ | **Not Implemented** |
-| Enable/Disable Booking | ✅ | ✅ | ✅ | ✅ | **Production Ready** (`isActive` + `isFeatured`) |
-| Check-in / Check-out UI | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
-| Modify Booking UI | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
-| Assign Room to Booking | ✅ | ✅ | ✅ | ✅ | **Production Ready** (POST assign-room, DELETE rooms/:id, GET rooms) |
-| User Mgmt for HOSTEL_ADMIN | ✅ | ✅ | ❌ | ❌ | **Backend Ready, UI Blocked** |
-| Bulk Bookings UI | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
-| Backend RBAC | — | ✅ | — | ✅ | **Production Ready** (49 endpoints protected across 3 tiers) |
-| Guest Booking Flow - Availability + Form | ✅ | ✅ | ✅ | ✅ | **Production Ready** |
-| Guest Booking Flow - Approval Chain | ✅ | ✅ | ✅ | ✅ | **Production Ready** (3-level: Staff → Faculty → Admin) |
-| Guest Booking Flow - Payment Link | ✅ | ✅ | 🟡 | 🟡 | **Link Generated, No Gateway** |
-| Guest Booking Flow - Payment Gateway | ✅ | ❌ | ❌ | ❌ | **Not Implemented** (Razorpay/PayU needed) |
-| Guest Booking Flow - ID Upload | ✅ | ❌ | ❌ | ❌ | **Not Implemented** (DB column exists) |
-| Guest Booking Flow - Room Status Auto | ✅ | ❌ | — | ❌ | **Not Implemented** (check-in/out don't update room) |
-| Guest Booking Flow - No-Show Handling | ✅ | ❌ | ❌ | ❌ | **Not Implemented** (DB columns exist) |
-| Guest Booking Flow - Check-in/out Notifications | ✅ | ❌ | — | ❌ | **Not Implemented** |
+| Notifications - Bell Icon | Done | Done | Done | Done | **Production Ready** |
+| Notifications - Level-Aware | Done | Done | -- | Done | **Production Ready** |
+| Notifications - Full Page | Done | Done | Missing | Missing | **Not Implemented** |
+| Notification Templates | Done | Done | Done | Done | **Production Ready** |
+| Email/SMS Notifications | Done | Missing | Partial | Missing | **Not Implemented** |
+| Reports Page UI | Done | Done | Done | Done | **Production Ready** (wired to all 4 APIs) |
+| Reports API Endpoints | Done | Done | Done | Done | **Production Ready** |
+| Report Export | Done | Done | Done | Done | **Production Ready** (CSV: bookings, revenue, occupancy, departments) |
+| Multi-Hostel Assignment | Done | Partial | Missing | Missing | **Schema Ready, Single-Hostel UI** |
+| Hostel Policies | Missing | Missing | Missing | Missing | **Not Implemented** |
+| Enable/Disable Booking | Done | Done | Done | Done | **Production Ready** (`isActive` + `isFeatured`) |
+| Check-in / Check-out UI | Done | Done | Done | Done | **Production Ready** |
+| Check-in / Check-out Room Status | Done | Done | -- | Done | **Production Ready** (auto Occupied/Available) |
+| Modify Booking UI | Done | Done | Done | Done | **Production Ready** |
+| Assign Room to Booking | Done | Done | Done | Done | **Production Ready** (POST assign-room, DELETE rooms/:id, GET rooms) |
+| User Mgmt for HOSTEL_ADMIN | Done | Done | Missing | Missing | **Backend Ready, UI Blocked** |
+| Bulk Bookings UI | Done | Done | Done | Done | **Production Ready** |
+| Backend RBAC | -- | Done | -- | Done | **Production Ready** (49 endpoints protected across 3 tiers) |
+| Guest Booking Flow - Availability + Form | Done | Done | Done | Done | **Production Ready** |
+| Guest Booking Flow - Approval Chain | Done | Done | Done | Done | **Production Ready** (3-level: Staff -- Faculty -- Admin) |
+| Guest Booking Flow - Payment Link | Done | Done | Done | Done | **Production Ready** (crypto token, 48hr expiry, email) |
+| Guest Booking Flow - Payment Gateway | Done | Done | Done | Done | **Production Ready** (Razorpay: create-order, signature verify, webhook) |
+| Guest Booking Flow - ID Upload | Done | Missing | Missing | Missing | **Not Implemented** (DB column exists) |
+| Guest Booking Flow - Room Status Auto | Done | Done | -- | Done | **Production Ready** (check-in/out update room status + occupancy) |
+| Guest Booking Flow - No-Show Handling | Done | Missing | Missing | Missing | **Not Implemented** (DB columns exist) |
+| Guest Booking Flow - Check-in/out Notifications | Done | Missing | -- | Missing | **Not Implemented** |
+| Guest Booking Flow - Payment Notifications | Done | Missing | -- | Missing | **Not Implemented** |
 
-**P0 — Critical:**
-- Payment gateway integration (Razorpay/PayU) — checkout page, webhooks
-- Room status automation — check-in → "Occupied", check-out → "Available"
-
-**High Priority:**
-- User Management access for HOSTEL_ADMIN
-- Hostel-scoped access (WARDEN/CARETAKER restricted to their hostel's data)
+**P1 -- High Priority (Current Sprint):**
+- Check-in/out notifications (admin, caretaker, faculty)
+- Caretaker booking notification (dates + arrangements after payment)
+- Payment-complete notifications (admin, caretaker, accounts)
 - ID document upload (endpoint + storage + UI)
-- Check-in/check-out notifications (admin, caretaker, faculty)
-- Caretaker booking notification (dates + arrangements)
+- User Management access for HOSTEL_ADMIN
+- Hostel-scoped access (WARDEN/CARETAKER restricted to their hostel)
+- Notifications full page (/notifications with history, filters)
 
-**Medium Priority:**
+**P2 -- Medium Priority:**
 - No-show detection + handling
-- Payment-complete notifications to caretaker + accounts
 - Hostel Policies
+- Multi-hostel assignment UI
 - Audit log for sensitive operations
+
+**P3 -- Low Priority:**
 - Faculty lookup by email, approval escalation timeouts
+- Email/SMS sending integration
+- Real-time push (WebSocket/SSE)

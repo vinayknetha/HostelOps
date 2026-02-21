@@ -981,6 +981,14 @@ app.get('/api/rooms', async (req, res) => {
     if (hostelId) {
       params.push(hostelId as string);
       query += ` AND r.hostelid = $${params.length}`;
+    } else {
+      // Auto-scope: non-super/tenant users only see their hostel's rooms
+      const rmUserRoles = req.user?.roles || [];
+      const rmIsSuperOrTenant = rmUserRoles.some((r: string) => ['SUPER_ADMIN', 'TENANT_ADMIN'].includes(r));
+      if (!rmIsSuperOrTenant && req.user?.hostelId) {
+        params.push(req.user.hostelId);
+        query += ` AND r.hostelid = $${params.length}`;
+      }
     }
     if (buildingId) {
       params.push(buildingId as string);
@@ -1085,6 +1093,14 @@ app.get('/api/bookings', async (req, res) => {
     if (hostelId) {
       params.push(hostelId as string);
       conditions.push(`r.hostelid = $${params.length}`);
+    } else {
+      // Auto-scope: non-super/tenant users only see their hostel's bookings
+      const bkUserRoles = req.user?.roles || [];
+      const bkIsSuperOrTenant = bkUserRoles.some((r: string) => ['SUPER_ADMIN', 'TENANT_ADMIN'].includes(r));
+      if (!bkIsSuperOrTenant && req.user?.hostelId) {
+        params.push(req.user.hostelId);
+        conditions.push(`r.hostelid = $${params.length}`);
+      }
     }
 
     if (conditions.length > 0) {
@@ -1291,6 +1307,15 @@ app.get('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
     // Build WHERE clause
     const conditions: string[] = [];
     const params: any[] = [];
+
+    // Hostel scoping: HOSTEL_ADMIN/WARDEN/CARETAKER only see users assigned to their hostel
+    const userRoles = req.user?.roles || [];
+    const isSuperOrTenant = userRoles.some((r: string) => ['SUPER_ADMIN', 'TENANT_ADMIN'].includes(r));
+    if (!isSuperOrTenant && req.user?.hostelId) {
+      params.push(req.user.hostelId);
+      conditions.push(`(u.hostelid = $${params.length} OR EXISTS (SELECT 1 FROM hostelwardens hw WHERE hw.userid = u.userid AND hw.hostelid = $${params.length}))`);
+    }
+
     if (search && search.length >= 3) {
       params.push(`%${search}%`);
       conditions.push(`(u.firstname ILIKE $${params.length} OR u.lastname ILIKE $${params.length} OR u.email ILIKE $${params.length} OR u.employeeid ILIKE $${params.length})`);
@@ -3700,6 +3725,10 @@ app.post('/api/bookings/:id/check-in', requireRole(...STAFF), async (req, res) =
     }
 
     await client.query('COMMIT');
+
+    // Fire-and-forget: notify hostel staff of check-in
+    createEventNotifications(bookingId, 'CheckIn').catch(e => console.error('Check-in notification error:', e));
+
     res.json({ success: true, data: { id: result.rows[0].bookingid, status: 'CheckedIn', roomsUpdated } });
   } catch (error) {
     await client.query('ROLLBACK');
@@ -3775,6 +3804,10 @@ app.post('/api/bookings/:id/check-out', requireRole(...STAFF), async (req, res) 
     }
 
     await client.query('COMMIT');
+
+    // Fire-and-forget: notify hostel staff of check-out
+    createEventNotifications(bookingId, 'CheckOut').catch(e => console.error('Check-out notification error:', e));
+
     res.json({ success: true, data: { id: result.rows[0].bookingid, status: 'CheckedOut', roomsUpdated } });
   } catch (error) {
     await client.query('ROLLBACK');
@@ -4439,9 +4472,27 @@ app.get('/api/notifications', async (req, res) => {
     if (!userId) {
       return res.status(400).json({ error: 'User ID is required' });
     }
-    
+
+    const page = parseInt(req.query.page as string) || 1;
+    const pageSize = parseInt(req.query.pageSize as string) || 20;
+    const offset = (page - 1) * pageSize;
+    const filter = req.query.filter as string || ''; // 'unread' or ''
+
+    const conditions = ['n.recipientuserid = $1'];
+    const params: any[] = [userId];
+    if (filter === 'unread') {
+      conditions.push('n.readat IS NULL');
+    }
+    const whereClause = 'WHERE ' + conditions.join(' AND ');
+
+    const countResult = await pool.query(
+      `SELECT COUNT(*) as total FROM notifications n ${whereClause}`, params
+    );
+    const total = parseInt(countResult.rows[0].total);
+
+    const dataParams = [...params, pageSize, offset];
     const result = await pool.query(`
-      SELECT 
+      SELECT
         n.notificationid as id,
         n.subject as title,
         n.body as message,
@@ -4453,12 +4504,22 @@ app.get('/api/notifications', async (req, res) => {
         b.bookingnumber
       FROM notifications n
       LEFT JOIN bookings b ON n.referenceid = b.bookingid
-      WHERE n.recipientuserid = $1
+      ${whereClause}
       ORDER BY n.createdat DESC
-      LIMIT 20
-    `, [userId]);
-    
-    res.json(result.rows);
+      LIMIT $${dataParams.length - 1} OFFSET $${dataParams.length}
+    `, dataParams);
+
+    // Return array directly for backward compatibility (bell icon), but include pagination header
+    if (!req.query.page) {
+      // Legacy: no page param = bell icon dropdown, return raw array
+      res.json(result.rows);
+    } else {
+      res.json({
+        success: true,
+        data: result.rows,
+        pagination: { totalItems: total, currentPage: page, pageSize, totalPages: Math.ceil(total / pageSize) },
+      });
+    }
   } catch (error) {
     console.error('Error fetching notifications:', error);
     res.status(500).json({ error: 'Failed to fetch notifications' });
@@ -4489,6 +4550,16 @@ app.patch('/api/notifications/mark-all-read', async (req, res) => {
   } catch (error) {
     console.error('Error marking all notifications as read:', error);
     res.status(500).json({ error: 'Failed to mark all notifications as read' });
+  }
+});
+
+app.delete('/api/notifications/:id', async (req, res) => {
+  try {
+    await pool.query('DELETE FROM notifications WHERE notificationid = $1', [req.params.id]);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting notification:', error);
+    res.status(500).json({ error: 'Failed to delete notification' });
   }
 });
 
@@ -4532,6 +4603,113 @@ app.put('/api/notification-templates/:id', requireRole(...HOSTEL_MGMT), async (r
     res.status(500).json({ error: 'Failed to update notification template' });
   }
 });
+
+// --- Event Notification Helper ---
+// Creates InApp notifications for hostel staff (admin, warden, caretaker) and optionally the inviting user.
+// Used for check-in, check-out, and payment-completed events.
+async function createEventNotifications(
+  bookingId: string,
+  eventType: 'CheckIn' | 'CheckOut' | 'PaymentCompleted',
+) {
+  try {
+    const tenantId = await getTenantId(pool);
+
+    // Fetch booking + guest + hostel details in one query
+    const bookingResult = await pool.query(`
+      SELECT b.bookingnumber, b.checkindate, b.checkoutdate, b.totalamount, b.invitedbyuserid,
+             g.firstname, g.lastname,
+             r.hostelid, h.hostelname
+      FROM bookings b
+      LEFT JOIN guests g ON b.guestid = g.guestid
+      LEFT JOIN bookingrooms br ON b.bookingid = br.bookingid
+      LEFT JOIN rooms r ON br.roomid = r.roomid
+      LEFT JOIN hostels h ON r.hostelid = h.hostelid
+      WHERE b.bookingid = $1
+      LIMIT 1
+    `, [bookingId]);
+
+    if (bookingResult.rows.length === 0) return;
+    const bk = bookingResult.rows[0];
+    const guestName = `${bk.firstname || ''} ${bk.lastname || ''}`.trim() || 'Guest';
+    const hostelId = bk.hostelid;
+
+    // Build subject + body per event type
+    let subject = '';
+    let body = '';
+    const checkin = bk.checkindate ? new Date(bk.checkindate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    const checkout = bk.checkoutdate ? new Date(bk.checkoutdate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+
+    if (eventType === 'CheckIn') {
+      subject = `Guest Checked In - ${bk.bookingnumber}`;
+      body = `${guestName} has checked in for booking ${bk.bookingnumber} at ${bk.hostelname || 'hostel'}. Stay: ${checkin} to ${checkout}.`;
+    } else if (eventType === 'CheckOut') {
+      subject = `Guest Checked Out - ${bk.bookingnumber}`;
+      body = `${guestName} has checked out for booking ${bk.bookingnumber} at ${bk.hostelname || 'hostel'}.`;
+    } else if (eventType === 'PaymentCompleted') {
+      const amount = bk.totalamount ? `Rs. ${Number(bk.totalamount).toLocaleString('en-IN')}` : '';
+      subject = `Payment Received - ${bk.bookingnumber}`;
+      body = `Payment of ${amount} received for booking ${bk.bookingnumber}. Guest: ${guestName}, ${bk.hostelname || 'hostel'}. Stay: ${checkin} to ${checkout}. Please prepare arrangements.`;
+    }
+
+    // Find hostel staff: HOSTEL_ADMIN, WARDEN, CARETAKER assigned to this hostel
+    const recipientIds: string[] = [];
+
+    if (hostelId) {
+      // Users assigned via hostelwardens table
+      const wardensResult = await pool.query(
+        `SELECT DISTINCT u.userid FROM hostelwardens hw JOIN users u ON hw.userid = u.userid WHERE hw.hostelid = $1 AND u.isactive = true`,
+        [hostelId]
+      );
+      for (const row of wardensResult.rows) recipientIds.push(row.userid);
+
+      // Users with hostelid directly set (hostel admins)
+      const hostelUsersResult = await pool.query(
+        `SELECT DISTINCT u.userid FROM users u
+         JOIN userroles ur ON u.userid = ur.userid
+         JOIN roles r ON ur.roleid = r.roleid
+         WHERE u.hostelid = $1 AND u.isactive = true AND r.rolecode IN ('HOSTEL_ADMIN', 'WARDEN', 'CARETAKER')`,
+        [hostelId]
+      );
+      for (const row of hostelUsersResult.rows) {
+        if (!recipientIds.includes(row.userid)) recipientIds.push(row.userid);
+      }
+    }
+
+    // Also notify TENANT_ADMIN (accounts/admin)
+    const adminResult = await pool.query(
+      `SELECT DISTINCT u.userid FROM users u
+       JOIN userroles ur ON u.userid = ur.userid
+       JOIN roles r ON ur.roleid = r.roleid
+       WHERE u.isactive = true AND r.rolecode = 'TENANT_ADMIN'`
+    );
+    for (const row of adminResult.rows) {
+      if (!recipientIds.includes(row.userid)) recipientIds.push(row.userid);
+    }
+
+    // Also notify inviting faculty if present
+    if (bk.invitedbyuserid && !recipientIds.includes(bk.invitedbyuserid)) {
+      recipientIds.push(bk.invitedbyuserid);
+    }
+
+    // Insert notifications
+    for (const userId of recipientIds) {
+      await pool.query(`
+        INSERT INTO notifications (
+          notificationid, tenantid, channel, recipientuserid,
+          subject, body, referencetype, referenceid, status, createdat
+        ) VALUES (
+          gen_random_uuid(), $1, 'InApp', $2,
+          $3, $4, 'Booking', $5, 'Sent', NOW()
+        )
+      `, [tenantId, userId, subject, body, bookingId]);
+    }
+
+    console.log(`Created ${recipientIds.length} ${eventType} notifications for booking ${bk.bookingnumber}`);
+  } catch (error) {
+    // Non-critical: log but don't fail the parent operation
+    console.error(`Error creating ${eventType} notifications:`, error);
+  }
+}
 
 async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string, purpose: string = '', checkInDate: string = '', checkOutDate: string = '', organization: string = '', baseUrl: string = '', approvalLevel: number = 1) {
   try {
@@ -4870,6 +5048,9 @@ app.post('/api/payment/:token/process', async (req, res) => {
 
     await client.query('COMMIT');
 
+    // Fire-and-forget: notify hostel staff of payment completion
+    createEventNotifications(payment.bookingid, 'PaymentCompleted').catch(e => console.error('Payment notification error:', e));
+
     res.json({
       success: true,
       message: 'Payment verified successfully. Your booking is now confirmed!',
@@ -4965,6 +5146,9 @@ app.post('/api/payment/webhook', async (req, res) => {
       `, [payment.bookingid]);
 
       await client.query('COMMIT');
+
+      // Fire-and-forget: notify hostel staff of payment completion
+      createEventNotifications(payment.bookingid, 'PaymentCompleted').catch(e => console.error('Webhook payment notification error:', e));
     }
 
     res.status(200).json({ status: 'ok' });

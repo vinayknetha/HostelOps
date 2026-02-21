@@ -52,6 +52,12 @@ const navigationItems = [
     roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN'],
   },
   {
+    label: 'Notifications',
+    icon: Icons.Bell,
+    path: '/notifications',
+    roles: ['SUPER_ADMIN', 'HOSTEL_ADMIN', 'WARDEN', 'CARETAKER', 'STAFF', 'DEPT_HEAD'],
+  },
+  {
     label: 'Amenities',
     icon: Icons.Sparkles,
     path: '/amenities',
@@ -486,11 +492,11 @@ const Header: React.FC = () => {
                       </div>
                     ) : (
                       notifications.map((notification) => (
-                        <div 
-                          key={notification.id} 
+                        <div
+                          key={notification.id}
                           onClick={() => {
                             if (!notification.readat) markAsRead(notification.id);
-                            if (notification.type === 'booking') navigate('/approvals');
+                            if (notification.bookingid) navigate(`/bookings/${notification.bookingid}`);
                             setShowNotifications(false);
                           }}
                           className={cn(
@@ -528,12 +534,12 @@ const Header: React.FC = () => {
                   </div>
                   {notifications.length > 0 && (
                     <div className="p-3 border-t border-neutral-200 dark:border-neutral-700">
-                      <Button 
-                        variant="ghost" 
-                        size="sm" 
+                      <Button
+                        variant="ghost"
+                        size="sm"
                         className="w-full"
                         onClick={() => {
-                          navigate('/approvals');
+                          navigate('/notifications');
                           setShowNotifications(false);
                         }}
                       >

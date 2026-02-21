@@ -31,6 +31,7 @@ const UserSettingsPage = lazy(() => import('./pages/UserSettingsPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const AmenitiesPage = lazy(() => import('./pages/AmenitiesPage'));
 const HierarchyPage = lazy(() => import('./pages/HierarchyPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
 
 // SuperAdmin pages
 const SuperAdminDashboardPage = lazy(() => import('./pages/SuperAdminDashboardPage'));
@@ -218,6 +219,7 @@ const App: React.FC = () => {
                 <Route path="/hostels/:id/edit" element={<HostelEditPage />} />
                 <Route path="/reports" element={<ReportsPage />} />
                 <Route path="/amenities" element={<AmenitiesPage />} />
+                <Route path="/notifications" element={<NotificationsPage />} />
                 <Route
                   path="/users"
                   element={<Navigate to="/admin/employees" replace />}
