@@ -19,7 +19,7 @@ vi.mock('./replit_integrations/object_storage', () => ({
 
 describe('API Endpoints', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     // Default mock for connect to return a client
     mockConnect.mockResolvedValue({
       query: mockQuery,
@@ -28,7 +28,7 @@ describe('API Endpoints', () => {
   });
 
   afterEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
   });
 
   describe('Health Check', () => {
