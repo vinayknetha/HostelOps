@@ -3645,25 +3645,136 @@ app.post('/api/bookings/:id/cancel', async (req, res) => {
 });
 
 app.post('/api/bookings/:id/check-in', requireRole(...STAFF), async (req, res) => {
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query('BEGIN');
+    const bookingId = req.params.id;
+
+    // 1. Update booking status
+    const result = await client.query(
       `UPDATE bookings SET status = 'CheckedIn', checkedinat = NOW(), updatedat = NOW()
-       WHERE bookingid = $1 RETURNING bookingid, bookingnumber, status`, [req.params.id]
+       WHERE bookingid = $1 RETURNING bookingid, bookingnumber, status`, [bookingId]
     );
-    if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Booking not found' });
-    res.json({ success: true, data: { id: result.rows[0].bookingid, status: 'CheckedIn' } });
-  } catch (error) { console.error('Error checking in:', error); res.status(500).json({ success: false, message: 'Failed to check in' }); }
+    if (result.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+
+    // 2. Get all assigned rooms for this booking
+    const roomsResult = await client.query(
+      `SELECT br.bookingroomid, br.roomid, br.numberofbeds, r.roomnumber, r.status as roomstatus, r.bedcount
+       FROM bookingrooms br JOIN rooms r ON br.roomid = r.roomid
+       WHERE br.bookingid = $1`, [bookingId]
+    );
+
+    // 3. Update each room's status and occupancy
+    let roomsUpdated = 0;
+    for (const room of roomsResult.rows) {
+      const beds = room.numberofbeds || 1;
+      await client.query(
+        `UPDATE rooms SET status = 'Occupied', currentoccupancy = LEAST(currentoccupancy + $1, bedcount), updatedat = NOW()
+         WHERE roomid = $2`, [beds, room.roomid]
+      );
+      await client.query(
+        `UPDATE bookingrooms SET status = 'Occupied' WHERE bookingroomid = $1`, [room.bookingroomid]
+      );
+      roomsUpdated++;
+
+      // Log activity (non-critical)
+      const user = await getActivityUser(req);
+      await client.query(
+        `INSERT INTO roomactivity (roomid, action, description, oldvalue, newvalue, performedby, performedbyname, performedbyrole)
+         VALUES ($1, 'StatusChange', $2, $3, $4, $5, $6, $7)`,
+        [room.roomid, `Room ${room.roomnumber} checked in (booking ${result.rows[0].bookingnumber})`,
+         JSON.stringify({ status: room.roomstatus }), JSON.stringify({ status: 'Occupied' }),
+         user.userId, user.name, user.role]
+      ).catch(e => console.error('Failed to log check-in room activity:', e));
+    }
+
+    await client.query('COMMIT');
+    res.json({ success: true, data: { id: result.rows[0].bookingid, status: 'CheckedIn', roomsUpdated } });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error checking in:', error);
+    res.status(500).json({ success: false, message: 'Failed to check in' });
+  } finally {
+    client.release();
+  }
 });
 
 app.post('/api/bookings/:id/check-out', requireRole(...STAFF), async (req, res) => {
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
+    await client.query('BEGIN');
+    const bookingId = req.params.id;
+
+    // 1. Update booking status
+    const result = await client.query(
       `UPDATE bookings SET status = 'CheckedOut', checkedoutat = NOW(), updatedat = NOW()
-       WHERE bookingid = $1 RETURNING bookingid, bookingnumber, status`, [req.params.id]
+       WHERE bookingid = $1 RETURNING bookingid, bookingnumber, status`, [bookingId]
     );
-    if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Booking not found' });
-    res.json({ success: true, data: { id: result.rows[0].bookingid, status: 'CheckedOut' } });
-  } catch (error) { console.error('Error checking out:', error); res.status(500).json({ success: false, message: 'Failed to check out' }); }
+    if (result.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+
+    // 2. Get all assigned rooms for this booking
+    const roomsResult = await client.query(
+      `SELECT br.bookingroomid, br.roomid, br.numberofbeds, r.roomnumber, r.status as roomstatus, r.bedcount
+       FROM bookingrooms br JOIN rooms r ON br.roomid = r.roomid
+       WHERE br.bookingid = $1`, [bookingId]
+    );
+
+    // 3. Update each room's occupancy and status
+    let roomsUpdated = 0;
+    for (const room of roomsResult.rows) {
+      const beds = room.numberofbeds || 1;
+
+      // Decrement occupancy
+      await client.query(
+        `UPDATE rooms SET currentoccupancy = GREATEST(currentoccupancy - $1, 0), updatedat = NOW()
+         WHERE roomid = $2`, [beds, room.roomid]
+      );
+
+      // Only flip to Available if no other CheckedIn bookings reference this room
+      const otherActive = await client.query(
+        `SELECT 1 FROM bookingrooms br JOIN bookings b ON b.bookingid = br.bookingid
+         WHERE br.roomid = $1 AND b.bookingid != $2 AND b.status = 'CheckedIn' LIMIT 1`,
+        [room.roomid, bookingId]
+      );
+      if (otherActive.rows.length === 0) {
+        // Only change status if currently Occupied (preserves Maintenance/Blocked)
+        await client.query(
+          `UPDATE rooms SET status = 'Available' WHERE roomid = $1 AND status = 'Occupied'`, [room.roomid]
+        );
+      }
+
+      await client.query(
+        `UPDATE bookingrooms SET status = 'CheckedOut' WHERE bookingroomid = $1`, [room.bookingroomid]
+      );
+      roomsUpdated++;
+
+      // Log activity (non-critical)
+      const user = await getActivityUser(req);
+      const newStatus = otherActive.rows.length === 0 && room.roomstatus === 'Occupied' ? 'Available' : room.roomstatus;
+      await client.query(
+        `INSERT INTO roomactivity (roomid, action, description, oldvalue, newvalue, performedby, performedbyname, performedbyrole)
+         VALUES ($1, 'StatusChange', $2, $3, $4, $5, $6, $7)`,
+        [room.roomid, `Room ${room.roomnumber} checked out (booking ${result.rows[0].bookingnumber})`,
+         JSON.stringify({ status: room.roomstatus }), JSON.stringify({ status: newStatus }),
+         user.userId, user.name, user.role]
+      ).catch(e => console.error('Failed to log check-out room activity:', e));
+    }
+
+    await client.query('COMMIT');
+    res.json({ success: true, data: { id: result.rows[0].bookingid, status: 'CheckedOut', roomsUpdated } });
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error checking out:', error);
+    res.status(500).json({ success: false, message: 'Failed to check out' });
+  } finally {
+    client.release();
+  }
 });
 
 // Assign a room to an existing booking
