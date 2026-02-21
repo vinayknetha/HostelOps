@@ -5013,7 +5013,7 @@ app.post('/api/bookings/public', async (req, res) => {
       }
     }
 
-    // Resolve faculty email to user ID if provided
+    // Resolve faculty email to user ID if provided; falls back to bookedByUserId (NOT NULL column)
     let resolvedInvitedByUserId = bookedByUserId;
     const invitedByEmail = bookingDetails?.invitedByEmail;
     if (invitedByEmail) {
@@ -6548,7 +6548,7 @@ app.get('/api/public/booking-status', async (req, res) => {
           g.firstname as guest_firstname, g.lastname as guest_lastname,
           g.email as guest_email, g.phone as guest_phone,
           h.hostelname,
-          u.firstname || ' ' || u.lastname as invitedby,
+          COALESCE(NULLIF(b.invitedby, ''), u.firstname || ' ' || u.lastname) as invitedby,
           STRING_AGG(DISTINCT r.roomnumber, ', ') as roomnumbers
         FROM bookings b
         JOIN guests g ON b.guestid = g.guestid
@@ -6560,7 +6560,7 @@ app.get('/api/public/booking-status', async (req, res) => {
           AND (b.bookingnumber = $2 OR b.bookingid::text = $2)
         GROUP BY b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
           b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
-          g.firstname, g.lastname, g.email, g.phone, h.hostelname, u.firstname, u.lastname
+          g.firstname, g.lastname, g.email, g.phone, h.hostelname, b.invitedby, u.firstname, u.lastname
       `, [email, lookupRef]);
     } else {
       // Direct lookup by booking number (from notification link)
@@ -6571,7 +6571,7 @@ app.get('/api/public/booking-status', async (req, res) => {
           g.firstname as guest_firstname, g.lastname as guest_lastname,
           g.email as guest_email, g.phone as guest_phone,
           h.hostelname,
-          u.firstname || ' ' || u.lastname as invitedby,
+          COALESCE(NULLIF(b.invitedby, ''), u.firstname || ' ' || u.lastname) as invitedby,
           STRING_AGG(DISTINCT r.roomnumber, ', ') as roomnumbers
         FROM bookings b
         JOIN guests g ON b.guestid = g.guestid
@@ -6582,7 +6582,7 @@ app.get('/api/public/booking-status', async (req, res) => {
         WHERE b.bookingnumber = $1 OR b.bookingid::text = $1
         GROUP BY b.bookingid, b.bookingnumber, b.status, b.checkindate, b.checkoutdate,
           b.numberofguests, b.totalamount, b.paymentstatus, b.purpose, b.createdat,
-          g.firstname, g.lastname, g.email, g.phone, h.hostelname, u.firstname, u.lastname
+          g.firstname, g.lastname, g.email, g.phone, h.hostelname, b.invitedby, u.firstname, u.lastname
       `, [lookupRef]);
     }
     
