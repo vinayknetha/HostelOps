@@ -6,6 +6,7 @@ import { useAuthStore, useUIStore } from '../store';
 import { ImpersonationBanner } from '../components/ImpersonationBanner';
 import { authFetch } from '../utils/authFetch';
 import { useTenantBranding } from '../hooks/useTenantBranding';
+import { useNotificationStream } from '../hooks/useNotificationStream';
 
 // Navigation items configuration
 const navigationItems = [
@@ -406,9 +407,15 @@ const Header: React.FC = () => {
 
   useEffect(() => {
     fetchNotifications();
-    const interval = setInterval(fetchNotifications, 120000); // 2 minutes
+    const interval = setInterval(fetchNotifications, 120000); // 2 minutes (fallback)
     return () => clearInterval(interval);
   }, [user?.id]);
+
+  // Real-time SSE: refresh bell instantly when server pushes a notification
+  const accessToken = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
+  useNotificationStream(accessToken, () => {
+    fetchNotifications();
+  });
 
   const unreadCount = notifications.filter(n => !n.readat).length;
 

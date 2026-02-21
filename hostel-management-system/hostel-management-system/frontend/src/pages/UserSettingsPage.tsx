@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Card, CardContent, Button, PageHeader, Input, cn, Icons } from '../components/ui';
 import { useUIStore } from '../store';
@@ -44,6 +44,26 @@ const UserSettingsPage: React.FC = () => {
     emailSystemAlerts: false,
     browserNotifications: true,
   });
+
+  // Load notification preferences from API on mount
+  useEffect(() => {
+    (async () => {
+      try {
+        const res = await authFetch('/api/v1/notification-preferences');
+        if (res.ok) {
+          const { data } = await res.json();
+          const prefs = { emailBookingUpdates: true, emailApprovalRequests: true, emailSystemAlerts: false, browserNotifications: true };
+          for (const row of data || []) {
+            if (row.notificationtype === 'BOOKING_UPDATE' && row.channel === 'Email') prefs.emailBookingUpdates = row.enabled;
+            if (row.notificationtype === 'APPROVAL_REQUIRED' && row.channel === 'Email') prefs.emailApprovalRequests = row.enabled;
+            if (row.notificationtype === 'SYSTEM' && row.channel === 'Email') prefs.emailSystemAlerts = row.enabled;
+            if (row.notificationtype === 'SYSTEM' && row.channel === 'InApp') prefs.browserNotifications = row.enabled;
+          }
+          setNotificationPrefs(prefs);
+        }
+      } catch { /* fail silently, use defaults */ }
+    })();
+  }, []);
 
   const validatePasswordForm = () => {
     const errors = { currentPassword: '', newPassword: '', confirmPassword: '' };
@@ -182,9 +202,23 @@ const UserSettingsPage: React.FC = () => {
   const handleNotificationSave = async () => {
     setIsSaving(true);
     try {
-      await new Promise(resolve => setTimeout(resolve, 500));
-      toast.success('Notification preferences saved');
-    } catch (error) {
+      const preferences = [
+        { notificationType: 'BOOKING_UPDATE', channel: 'Email', enabled: notificationPrefs.emailBookingUpdates },
+        { notificationType: 'APPROVAL_REQUIRED', channel: 'Email', enabled: notificationPrefs.emailApprovalRequests },
+        { notificationType: 'SYSTEM', channel: 'Email', enabled: notificationPrefs.emailSystemAlerts },
+        { notificationType: 'SYSTEM', channel: 'InApp', enabled: notificationPrefs.browserNotifications },
+      ];
+      const res = await authFetch('/api/v1/notification-preferences', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ preferences }),
+      });
+      if (res.ok) {
+        toast.success('Notification preferences saved');
+      } else {
+        toast.error('Failed to save preferences');
+      }
+    } catch {
       toast.error('Failed to save preferences');
     } finally {
       setIsSaving(false);

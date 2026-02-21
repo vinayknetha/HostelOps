@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   Card, CardContent, CardHeader, Button, Input, PageHeader, Icons
 } from '../components/ui';
+import { FacultyEmailLookup } from '../components/FacultyEmailLookup';
 import toast from 'react-hot-toast';
 
 const containerVariants = {
@@ -48,6 +49,7 @@ const NewBookingPage: React.FC = () => {
     purpose: '',
     specialRequests: '',
     invitedBy: '',
+    invitedByEmail: '',
     invitedByDepartment: '',
     invitedByDesignation: '',
     invitedByContact: '',
@@ -336,6 +338,19 @@ const NewBookingPage: React.FC = () => {
                       placeholder="Phone number"
                     />
                   </div>
+                  <FacultyEmailLookup
+                    value={formData.invitedByEmail}
+                    onChange={(email, resolved) => {
+                      setFormData(prev => ({ ...prev, invitedByEmail: email }));
+                      if (resolved) {
+                        setFormData(prev => ({
+                          ...prev,
+                          invitedBy: resolved.fullName || prev.invitedBy,
+                          invitedByDesignation: resolved.designation || prev.invitedByDesignation,
+                        }));
+                      }
+                    }}
+                  />
                 </CardContent>
               </Card>
             </motion.div>

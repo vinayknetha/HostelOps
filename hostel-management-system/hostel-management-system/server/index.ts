@@ -10,6 +10,7 @@ import { registerObjectStorageRoutes, ObjectStorageService } from './replit_inte
 import multer from 'multer';
 import * as XLSX from 'xlsx';
 import bcrypt from 'bcryptjs';
+import nodemailer from 'nodemailer';
 import { signAccessToken, signRefreshToken, verifyToken, verifyRefreshToken } from './utils/jwt.js';
 import { getTenantId } from './utils/tenant.js';
 import { authMiddleware, requireRole } from './middleware/auth.js';
@@ -275,6 +276,17 @@ async function ensureSchema() {
           useragent VARCHAR(500),
           createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
       );
+
+      CREATE TABLE IF NOT EXISTS notificationpreferences (
+          preferenceid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          userid UUID NOT NULL REFERENCES users(userid) ON DELETE CASCADE,
+          notificationtype VARCHAR(100) NOT NULL,
+          channel VARCHAR(20) NOT NULL,
+          enabled BOOLEAN NOT NULL DEFAULT TRUE,
+          createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          updatedat TIMESTAMP,
+          UNIQUE(userid, notificationtype, channel)
+      );
     `);
 
     // Fix hostelwardens table if it was created with wrong schema
@@ -386,8 +398,23 @@ async function ensureSchema() {
         ELSE
           ALTER TABLE guests ADD COLUMN idproofdocurl TEXT;
         END IF;
+        -- Add updatedat to notifications for processor status tracking
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='notifications' AND column_name='updatedat') THEN
+          ALTER TABLE notifications ADD COLUMN updatedat TIMESTAMP;
+        END IF;
+        -- Ensure recipientphone column exists on notifications
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='notifications' AND column_name='recipientphone') THEN
+          ALTER TABLE notifications ADD COLUMN recipientphone VARCHAR(20);
+        END IF;
+        -- Add escalationhours to approvallevels if missing
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='approvallevels' AND column_name='escalationhours') THEN
+          ALTER TABLE approvallevels ADD COLUMN escalationhours INTEGER DEFAULT 48;
+        END IF;
       END $$;
     `);
+
+    // Ensure escalationhours has defaults
+    await pool.query(`UPDATE approvallevels SET escalationhours = 48 WHERE escalationhours IS NULL`);
 
     // Create indexes that match production
     await pool.query(`
@@ -538,7 +565,14 @@ async function seedFacilityRoomTypes() {
 ensureSchema()
   .then(() => migrateExistingHostelsToBuildings())
   .then(() => seedFacilityRoomTypes())
-  .then(() => runPendingMigrations());
+  .then(() => runPendingMigrations())
+  .then(() => {
+    // Start background processors
+    setInterval(processPendingEmails, 60_000);
+    setInterval(processPendingSMS, 60_000);
+    setInterval(checkApprovalEscalations, 30 * 60_000);
+    console.log('[Background] Email/SMS processors and escalation checker started');
+  });
 
 // Audit log helper — fire-and-forget, never fails the parent operation
 async function logAudit(
@@ -561,6 +595,258 @@ async function logAudit(
     );
   } catch (err) {
     console.error('Audit log error (non-fatal):', err);
+  }
+}
+
+// =====================================================
+// EMAIL / SMS / SSE HELPERS (P3 Features)
+// =====================================================
+
+// Lazy-init nodemailer transport
+let emailTransporter: nodemailer.Transporter | null = null;
+function getEmailTransporter(): nodemailer.Transporter | null {
+  if (!process.env.SMTP_HOST || !process.env.SMTP_USER) return null;
+  if (!emailTransporter) {
+    emailTransporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST,
+      port: parseInt(process.env.SMTP_PORT || '587', 10),
+      secure: process.env.SMTP_PORT === '465',
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
+    });
+    console.log('[Email] SMTP transport configured:', process.env.SMTP_HOST);
+  }
+  return emailTransporter;
+}
+
+// Fire-and-forget email send — never throws
+async function sendEmail(to: string, subject: string, textBody: string, htmlBody?: string): Promise<boolean> {
+  try {
+    const transport = getEmailTransporter();
+    if (!transport) {
+      console.log('[Email] SMTP not configured, skipping email to', to);
+      return false;
+    }
+    const fromName = process.env.SMTP_FROM_NAME || 'HostelOps';
+    const fromAddr = process.env.SMTP_FROM || process.env.SMTP_USER;
+    await transport.sendMail({
+      from: `"${fromName}" <${fromAddr}>`,
+      to,
+      subject,
+      text: textBody,
+      html: htmlBody || undefined,
+    });
+    console.log('[Email] Sent to', to, ':', subject);
+    return true;
+  } catch (err) {
+    console.error('[Email] Failed to send to', to, ':', err);
+    return false;
+  }
+}
+
+// Fire-and-forget SMS send — never throws
+async function sendSMS(phone: string, message: string): Promise<boolean> {
+  try {
+    const provider = process.env.SMS_PROVIDER;
+    const apiKey = process.env.SMS_API_KEY;
+    const senderId = process.env.SMS_SENDER_ID || 'HOSTEL';
+    if (!provider || !apiKey) {
+      console.log('[SMS] Provider not configured, skipping SMS to', phone);
+      return false;
+    }
+    if (provider === 'textlocal') {
+      const params = new URLSearchParams({
+        apikey: apiKey,
+        numbers: phone.replace(/[^0-9]/g, ''),
+        message,
+        sender: senderId,
+      });
+      const resp = await fetch('https://api.textlocal.in/send/?' + params.toString());
+      const data = await resp.json();
+      if (data.status === 'success') {
+        console.log('[SMS] Sent to', phone);
+        return true;
+      }
+      console.error('[SMS] TextLocal error:', data);
+      return false;
+    }
+    console.log('[SMS] Unknown provider:', provider, '— skipping');
+    return false;
+  } catch (err) {
+    console.error('[SMS] Failed to send to', phone, ':', err);
+    return false;
+  }
+}
+
+// Notification preferences helper — opt-out model (true if no preference row)
+async function isChannelEnabledForUser(userId: string, notificationType: string, channel: string): Promise<boolean> {
+  // If SMTP not configured, email channel is always disabled
+  if (channel === 'Email' && !getEmailTransporter()) return false;
+  // If SMS not configured, SMS channel is always disabled
+  if (channel === 'SMS' && !process.env.SMS_PROVIDER) return false;
+  try {
+    const result = await pool.query(
+      `SELECT enabled FROM notificationpreferences WHERE userid = $1 AND notificationtype = $2 AND channel = $3`,
+      [userId, notificationType, channel]
+    );
+    if (result.rows.length === 0) return true; // opt-out model: enabled by default
+    return result.rows[0].enabled;
+  } catch {
+    return true; // fail open
+  }
+}
+
+// SSE client registry: userId → Set of active response objects
+const sseClients = new Map<string, Set<express.Response>>();
+
+function broadcastToUser(userId: string, event: string, data: any) {
+  const clients = sseClients.get(userId);
+  if (!clients || clients.size === 0) return;
+  const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of clients) {
+    try { res.write(payload); } catch { /* client disconnected */ }
+  }
+}
+
+// Background email processor — runs every 60s
+async function processPendingEmails() {
+  try {
+    if (!getEmailTransporter()) return;
+    const result = await pool.query(`
+      SELECT notificationid, recipientemail, subject, body
+      FROM notifications
+      WHERE channel = 'Email' AND status = 'Pending' AND recipientemail IS NOT NULL
+      ORDER BY createdat ASC
+      LIMIT 10
+      FOR UPDATE SKIP LOCKED
+    `);
+    for (const row of result.rows) {
+      const sent = await sendEmail(row.recipientemail, row.subject || 'Notification', row.body);
+      await pool.query(
+        `UPDATE notifications SET status = $1, updatedat = NOW(), sentat = CASE WHEN $1 = 'Sent' THEN NOW() ELSE sentat END WHERE notificationid = $2`,
+        [sent ? 'Sent' : 'Failed', row.notificationid]
+      );
+    }
+    if (result.rows.length > 0) console.log(`[EmailProcessor] Processed ${result.rows.length} emails`);
+  } catch (err) {
+    console.error('[EmailProcessor] Error:', err);
+  }
+}
+
+// Background SMS processor — runs every 60s
+async function processPendingSMS() {
+  try {
+    if (!process.env.SMS_PROVIDER) return;
+    const result = await pool.query(`
+      SELECT notificationid, recipientphone, body
+      FROM notifications
+      WHERE channel = 'SMS' AND status = 'Pending' AND recipientphone IS NOT NULL
+      ORDER BY createdat ASC
+      LIMIT 10
+      FOR UPDATE SKIP LOCKED
+    `);
+    for (const row of result.rows) {
+      const sent = await sendSMS(row.recipientphone, row.body);
+      await pool.query(
+        `UPDATE notifications SET status = $1, updatedat = NOW(), sentat = CASE WHEN $1 = 'Sent' THEN NOW() ELSE sentat END WHERE notificationid = $2`,
+        [sent ? 'Sent' : 'Failed', row.notificationid]
+      );
+    }
+    if (result.rows.length > 0) console.log(`[SMSProcessor] Processed ${result.rows.length} messages`);
+  } catch (err) {
+    console.error('[SMSProcessor] Error:', err);
+  }
+}
+
+// Approval escalation checker — runs every 30 min
+async function checkApprovalEscalations() {
+  try {
+    const tenantId = await getTenantId(pool);
+    // Find stale bookings that exceed their escalation window
+    const staleBookings = await pool.query(`
+      SELECT b.bookingid, b.bookingnumber, b.currentapprovallevel, b.status,
+             COALESCE(b.updatedat, b.createdat) as lastactivity,
+             al.escalationhours,
+             g.firstname, g.lastname
+      FROM bookings b
+      LEFT JOIN guests g ON b.guestid = g.guestid
+      LEFT JOIN approvallevels al ON al.levelorder = b.currentapprovallevel
+      WHERE b.status IN ('Pending', 'PendingApproval')
+        AND al.escalationhours IS NOT NULL
+        AND COALESCE(b.updatedat, b.createdat) < NOW() - (al.escalationhours || ' hours')::INTERVAL
+    `);
+
+    for (const bk of staleBookings.rows) {
+      // Skip if escalation notification was sent in last 24h
+      const recentEscalation = await pool.query(`
+        SELECT 1 FROM notifications
+        WHERE referenceid = $1 AND referencetype = 'Escalation'
+          AND createdat > NOW() - INTERVAL '24 hours'
+        LIMIT 1
+      `, [bk.bookingid]);
+      if (recentEscalation.rows.length > 0) continue;
+
+      // Find approvers at current level
+      const levelResult = await pool.query(`
+        SELECT al.approverroleid, r.rolecode
+        FROM approvallevels al
+        JOIN roles r ON al.approverroleid = r.roleid
+        WHERE al.levelorder = $1
+        LIMIT 1
+      `, [bk.currentapprovallevel]);
+
+      if (levelResult.rows.length === 0) continue;
+      const { approverroleid, rolecode } = levelResult.rows[0];
+
+      const hostelSpecificRoles = ['HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'];
+      let approversResult;
+      // Get hostelId for hostel-specific roles
+      const hostelResult = await pool.query(
+        `SELECT r.hostelid FROM bookingrooms br JOIN rooms r ON br.roomid = r.roomid WHERE br.bookingid = $1 LIMIT 1`,
+        [bk.bookingid]
+      );
+      const hostelId = hostelResult.rows[0]?.hostelid;
+
+      if (hostelSpecificRoles.includes(rolecode) && hostelId) {
+        approversResult = await pool.query(
+          `SELECT DISTINCT u.userid, u.email FROM users u JOIN userroles ur ON u.userid = ur.userid WHERE u.isactive = true AND ur.roleid = $1 AND u.hostelid = $2`,
+          [approverroleid, hostelId]
+        );
+      } else {
+        approversResult = await pool.query(
+          `SELECT DISTINCT u.userid, u.email FROM users u JOIN userroles ur ON u.userid = ur.userid WHERE u.isactive = true AND ur.roleid = $1`,
+          [approverroleid]
+        );
+      }
+
+      const guestName = `${bk.firstname || ''} ${bk.lastname || ''}`.trim() || 'Guest';
+      const subject = `Reminder: Booking ${bk.bookingnumber} awaiting your approval`;
+      const body = `Booking ${bk.bookingnumber} for ${guestName} has been pending approval at level ${bk.currentapprovallevel} for over ${bk.escalationhours} hours. Please review and take action.`;
+
+      for (const approver of approversResult.rows) {
+        // Insert InApp notification
+        await pool.query(`
+          INSERT INTO notifications (notificationid, tenantid, channel, recipientuserid, subject, body, referencetype, referenceid, status, createdat)
+          VALUES (gen_random_uuid(), $1, 'InApp', $2, $3, $4, 'Escalation', $5, 'Sent', NOW())
+        `, [tenantId, approver.userid, subject, body, bk.bookingid]);
+
+        // Broadcast via SSE
+        broadcastToUser(approver.userid, 'notification', { type: 'escalation', bookingId: bk.bookingid, subject, body });
+
+        // Send email if user has escalation emails enabled
+        if (approver.email && await isChannelEnabledForUser(approver.userid, 'ESCALATION', 'Email')) {
+          await pool.query(`
+            INSERT INTO notifications (notificationid, tenantid, channel, recipientemail, recipientuserid, subject, body, referencetype, referenceid, status, createdat)
+            VALUES (gen_random_uuid(), $1, 'Email', $2, $3, $4, $5, 'Escalation', $6, 'Pending', NOW())
+          `, [tenantId, approver.email, approver.userid, subject, body, bk.bookingid]);
+        }
+      }
+
+      // Update booking updatedat to reset escalation window
+      await pool.query('UPDATE bookings SET updatedat = NOW() WHERE bookingid = $1', [bk.bookingid]);
+      console.log(`[Escalation] Sent reminders for booking ${bk.bookingnumber} (${approversResult.rows.length} approvers)`);
+    }
+  } catch (err) {
+    console.error('[Escalation] Error:', err);
   }
 }
 
@@ -2104,7 +2390,20 @@ app.post('/api/bookings', async (req, res) => {
     const guestId = guestResult.rows[0].guestid;
     
     const bookingNumber = `BK${Date.now().toString(36).toUpperCase()}`;
-    
+
+    // Resolve faculty email to user ID if provided
+    let resolvedInvitedByUserId = defaultUserId;
+    const invitedByEmail = bookingDetails.invitedByEmail;
+    if (invitedByEmail) {
+      const facultyResult = await client.query(
+        'SELECT userid FROM users WHERE LOWER(email) = LOWER($1) AND isactive = true LIMIT 1',
+        [invitedByEmail]
+      );
+      if (facultyResult.rows.length > 0) {
+        resolvedInvitedByUserId = facultyResult.rows[0].userid;
+      }
+    }
+
     const bookingResult = await client.query(
       `INSERT INTO bookings (
         bookingid, tenantid, bookingnumber, bookingtype, guestid,
@@ -2112,14 +2411,15 @@ app.post('/api/bookings', async (req, res) => {
         checkindate, checkoutdate, purpose, numberofguests,
         specialrequests, status, totalamount, paymentstatus, createdat
       ) VALUES (
-        gen_random_uuid(), $1, $2, 'Guest', $3, $4, $4, $5,
-        $6, $7, $8, $9, $10, 'Pending', $11, 'Pending', NOW()
+        gen_random_uuid(), $1, $2, 'Guest', $3, $4, $5, $6,
+        $7, $8, $9, $10, $11, 'Pending', $12, 'Pending', NOW()
       ) RETURNING bookingid, bookingnumber`,
       [
         tenantId,
         bookingNumber,
         guestId,
         defaultUserId,
+        resolvedInvitedByUserId,
         bookingDetails.department,
         checkInDate,
         checkOutDate,
@@ -4363,12 +4663,25 @@ app.post('/api/bookings/public', async (req, res) => {
       }
     }
 
+    // Resolve faculty email to user ID if provided
+    let resolvedInvitedByUserId = bookedByUserId;
+    const invitedByEmail = bookingDetails?.invitedByEmail;
+    if (invitedByEmail) {
+      const facultyResult = await pool.query(
+        'SELECT userid FROM users WHERE LOWER(email) = LOWER($1) AND isactive = true LIMIT 1',
+        [invitedByEmail]
+      );
+      if (facultyResult.rows.length > 0) {
+        resolvedInvitedByUserId = facultyResult.rows[0].userid;
+      }
+    }
+
     // Create booking
     const result = await pool.query(
       `INSERT INTO bookings (bookingid, tenantid, bookingnumber, bookingtype, guestid, bookedbyuserid, invitedbyuserid, checkindate, checkoutdate,
        purpose, numberofguests, department, invitedby, specialrequests, totalamount, status, createdat)
-       VALUES (gen_random_uuid(), $1, $2, 'Guest', $3, $4, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'Pending', NOW()) RETURNING *`,
-      [tenantId, bookingNumber, guestId, bookedByUserId, checkInDate, checkOutDate, purpose, numberOfGuests, department, invitedBy,
+       VALUES (gen_random_uuid(), $1, $2, 'Guest', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'Pending', NOW()) RETURNING *`,
+      [tenantId, bookingNumber, guestId, bookedByUserId, resolvedInvitedByUserId, checkInDate, checkOutDate, purpose, numberOfGuests, department, invitedBy,
        bookingDetails?.specialRequests || '', finalAmount]
     );
     const b = result.rows[0];
@@ -4993,7 +5306,10 @@ async function createEventNotifications(
       recipientIds.push(bk.invitedbyuserid);
     }
 
-    // Insert notifications
+    // Determine notification type for preferences check
+    const notifType = eventType === 'PaymentCompleted' ? 'PAYMENT' : 'CHECKIN_CHECKOUT';
+
+    // Insert notifications + queue email + SSE broadcast
     for (const userId of recipientIds) {
       await pool.query(`
         INSERT INTO notifications (
@@ -5004,6 +5320,24 @@ async function createEventNotifications(
           $3, $4, 'Booking', $5, 'Sent', NOW()
         )
       `, [tenantId, userId, subject, body, bookingId]);
+
+      // SSE broadcast
+      broadcastToUser(userId, 'notification', { type: eventType.toLowerCase(), bookingId, subject, body });
+
+      // Queue email if user has it enabled
+      const userEmailResult = await pool.query('SELECT email FROM users WHERE userid = $1', [userId]);
+      const userEmail = userEmailResult.rows[0]?.email;
+      if (userEmail && await isChannelEnabledForUser(userId, notifType, 'Email')) {
+        await pool.query(`
+          INSERT INTO notifications (
+            notificationid, tenantid, channel, recipientuserid, recipientemail,
+            subject, body, referencetype, referenceid, status, createdat
+          ) VALUES (
+            gen_random_uuid(), $1, 'Email', $2, $3,
+            $4, $5, 'Booking', $6, 'Pending', NOW()
+          )
+        `, [tenantId, userId, userEmail, subject, body, bookingId]);
+      }
     }
 
     console.log(`Created ${recipientIds.length} ${eventType} notifications for booking ${bk.bookingnumber}`);
@@ -5128,8 +5462,24 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
         body,
         bookingId
       ]);
+
+      // SSE broadcast for real-time bell update
+      broadcastToUser(user.userid, 'notification', { type: 'approval_required', bookingId, subject, body });
+
+      // Queue email notification if user has it enabled
+      if (user.email && await isChannelEnabledForUser(user.userid, 'APPROVAL_REQUIRED', 'Email')) {
+        await client.query(`
+          INSERT INTO notifications (
+            notificationid, tenantid, channel, recipientuserid, recipientemail,
+            subject, body, referencetype, referenceid, status, createdat
+          ) VALUES (
+            gen_random_uuid(), $1, 'Email', $2, $3,
+            $4, $5, 'Booking', $6, 'Pending', NOW()
+          )
+        `, [tenantId, user.userid, user.email, subject, body, bookingId]);
+      }
     }
-    
+
     console.log(`Created ${usersResult.rows.length} notifications for booking ${bookingNumber} (level ${approvalLevel})`);
   } catch (error) {
     console.error('Error creating notifications:', error);
@@ -6370,6 +6720,117 @@ app.get('/api/audit-logs', requireRole(...ADMIN), async (req, res) => {
   } catch (error) {
     console.error('Error fetching audit logs:', error);
     res.status(500).json({ success: false, message: 'Failed to fetch audit logs' });
+  }
+});
+
+// =====================================================
+// SSE ENDPOINT — Real-time notifications
+// =====================================================
+app.get('/api/notifications/stream', (req, res) => {
+  const tokenParam = req.query.token as string;
+  if (!tokenParam) return res.status(401).json({ error: 'Token required' });
+  let payload;
+  try {
+    payload = verifyToken(tokenParam);
+  } catch {
+    return res.status(401).json({ error: 'Invalid token' });
+  }
+  const userId = payload.sub;
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+  res.write(`event: connected\ndata: ${JSON.stringify({ userId })}\n\n`);
+
+  // Register client
+  if (!sseClients.has(userId)) sseClients.set(userId, new Set());
+  sseClients.get(userId)!.add(res);
+
+  // 30s heartbeat
+  const heartbeat = setInterval(() => {
+    try { res.write(': heartbeat\n\n'); } catch { /* disconnected */ }
+  }, 30_000);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
+    sseClients.get(userId)?.delete(res);
+    if (sseClients.get(userId)?.size === 0) sseClients.delete(userId);
+  });
+});
+
+// =====================================================
+// NOTIFICATION PREFERENCES ENDPOINTS
+// =====================================================
+app.get('/api/notification-preferences', authMiddleware, async (req: any, res) => {
+  try {
+    const userId = req.user.userId;
+    const result = await pool.query(
+      'SELECT notificationtype, channel, enabled FROM notificationpreferences WHERE userid = $1',
+      [userId]
+    );
+    res.json({ data: result.rows });
+  } catch (error) {
+    console.error('Error fetching notification preferences:', error);
+    res.status(500).json({ error: 'Failed to fetch preferences' });
+  }
+});
+
+app.put('/api/notification-preferences', authMiddleware, async (req: any, res) => {
+  try {
+    const userId = req.user.userId;
+    const { preferences } = req.body; // Array of { notificationType, channel, enabled }
+    if (!Array.isArray(preferences)) return res.status(400).json({ error: 'preferences must be an array' });
+
+    for (const pref of preferences) {
+      await pool.query(`
+        INSERT INTO notificationpreferences (preferenceid, userid, notificationtype, channel, enabled, createdat)
+        VALUES (gen_random_uuid(), $1, $2, $3, $4, NOW())
+        ON CONFLICT (userid, notificationtype, channel)
+        DO UPDATE SET enabled = $4, updatedat = NOW()
+      `, [userId, pref.notificationType, pref.channel, pref.enabled]);
+    }
+    res.json({ success: true, message: 'Preferences saved' });
+  } catch (error) {
+    console.error('Error saving notification preferences:', error);
+    res.status(500).json({ error: 'Failed to save preferences' });
+  }
+});
+
+// =====================================================
+// FACULTY LOOKUP ENDPOINT
+// =====================================================
+app.get('/api/users/lookup', async (req, res) => {
+  try {
+    const email = (req.query.email as string || '').trim().toLowerCase();
+    if (!email || email.length < 3) return res.json({ found: false });
+    const result = await pool.query(`
+      SELECT u.userid, u.email, u.firstname, u.lastname, u.department, u.designation,
+             STRING_AGG(r.rolename, ', ') as roles
+      FROM users u
+      LEFT JOIN userroles ur ON u.userid = ur.userid
+      LEFT JOIN roles r ON ur.roleid = r.roleid
+      WHERE LOWER(u.email) = $1 AND u.isactive = true
+      GROUP BY u.userid, u.email, u.firstname, u.lastname, u.department, u.designation
+    `, [email]);
+    if (result.rows.length === 0) return res.json({ found: false });
+    const u = result.rows[0];
+    res.json({
+      found: true,
+      user: {
+        id: u.userid,
+        email: u.email,
+        fullName: `${u.firstname || ''} ${u.lastname || ''}`.trim(),
+        department: u.department || '',
+        designation: u.designation || '',
+        roles: u.roles || '',
+      },
+    });
+  } catch (error) {
+    console.error('Error looking up user:', error);
+    res.status(500).json({ found: false });
   }
 });
 

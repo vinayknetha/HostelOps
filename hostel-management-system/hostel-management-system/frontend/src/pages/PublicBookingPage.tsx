@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useTenantBranding } from '../hooks/useTenantBranding';
+import { FacultyEmailLookup } from '../components/FacultyEmailLookup';
 import { motion, AnimatePresence } from 'framer-motion';
 
 interface Hostel {
@@ -71,6 +72,7 @@ interface BookingDetails {
   purpose: string;
   department: string;
   invitedBy: string;
+  invitedByEmail: string;
   invitedByDesignation: string;
   invitedByContact: string;
   specialRequests: string;
@@ -183,6 +185,7 @@ const PublicBookingPage: React.FC = () => {
     purpose: '',
     department: '',
     invitedBy: '',
+    invitedByEmail: '',
     invitedByDesignation: '',
     invitedByContact: '',
     specialRequests: '',
@@ -579,6 +582,7 @@ const PublicBookingPage: React.FC = () => {
       purpose: '',
       department: '',
       invitedBy: '',
+      invitedByEmail: '',
       invitedByDesignation: '',
       invitedByContact: '',
       specialRequests: '',
@@ -1232,6 +1236,7 @@ const PublicBookingPage: React.FC = () => {
                             purpose: 'Conference/Seminar',
                             department: 'Computer Science',
                             invitedBy: 'Prof. Anand Sharma',
+                            invitedByEmail: '',
                             invitedByDesignation: 'Professor, CSE Department',
                             invitedByContact: '9845123456',
                             numberOfGuests: 1,
@@ -1517,6 +1522,22 @@ const PublicBookingPage: React.FC = () => {
                         className="w-full px-4 py-3 rounded-xl bg-slate-900/50 border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors"
                       />
                     </div>
+                  </div>
+                  <div className="mt-4">
+                    <FacultyEmailLookup
+                      dark
+                      value={bookingDetails.invitedByEmail}
+                      onChange={(email, resolved) => {
+                        setBookingDetails(prev => ({ ...prev, invitedByEmail: email }));
+                        if (resolved) {
+                          setBookingDetails(prev => ({
+                            ...prev,
+                            invitedBy: resolved.fullName || prev.invitedBy,
+                            invitedByDesignation: resolved.designation || prev.invitedByDesignation,
+                          }));
+                        }
+                      }}
+                    />
                   </div>
                 </div>
 
