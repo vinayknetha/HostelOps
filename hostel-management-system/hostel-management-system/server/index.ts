@@ -142,16 +142,20 @@ app.get('/api/test-email', async (req, res) => {
   }
 });
 
-// Test booking notification — creates a test booking and triggers email notification
-// Open: /api/test-booking-notification?email=staff@example.com
+// Test all notification templates — creates a test booking and queues every template
+// /api/test-booking-notification?email=recipient@example.com — sends all templates to this email
+// /api/test-booking-notification?email=recipient@example.com&template=BOOKING_PENDING — send one template only
 app.get('/api/test-booking-notification', async (req, res) => {
   const client = await pool.connect();
   try {
-    const staffEmail = (req.query.email as string || '').trim();
-    if (!staffEmail) {
+    const recipientEmail = (req.query.email as string || '').trim();
+    const filterTemplate = (req.query.template as string || '').trim().toUpperCase();
+    if (!recipientEmail) {
       return res.json({
-        usage: '/api/test-booking-notification?email=staff@example.com',
-        description: 'Creates a test booking and sends approval notification email to the given staff email',
+        usage: '/api/test-booking-notification?email=you@example.com',
+        templates: ['APPROVAL_REQUIRED', 'BOOKING_PENDING', 'BOOKING_RECEIVED', 'BOOKING_CONFIRMED'],
+        options: 'Add &template=BOOKING_PENDING to test a single template',
+        description: 'Queues all notification templates with sample data. Emails sent within 60s by background processor.',
       });
     }
 
@@ -159,17 +163,16 @@ app.get('/api/test-booking-notification', async (req, res) => {
     const tenantId = tenantResult.rows[0]?.tenantid;
     if (!tenantId) return res.json({ success: false, error: 'No tenant found' });
 
-    // Find staff user
+    // Find a staff user for invitedbyuserid (NOT NULL column)
     const staffResult = await client.query(
-      'SELECT userid, firstname, lastname, email FROM users WHERE LOWER(email) = LOWER($1) AND isactive = true LIMIT 1',
-      [staffEmail]
+      "SELECT userid, firstname, lastname, email FROM users WHERE isactive = true LIMIT 1"
     );
     const staffUser = staffResult.rows[0];
-    if (!staffUser) return res.json({ success: false, error: `No active user found with email: ${staffEmail}` });
+    if (!staffUser) return res.json({ success: false, error: 'No active users found' });
 
     // Find a hostel and room
     const roomResult = await client.query(`
-      SELECT r.roomid, r.hostelid, rt.defaulttariff, h.hostelname
+      SELECT r.roomid, r.roomnumber, r.hostelid, rt.defaulttariff, h.hostelname
       FROM rooms r JOIN roomtypes rt ON r.roomtypeid = rt.roomtypeid JOIN hostels h ON r.hostelid = h.hostelid
       WHERE r.status = 'Available' LIMIT 1
     `);
@@ -178,22 +181,22 @@ app.get('/api/test-booking-notification', async (req, res) => {
 
     await client.query('BEGIN');
 
-    // Create test guest
+    // Create test guest with the recipient email
     const guestResult = await client.query(`
       INSERT INTO guests (guestid, tenantid, firstname, lastname, email, phone, organization, designation, createdat)
-      VALUES (gen_random_uuid(), $1, 'Test', 'Guest', 'testguest@example.com', '+919876543210', 'Test Organization', 'Visitor', NOW())
+      VALUES (gen_random_uuid(), $1, 'Sample', 'Guest', $2, '+919876543210', 'Indian Institute of Technology', 'Visiting Professor', NOW())
       RETURNING guestid
-    `, [tenantId]);
+    `, [tenantId, recipientEmail]);
     const guestId = guestResult.rows[0].guestid;
 
-    // Create booking
+    // Create test booking
     const bookingNumber = 'BK-TEST-' + Date.now().toString(36).toUpperCase();
-    const checkIn = new Date(); checkIn.setDate(checkIn.getDate() + 1);
-    const checkOut = new Date(); checkOut.setDate(checkOut.getDate() + 3);
+    const checkIn = new Date(); checkIn.setDate(checkIn.getDate() + 7);
+    const checkOut = new Date(); checkOut.setDate(checkOut.getDate() + 10);
     const checkInStr = checkIn.toISOString().split('T')[0];
     const checkOutStr = checkOut.toISOString().split('T')[0];
     const dailyRate = parseFloat(room.defaulttariff || '500') || 500;
-    const totalAmount = dailyRate * 2;
+    const totalAmount = dailyRate * 3;
 
     const bookingResult = await client.query(`
       INSERT INTO bookings (
@@ -202,8 +205,8 @@ app.get('/api/test-booking-notification', async (req, res) => {
         totalamount, status, createdat
       ) VALUES (
         gen_random_uuid(), $1, $2, 'Guest', $3, $4, $4,
-        $5, $6, 'Test booking for email notification', 1, 'Test Department', $7,
-        $8, 'PendingApproval', NOW()
+        $5, $6, 'Conference on Advanced Computing', 1, 'Computer Science & Engineering',
+        $7, $8, 'PendingApproval', NOW()
       ) RETURNING bookingid, bookingnumber
     `, [tenantId, bookingNumber, guestId, staffUser.userid, checkInStr, checkOutStr,
         `${staffUser.firstname || ''} ${staffUser.lastname || ''}`.trim(), totalAmount]);
@@ -218,26 +221,82 @@ app.get('/api/test-booking-notification', async (req, res) => {
 
     await client.query('COMMIT');
 
-    // Now trigger notifications (outside transaction since it uses pool internally)
-    const baseUrl = `${req.protocol}://${req.headers.host}`;
-    await createNotificationsForBooking(
-      client, booking.bookingid, booking.bookingnumber, room.hostelid,
-      'Test Guest', 'Test booking for email notification',
-      checkInStr, checkOutStr, 'Test Organization', baseUrl, 1
-    );
+    // Fetch system configs
+    const configResult = await pool.query('SELECT configkey, configvalue FROM systemconfigurations');
+    const configs: Record<string, string> = {};
+    for (const row of configResult.rows) configs[row.configkey] = row.configvalue || '';
 
-    // Check what notifications were created
-    const notifResult = await client.query(`
-      SELECT channel, recipientemail, status, subject FROM notifications
-      WHERE referenceid = $1 ORDER BY createdat DESC
-    `, [booking.bookingid]);
+    const baseUrl = `${req.protocol}://${req.headers.host}`;
+
+    // Sample template variables
+    const sampleVars: Record<string, string> = {
+      BookingNumber: booking.bookingnumber,
+      GuestName: 'Sample Guest',
+      CheckInDate: checkIn.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+      CheckOutDate: checkOut.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+      Purpose: 'Conference on Advanced Computing',
+      Organization: 'Indian Institute of Technology',
+      BookingStatusUrl: `${baseUrl}/booking-status?ref=${booking.bookingnumber}`,
+      ApproverName: `${staffUser.firstname || ''} ${staffUser.lastname || ''}`.trim(),
+      HostelName: room.hostelname || 'Guest House',
+      RoomNumber: room.roomnumber || 'G-101',
+      Amount: Number(totalAmount).toLocaleString('en-IN'),
+      PaymentRef: 'PAY-20260222-TEST',
+      PaymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+    };
+
+    // All templates to test
+    const templateCodes = filterTemplate
+      ? [filterTemplate]
+      : ['APPROVAL_REQUIRED', 'BOOKING_PENDING', 'BOOKING_RECEIVED', 'BOOKING_CONFIRMED'];
+
+    const queued: any[] = [];
+
+    for (const code of templateCodes) {
+      // Fetch Email template
+      const emailTmpl = await pool.query(
+        "SELECT templateid, subject, body FROM notificationtemplates WHERE templatecode = $1 AND channel = 'Email' AND isactive = true LIMIT 1",
+        [code]
+      );
+      if (emailTmpl.rows.length > 0) {
+        const tmpl = emailTmpl.rows[0];
+        const subject = replaceTemplateVars(tmpl.subject || `${code} - ${booking.bookingnumber}`, sampleVars, configs);
+        const body = replaceTemplateVars(tmpl.body || `Template ${code} test.`, sampleVars, configs);
+        await pool.query(`
+          INSERT INTO notifications (notificationid, tenantid, channel, recipientemail, subject, body, referencetype, referenceid, status, createdat)
+          VALUES (gen_random_uuid(), $1, 'Email', $2, $3, $4, 'Booking', $5, 'Pending', NOW())
+        `, [tenantId, recipientEmail, subject, body, booking.bookingid]);
+        queued.push({ template: code, channel: 'Email', subject });
+      }
+
+      // Fetch SMS template
+      const smsTmpl = await pool.query(
+        "SELECT body FROM notificationtemplates WHERE templatecode = $1 AND channel = 'SMS' AND isactive = true LIMIT 1",
+        [code]
+      );
+      if (smsTmpl.rows.length > 0) {
+        const smsBody = replaceTemplateVars(smsTmpl.rows[0].body, sampleVars, configs);
+        await pool.query(`
+          INSERT INTO notifications (notificationid, tenantid, channel, recipientphone, body, referencetype, referenceid, status, createdat)
+          VALUES (gen_random_uuid(), $1, 'SMS', '+910000000000', $2, 'Booking', $3, 'Pending', NOW())
+        `, [tenantId, smsBody, booking.bookingid]);
+        queued.push({ template: code, channel: 'SMS', body: smsBody });
+      }
+    }
+
+    // Also fetch all templates for reference
+    const allTemplates = await pool.query(
+      "SELECT templatecode, channel, subject, isactive FROM notificationtemplates ORDER BY templatecode, channel"
+    );
 
     res.json({
       success: true,
-      booking: { id: booking.bookingid, number: booking.bookingnumber, hostel: room.hostelname },
-      staffUser: { email: staffUser.email, name: `${staffUser.firstname} ${staffUser.lastname}` },
-      notifications: notifResult.rows,
-      note: 'Email notifications with status=Pending will be sent within 60 seconds by the background processor',
+      booking: { id: booking.bookingid, number: booking.bookingnumber, hostel: room.hostelname, room: room.roomnumber },
+      recipientEmail,
+      sampleData: sampleVars,
+      queued,
+      allTemplates: allTemplates.rows,
+      note: 'Email notifications with status=Pending will be sent within 60 seconds by the background processor. SMS rows stay Pending until SMS_PROVIDER is configured.',
     });
   } catch (err: any) {
     await client.query('ROLLBACK').catch(() => {});
