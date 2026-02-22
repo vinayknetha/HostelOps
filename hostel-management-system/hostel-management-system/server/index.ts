@@ -251,6 +251,7 @@ app.get('/api/test-booking-notification', async (req, res) => {
       { code: 'BOOKING_PENDING', channel: 'SMS', name: 'Booking Received - Guest SMS', subject: '', body: 'Booking {{BookingNumber}} received. Check-in: {{CheckInDate}}. Status: Pending Approval.' },
       { code: 'BOOKING_RECEIVED', channel: 'Email', name: 'New Booking Submitted - Admin Email', subject: 'New booking {{BookingNumber}} submitted for your hostel', body: 'A new booking has been submitted for your hostel.\n\nBooking {{BookingNumber}}:\n- Guest: {{GuestName}}\n- Organization: {{Organization}}\n- Check-in: {{CheckInDate}}\n- Check-out: {{CheckOutDate}}\n- Purpose: {{Purpose}}\n\nThis booking is currently in the approval workflow.\n\nBest regards,\n{{InstitutionName}}' },
       { code: 'BOOKING_RECEIVED', channel: 'SMS', name: 'New Booking Submitted - Admin SMS', subject: '', body: 'New booking {{BookingNumber}} by {{GuestName}} needs review. Check-in: {{CheckInDate}}.' },
+      { code: 'APPROVAL_REQUIRED', channel: 'Email', name: 'Approval Required - Email', subject: 'Approval Required - Booking {{BookingNumber}}', body: 'Dear {{ApproverName}},\n\nA new booking requires your approval.\n\nBooking Details:\n- Booking Number: {{BookingNumber}}\n- Guest: {{GuestName}}\n- Organization: {{Organization}}\n- Check-in: {{CheckInDate}}\n- Check-out: {{CheckOutDate}}\n- Purpose: {{Purpose}}\n\nPlease log in to the system to approve or reject this booking.\n\nBest regards,\n{{InstitutionName}}' },
       { code: 'APPROVAL_REQUIRED', channel: 'SMS', name: 'Approval Required - SMS', subject: '', body: 'Booking {{BookingNumber}} requires your approval. Guest: {{GuestName}}, Check-in: {{CheckInDate}}.' },
       { code: 'BOOKING_CONFIRMED', channel: 'Email', name: 'Booking Confirmed + Payment Receipt', subject: 'Booking Confirmed - {{BookingNumber}}', body: 'Dear {{GuestName}},\n\nYour booking has been confirmed!\n\nBOOKING DETAILS:\n- Booking Number: {{BookingNumber}}\n- Hostel: {{HostelName}}\n- Room: {{RoomNumber}}\n- Check-in: {{CheckInDate}}\n- Check-out: {{CheckOutDate}}\n\nPAYMENT RECEIPT:\n- Amount Paid: Rs. {{Amount}}\n- Payment Reference: {{PaymentRef}}\n- Payment Date: {{PaymentDate}}\n\nBest regards,\n{{InstitutionName}}' },
       { code: 'BOOKING_CONFIRMED', channel: 'SMS', name: 'Booking Confirmed - SMS', subject: '', body: 'Booking {{BookingNumber}} confirmed! Check-in: {{CheckInDate}}, {{HostelName}}. Payment of Rs.{{Amount}} received. Ref: {{PaymentRef}}.' },
@@ -1023,6 +1024,28 @@ Best regards,
         name: 'New Booking Submitted - Admin SMS',
         subject: '',
         body: 'New booking {{BookingNumber}} by {{GuestName}} needs review. Check-in: {{CheckInDate}}.'
+      },
+      {
+        code: 'APPROVAL_REQUIRED',
+        channel: 'Email',
+        name: 'Approval Required - Email',
+        subject: 'Approval Required - Booking {{BookingNumber}}',
+        body: `Dear {{ApproverName}},
+
+A new booking requires your approval.
+
+Booking Details:
+- Booking Number: {{BookingNumber}}
+- Guest: {{GuestName}}
+- Organization: {{Organization}}
+- Check-in: {{CheckInDate}}
+- Check-out: {{CheckOutDate}}
+- Purpose: {{Purpose}}
+
+Please log in to the system to approve or reject this booking.
+
+Best regards,
+{{InstitutionName}}`
       },
       {
         code: 'APPROVAL_REQUIRED',
