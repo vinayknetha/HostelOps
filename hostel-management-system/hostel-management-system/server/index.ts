@@ -1056,6 +1056,50 @@ Best regards,
         body: 'Booking {{BookingNumber}} requires your approval. Guest: {{GuestName}}, Check-in: {{CheckInDate}}.'
       },
       {
+        code: 'APPROVAL_REQUIRED_1',
+        channel: 'Email',
+        name: 'Approval Required - Inviting Staff (Level 1)',
+        subject: 'Approval Required (Level 1) - Booking {{BookingNumber}}',
+        body: `Dear {{ApproverName}},
+
+Booking {{BookingNumber}} requires your approval as Inviting Staff (Level 1).
+
+Booking Details:
+- Booking Number: {{BookingNumber}}
+- Guest: {{GuestName}}
+- Organization: {{Organization}}
+- Check-in: {{CheckInDate}}
+- Check-out: {{CheckOutDate}}
+- Purpose: {{Purpose}}
+
+Please review and approve or reject this booking.
+
+Best regards,
+{{InstitutionName}}`
+      },
+      {
+        code: 'APPROVAL_REQUIRED_2',
+        channel: 'Email',
+        name: 'Approval Required - Hostel Administration (Level 2)',
+        subject: 'Final Approval Required (Level 2) - Booking {{BookingNumber}}',
+        body: `Dear {{ApproverName}},
+
+Booking {{BookingNumber}} requires your final approval as Hostel Administration (Level 2).
+
+Booking Details:
+- Booking Number: {{BookingNumber}}
+- Guest: {{GuestName}}
+- Organization: {{Organization}}
+- Check-in: {{CheckInDate}}
+- Check-out: {{CheckOutDate}}
+- Purpose: {{Purpose}}
+
+Please review and approve or reject this booking.
+
+Best regards,
+{{InstitutionName}}`
+      },
+      {
         code: 'BOOKING_CONFIRMED',
         channel: 'Email',
         name: 'Booking Confirmed + Payment Receipt',
@@ -6236,6 +6280,8 @@ function replaceTemplateVars(
     .replace(/\{\{CheckInTime\}\}/g, configs['check_in_time'] || '')
     .replace(/\{\{CheckOutTime\}\}/g, configs['check_out_time'] || '')
     .replace(/\{\{ApproverName\}\}/g, vars['ApproverName'] || '')
+    .replace(/\{\{ApprovalLevel\}\}/g, vars['ApprovalLevel'] || '')
+    .replace(/\{\{ApproverRoleName\}\}/g, vars['ApproverRoleName'] || '')
     .replace(/\{\{HostelName\}\}/g, vars['HostelName'] || '')
     .replace(/\{\{RoomNumber\}\}/g, vars['RoomNumber'] || '')
     .replace(/\{\{Amount\}\}/g, vars['Amount'] || '')
@@ -6437,7 +6483,8 @@ function generateApprovalEmailHTML(
     hostelName?: string;
     approverName?: string;
   },
-  institutionName: string
+  institutionName: string,
+  approvalLevelName?: string
 ): string {
   const formatDate = (d: string) => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   return `<!DOCTYPE html>
@@ -6450,7 +6497,7 @@ function generateApprovalEmailHTML(
   <!-- Header -->
   <tr><td style="background:linear-gradient(135deg,#0f172a,#1e293b);padding:28px 32px;text-align:center;">
     <h1 style="margin:0;color:#fbbf24;font-size:22px;font-weight:700;">${institutionName}</h1>
-    <p style="margin:6px 0 0;color:#94a3b8;font-size:13px;">Booking Approval Required</p>
+    <p style="margin:6px 0 0;color:#94a3b8;font-size:13px;">${approvalLevelName ? `${approvalLevelName} — Approval Required` : 'Booking Approval Required'}</p>
   </td></tr>
   <!-- Greeting -->
   <tr><td style="padding:28px 32px 16px;">
@@ -6514,11 +6561,16 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       configs[row.configkey] = row.configvalue || '';
     }
 
-    // Fetch Email template (InApp reuses email template subject/body)
-    const templateResult = await client.query(
+    // Fetch Email template — try level-specific first, fall back to generic
+    const levelCode = `APPROVAL_REQUIRED_${approvalLevel}`;
+    const levelTemplateResult = await client.query(
+      "SELECT * FROM notificationtemplates WHERE templatecode = $1 AND channel = 'Email' AND isactive = true LIMIT 1",
+      [levelCode]
+    );
+    const genericTemplateResult = await client.query(
       "SELECT * FROM notificationtemplates WHERE templatecode = 'APPROVAL_REQUIRED' AND channel = 'Email' AND isactive = true LIMIT 1"
     );
-    const template = templateResult.rows[0];
+    const template = levelTemplateResult.rows[0] || genericTemplateResult.rows[0];
 
     // Fetch SMS template
     const smsTemplateResult = await client.query(
@@ -6581,6 +6633,11 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       `, [hostelId]);
     }
 
+    // Derive level name from the levelResult role lookup
+    const approverRoleName = levelResult.rows[0]?.rolename || '';
+    const levelNames: Record<number, string> = { 1: 'Inviting Staff', 2: 'Hostel Administration' };
+    const approvalLevelName = levelNames[approvalLevel] || approverRoleName || `Level ${approvalLevel}`;
+
     // Build template variable map for the module-level replaceTemplateVars
     const templateVars: Record<string, string> = {
       BookingNumber: bookingNumber,
@@ -6590,6 +6647,8 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       CheckInDate: checkInDate ? new Date(checkInDate).toLocaleDateString() : '',
       CheckOutDate: checkOutDate ? new Date(checkOutDate).toLocaleDateString() : '',
       BookingStatusUrl: baseUrl ? `${baseUrl}/booking-status?ref=${bookingNumber}` : '',
+      ApprovalLevel: String(approvalLevel),
+      ApproverRoleName: approvalLevelName,
     };
 
     // Fetch hostel name and institution name for HTML email
@@ -6636,7 +6695,7 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
           bookingNumber, guestName, checkInDate, checkOutDate,
           purpose: purpose || 'Not specified', organization: organization || 'Not specified',
           hostelName, approverName,
-        }, institutionName);
+        }, institutionName, `${approvalLevelName} (Level ${approvalLevel})`);
 
         await client.query(`
           INSERT INTO notifications (
