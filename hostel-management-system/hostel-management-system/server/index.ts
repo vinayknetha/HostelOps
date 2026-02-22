@@ -303,7 +303,7 @@ app.get('/api/test-booking-notification', async (req, res) => {
         // Generate HTML email with approval buttons for all APPROVAL_REQUIRED* templates
         let htmlBody: string | null = null;
         if (code.startsWith('APPROVAL_REQUIRED')) {
-          const crypto = require('crypto');
+  
           const testToken = crypto.randomBytes(32).toString('hex');
           await pool.query(`
             INSERT INTO approvalactiontokens (token, bookingid, approveruserid, approvername, approveremail, expirydate)
@@ -516,7 +516,7 @@ app.post('/api/approval-action/:token', async (req, res) => {
         newLevel = currentLevel;
         newStatus = 'PaymentPending';
 
-        const crypto = require('crypto');
+
         const paymentToken = crypto.randomBytes(32).toString('hex');
         const paymentLink = `/pay/${paymentToken}`;
 
@@ -3288,7 +3288,7 @@ app.post('/api/bookings', async (req, res) => {
     // Send token-based approval email to non-system inviting staff
     if (invitedByEmail && resolvedInvitedByUserId === defaultUserId) {
       try {
-        const crypto = require('crypto');
+
         const approvalToken = crypto.randomBytes(32).toString('hex');
         const inviterName = bookingDetails.invitedBy || '';
         await client.query(`
@@ -5602,7 +5602,7 @@ app.post('/api/bookings/public', async (req, res) => {
     // Send token-based approval email to non-system inviting staff (public booking)
     if (invitedByEmail && resolvedInvitedByUserId === bookedByUserId) {
       try {
-        const crypto = require('crypto');
+
         const approvalToken = crypto.randomBytes(32).toString('hex');
         const inviterName = bookingDetails?.invitedBy || invitedBy || '';
         await pool.query(`
@@ -6751,7 +6751,7 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       // Queue email notification with HTML approval buttons if user has it enabled
       if (user.email && await isChannelEnabledForUser(user.userid, 'APPROVAL_REQUIRED', 'Email')) {
         // Create token-based approval URLs (work without login)
-        const crypto = require('crypto');
+
         const approvalToken = crypto.randomBytes(32).toString('hex');
         await client.query(`
           INSERT INTO approvalactiontokens (token, bookingid, approveruserid, approvername, approveremail, expirydate)
