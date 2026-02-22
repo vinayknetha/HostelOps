@@ -6302,49 +6302,51 @@ async function createEventNotifications(
   }
 }
 
-// Insert an email notification with htmlbody support, falling back if column is missing.
-// Uses SAVEPOINT so a failed htmlbody INSERT doesn't abort the parent transaction.
+// Check once at startup whether htmlbody column exists, cache the result
+let _htmlBodyColumnExists: boolean | null = null;
+async function hasHtmlBodyColumn(db: any): Promise<boolean> {
+  if (_htmlBodyColumnExists !== null) return _htmlBodyColumnExists;
+  try {
+    const r = await db.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_name='notifications' AND column_name='htmlbody' LIMIT 1"
+    );
+    _htmlBodyColumnExists = r.rows.length > 0;
+  } catch {
+    _htmlBodyColumnExists = false;
+  }
+  return _htmlBodyColumnExists;
+}
+
+// Insert an email notification — uses htmlbody column if it exists, skips it otherwise
 async function insertEmailNotification(
   db: any, tenantId: string, userId: string | null, email: string,
   subject: string, body: string, htmlBody: string | null, bookingId: string
 ) {
-  const params = userId
-    ? [tenantId, userId, email, subject, body, htmlBody, bookingId]
-    : [tenantId, email, subject, body, htmlBody, bookingId];
-  const userCol = userId ? 'recipientuserid,' : '';
-  const p = (n: number) => `$${userId ? n : n - 1}`;
-
-  await db.query('SAVEPOINT sp_email_insert');
-  try {
+  const useHtml = await hasHtmlBodyColumn(db);
+  if (useHtml) {
     await db.query(`
       INSERT INTO notifications (
-        notificationid, tenantid, channel, ${userCol} recipientemail,
+        notificationid, tenantid, channel, ${userId ? 'recipientuserid,' : ''} recipientemail,
         subject, body, htmlbody, referencetype, referenceid, status, createdat
       ) VALUES (
-        gen_random_uuid(), $1, 'Email', ${userId ? '$2,' : ''} ${p(3)},
-        ${p(4)}, ${p(5)}, ${p(6)}, 'Booking', ${p(7)}, 'Pending', NOW()
+        gen_random_uuid(), $1, 'Email', ${userId ? '$2,' : ''} $${userId ? 3 : 2},
+        $${userId ? 4 : 3}, $${userId ? 5 : 4}, $${userId ? 6 : 5}, 'Booking', $${userId ? 7 : 6}, 'Pending', NOW()
       )
-    `, params);
-    await db.query('RELEASE SAVEPOINT sp_email_insert');
-  } catch (err: any) {
-    await db.query('ROLLBACK TO SAVEPOINT sp_email_insert');
-    if (err.code === '42703' && /htmlbody/.test(err.message || '')) {
-      // htmlbody column missing — insert without it
-      const fallbackParams = userId
-        ? [tenantId, userId, email, subject, body, bookingId]
-        : [tenantId, email, subject, body, bookingId];
-      await db.query(`
-        INSERT INTO notifications (
-          notificationid, tenantid, channel, ${userCol} recipientemail,
-          subject, body, referencetype, referenceid, status, createdat
-        ) VALUES (
-          gen_random_uuid(), $1, 'Email', ${userId ? '$2,' : ''} ${p(3)},
-          ${p(4)}, ${p(5)}, 'Booking', ${p(6)}, 'Pending', NOW()
-        )
-      `, fallbackParams);
-    } else {
-      throw err;
-    }
+    `, userId
+      ? [tenantId, userId, email, subject, body, htmlBody, bookingId]
+      : [tenantId, email, subject, body, htmlBody, bookingId]);
+  } else {
+    await db.query(`
+      INSERT INTO notifications (
+        notificationid, tenantid, channel, ${userId ? 'recipientuserid,' : ''} recipientemail,
+        subject, body, referencetype, referenceid, status, createdat
+      ) VALUES (
+        gen_random_uuid(), $1, 'Email', ${userId ? '$2,' : ''} $${userId ? 3 : 2},
+        $${userId ? 4 : 3}, $${userId ? 5 : 4}, 'Booking', $${userId ? 6 : 5}, 'Pending', NOW()
+      )
+    `, userId
+      ? [tenantId, userId, email, subject, body, bookingId]
+      : [tenantId, email, subject, body, bookingId]);
   }
 }
 
