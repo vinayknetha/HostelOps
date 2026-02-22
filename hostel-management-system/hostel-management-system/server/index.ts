@@ -1460,6 +1460,14 @@ function broadcastToUser(userId: string, event: string, data: any) {
 async function processPendingEmails() {
   try {
     if (!getEmailTransporter()) return;
+
+    // Recover rows stuck in Processing for more than 5 minutes (crashed previous cycle)
+    await pool.query(`
+      UPDATE notifications SET status = 'Pending', updatedat = NOW()
+      WHERE channel = 'Email' AND status = 'Processing'
+        AND updatedat < NOW() - INTERVAL '5 minutes'
+    `);
+
     // Atomically claim rows by setting status to 'Processing' in one statement
     const result = await pool.query(`
       UPDATE notifications SET status = 'Processing', updatedat = NOW()
@@ -1473,11 +1481,19 @@ async function processPendingEmails() {
       RETURNING notificationid, recipientemail, subject, body, htmlbody
     `);
     for (const row of result.rows) {
-      const sent = await sendEmail(row.recipientemail, row.subject || 'Notification', row.body, row.htmlbody || undefined);
-      await pool.query(
-        `UPDATE notifications SET status = $1, updatedat = NOW(), sentat = CASE WHEN $1 = 'Sent' THEN NOW() ELSE sentat END WHERE notificationid = $2`,
-        [sent ? 'Sent' : 'Failed', row.notificationid]
-      );
+      try {
+        const sent = await sendEmail(row.recipientemail, row.subject || 'Notification', row.body, row.htmlbody || undefined);
+        await pool.query(
+          `UPDATE notifications SET status = $1, updatedat = NOW(), sentat = CASE WHEN $1 = 'Sent' THEN NOW() ELSE sentat END WHERE notificationid = $2`,
+          [sent ? 'Sent' : 'Failed', row.notificationid]
+        );
+      } catch (rowErr) {
+        console.error(`[EmailProcessor] Failed row ${row.notificationid}:`, rowErr);
+        await pool.query(
+          `UPDATE notifications SET status = 'Failed', updatedat = NOW() WHERE notificationid = $1`,
+          [row.notificationid]
+        ).catch(() => {});
+      }
     }
     if (result.rows.length > 0) console.log(`[EmailProcessor] Processed ${result.rows.length} emails`);
   } catch (err) {
