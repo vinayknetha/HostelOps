@@ -303,8 +303,14 @@ app.get('/api/test-booking-notification', async (req, res) => {
         // Generate HTML email with approval buttons for all APPROVAL_REQUIRED* templates
         let htmlBody: string | null = null;
         if (code.startsWith('APPROVAL_REQUIRED')) {
-          const approveUrl = `${baseUrl}/bookings?approve=${booking.bookingid}`;
-          const rejectUrl = `${baseUrl}/bookings?reject=${booking.bookingid}`;
+          const crypto = require('crypto');
+          const testToken = crypto.randomBytes(32).toString('hex');
+          await pool.query(`
+            INSERT INTO approvalactiontokens (token, bookingid, approveruserid, approvername, approveremail, expirydate)
+            VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '48 hours')
+          `, [testToken, booking.bookingid, staffUser.userid, codeVars.ApproverName, recipientEmail]);
+          const approveUrl = `${baseUrl}/approve-booking/${testToken}?action=approve`;
+          const rejectUrl = `${baseUrl}/approve-booking/${testToken}?action=reject`;
           const lvl = levelMatch ? parseInt(levelMatch[1], 10) : 0;
           const levelNames: Record<number, string> = { 1: 'Inviting Staff', 2: 'Hostel Administration' };
           const approvalLevelName = lvl ? `${levelNames[lvl] || `Level ${lvl}`} (Level ${lvl})` : undefined;
@@ -6744,9 +6750,15 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
 
       // Queue email notification with HTML approval buttons if user has it enabled
       if (user.email && await isChannelEnabledForUser(user.userid, 'APPROVAL_REQUIRED', 'Email')) {
-        // System users get web app links (require login)
-        const approveUrl = baseUrl ? `${baseUrl}/bookings?approve=${bookingId}` : `/bookings?approve=${bookingId}`;
-        const rejectUrl = baseUrl ? `${baseUrl}/bookings?reject=${bookingId}` : `/bookings?reject=${bookingId}`;
+        // Create token-based approval URLs (work without login)
+        const crypto = require('crypto');
+        const approvalToken = crypto.randomBytes(32).toString('hex');
+        await client.query(`
+          INSERT INTO approvalactiontokens (token, bookingid, approveruserid, approvername, approveremail, expirydate)
+          VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '48 hours')
+        `, [approvalToken, bookingId, user.userid, approverName, user.email]);
+        const approveUrl = baseUrl ? `${baseUrl}/approve-booking/${approvalToken}?action=approve` : `/approve-booking/${approvalToken}?action=approve`;
+        const rejectUrl = baseUrl ? `${baseUrl}/approve-booking/${approvalToken}?action=reject` : `/approve-booking/${approvalToken}?action=reject`;
         const htmlBody = generateApprovalEmailHTML(approveUrl, rejectUrl, {
           bookingNumber, guestName, checkInDate, checkOutDate,
           purpose: purpose || 'Not specified', organization: organization || 'Not specified',
