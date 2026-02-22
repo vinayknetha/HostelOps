@@ -970,6 +970,10 @@ async function ensureSchema() {
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='notifications' AND column_name='htmlbody') THEN
           ALTER TABLE notifications ADD COLUMN htmlbody TEXT;
         END IF;
+        -- Add retrycount to notifications for failed-email retry mechanism
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='notifications' AND column_name='retrycount') THEN
+          ALTER TABLE notifications ADD COLUMN retrycount INTEGER DEFAULT 0;
+        END IF;
       END $$;
     `);
 
@@ -1472,6 +1476,16 @@ async function processPendingEmails() {
         AND updatedat < NOW() - INTERVAL '5 minutes'
     `);
 
+    // Retry failed emails (max 3 attempts) — wait 2 minutes between retries
+    try {
+      await pool.query(`
+        UPDATE notifications SET status = 'Pending', updatedat = NOW()
+        WHERE channel = 'Email' AND status = 'Failed'
+          AND COALESCE(retrycount, 0) < 3
+          AND updatedat < NOW() - INTERVAL '2 minutes'
+      `);
+    } catch { /* retrycount column may not exist yet */ }
+
     // Atomically claim rows by setting status to 'Processing' in one statement
     const result = await pool.query(`
       UPDATE notifications SET status = 'Processing', updatedat = NOW()
@@ -1493,14 +1507,22 @@ async function processPendingEmails() {
           htmlBody = hb.rows[0]?.htmlbody || undefined;
         } catch { /* column missing — skip HTML */ }
         const sent = await sendEmail(row.recipientemail, row.subject || 'Notification', row.body, htmlBody);
-        await pool.query(
-          `UPDATE notifications SET status = $1, updatedat = NOW(), sentat = CASE WHEN $1 = 'Sent' THEN NOW() ELSE sentat END WHERE notificationid = $2`,
-          [sent ? 'Sent' : 'Failed', row.notificationid]
-        );
+        if (sent) {
+          await pool.query(
+            `UPDATE notifications SET status = 'Sent', updatedat = NOW(), sentat = NOW() WHERE notificationid = $1`,
+            [row.notificationid]
+          );
+        } else {
+          await pool.query(
+            `UPDATE notifications SET status = 'Failed', updatedat = NOW(), retrycount = COALESCE(retrycount, 0) + 1 WHERE notificationid = $1`,
+            [row.notificationid]
+          );
+          console.log(`[EmailProcessor] Send failed for ${row.recipientemail} (will retry if retrycount < 3)`);
+        }
       } catch (rowErr) {
         console.error(`[EmailProcessor] Failed row ${row.notificationid}:`, rowErr);
         await pool.query(
-          `UPDATE notifications SET status = 'Failed', updatedat = NOW() WHERE notificationid = $1`,
+          `UPDATE notifications SET status = 'Failed', updatedat = NOW(), retrycount = COALESCE(retrycount, 0) + 1 WHERE notificationid = $1`,
           [row.notificationid]
         ).catch(() => {});
       }
