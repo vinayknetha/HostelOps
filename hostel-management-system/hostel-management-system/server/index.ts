@@ -326,10 +326,7 @@ app.get('/api/test-booking-notification', async (req, res) => {
           }, configs['institution_name'] || 'Guest House Management', approvalLevelName);
         }
 
-        await pool.query(`
-          INSERT INTO notifications (notificationid, tenantid, channel, recipientemail, subject, body, htmlbody, referencetype, referenceid, status, createdat)
-          VALUES (gen_random_uuid(), $1, 'Email', $2, $3, $4, $5, 'Booking', $6, 'Pending', NOW())
-        `, [tenantId, recipientEmail, subject, body, htmlBody, booking.bookingid]);
+        await insertEmailNotification(pool, tenantId, null, recipientEmail, subject, body, htmlBody, booking.bookingid);
         queued.push({ template: code, channel: 'Email', subject, hasHtml: !!htmlBody });
       }
 
@@ -3315,20 +3312,12 @@ app.post('/api/bookings', async (req, res) => {
         }, instName);
 
         const tenId = await getTenantId(pool);
-        await client.query(`
-          INSERT INTO notifications (
-            notificationid, tenantid, channel, recipientemail,
-            subject, body, htmlbody, referencetype, referenceid, status, createdat
-          ) VALUES (
-            gen_random_uuid(), $1, 'Email', $2,
-            $3, $4, $5, 'Booking', $6, 'Pending', NOW()
-          )
-        `, [
-          tenId, invitedByEmail,
+        await insertEmailNotification(
+          client, tenId, null, invitedByEmail,
           `Approval Required - Booking ${returnedBookingNumber}`,
           `A new booking ${returnedBookingNumber} for ${bkGuestName} requires your approval. Please click the link in the HTML version of this email to approve or reject.`,
           htmlBody, bookingId
-        ]);
+        );
         console.log(`[ApprovalToken] Queued token-based approval email to non-system inviter: ${invitedByEmail}`);
       } catch (tokenErr) {
         console.error('Non-fatal: failed to send token-based approval email to inviter', tokenErr);
@@ -5628,20 +5617,12 @@ app.post('/api/bookings/public', async (req, res) => {
           hostelName: hostelNameVal, approverName: inviterName,
         }, instName);
 
-        await pool.query(`
-          INSERT INTO notifications (
-            notificationid, tenantid, channel, recipientemail,
-            subject, body, htmlbody, referencetype, referenceid, status, createdat
-          ) VALUES (
-            gen_random_uuid(), $1, 'Email', $2,
-            $3, $4, $5, 'Booking', $6, 'Pending', NOW()
-          )
-        `, [
-          tenantId, invitedByEmail,
+        await insertEmailNotification(
+          pool, tenantId, null, invitedByEmail,
           `Approval Required - Booking ${b.bookingnumber}`,
           `A new booking ${b.bookingnumber} for ${guestName || ''} requires your approval. Please click the link in the HTML version of this email to approve or reject.`,
           htmlBody, b.bookingid
-        ]);
+        );
         console.log(`[ApprovalToken] Queued token-based approval email to non-system inviter (public): ${invitedByEmail}`);
       } catch (tokenErr) {
         console.error('Non-fatal: failed to send token-based approval email to inviter (public)', tokenErr);
@@ -6321,6 +6302,43 @@ async function createEventNotifications(
   }
 }
 
+// Insert an email notification with htmlbody support, falling back if column is missing
+async function insertEmailNotification(
+  db: any, tenantId: string, userId: string | null, email: string,
+  subject: string, body: string, htmlBody: string | null, bookingId: string
+) {
+  try {
+    await db.query(`
+      INSERT INTO notifications (
+        notificationid, tenantid, channel, ${userId ? 'recipientuserid,' : ''} recipientemail,
+        subject, body, htmlbody, referencetype, referenceid, status, createdat
+      ) VALUES (
+        gen_random_uuid(), $1, 'Email', ${userId ? '$2,' : ''} $${userId ? 3 : 2},
+        $${userId ? 4 : 3}, $${userId ? 5 : 4}, $${userId ? 6 : 5}, 'Booking', $${userId ? 7 : 6}, 'Pending', NOW()
+      )
+    `, userId
+      ? [tenantId, userId, email, subject, body, htmlBody, bookingId]
+      : [tenantId, email, subject, body, htmlBody, bookingId]);
+  } catch (err: any) {
+    if (err.code === '42703' && /htmlbody/.test(err.message || '')) {
+      // htmlbody column missing — insert without it
+      await db.query(`
+        INSERT INTO notifications (
+          notificationid, tenantid, channel, ${userId ? 'recipientuserid,' : ''} recipientemail,
+          subject, body, referencetype, referenceid, status, createdat
+        ) VALUES (
+          gen_random_uuid(), $1, 'Email', ${userId ? '$2,' : ''} $${userId ? 3 : 2},
+          $${userId ? 4 : 3}, $${userId ? 5 : 4}, 'Booking', $${userId ? 6 : 5}, 'Pending', NOW()
+        )
+      `, userId
+        ? [tenantId, userId, email, subject, body, bookingId]
+        : [tenantId, email, subject, body, bookingId]);
+    } else {
+      throw err;
+    }
+  }
+}
+
 // Module-level template variable replacer — shared by all notification helpers
 function replaceTemplateVars(
   text: string,
@@ -6765,15 +6783,10 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
           hostelName, approverName,
         }, institutionName, `${approvalLevelName} (Level ${approvalLevel})`);
 
-        await client.query(`
-          INSERT INTO notifications (
-            notificationid, tenantid, channel, recipientuserid, recipientemail,
-            subject, body, htmlbody, referencetype, referenceid, status, createdat
-          ) VALUES (
-            gen_random_uuid(), $1, 'Email', $2, $3,
-            $4, $5, $6, 'Booking', $7, 'Pending', NOW()
-          )
-        `, [tenantId, user.userid, user.email, subject, body, htmlBody, bookingId]);
+        await insertEmailNotification(
+          client, tenantId, user.userid, user.email,
+          subject, body, htmlBody, bookingId
+        );
       }
 
       // Queue SMS notification if user has it enabled and has a phone number
