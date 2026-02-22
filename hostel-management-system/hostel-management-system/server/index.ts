@@ -1092,14 +1092,14 @@ Best regards,
       },
     ];
 
+    // Upsert templates — ON CONFLICT uses UNIQUE(tenantid, templatecode, channel) from base schema
     for (const t of templateSeeds) {
       try {
         await pool.query(`
           INSERT INTO notificationtemplates (templateid, tenantid, templatecode, channel, templatename, subject, body, isactive, createdat)
-          SELECT gen_random_uuid(), $1, $2, $3, $4, $5, $6, true, NOW()
-          WHERE NOT EXISTS (
-            SELECT 1 FROM notificationtemplates WHERE tenantid = $1 AND templatecode = $2 AND channel = $3
-          )
+          VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, true, NOW())
+          ON CONFLICT (tenantid, templatecode, channel)
+          DO UPDATE SET templatename = EXCLUDED.templatename, subject = EXCLUDED.subject, body = EXCLUDED.body
         `, [seedTenantId, t.code, t.channel, t.name, t.subject, t.body]);
       } catch (e: any) {
         console.error(`[Schema] Failed to seed template ${t.code}/${t.channel}:`, e.message);
