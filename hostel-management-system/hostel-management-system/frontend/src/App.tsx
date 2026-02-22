@@ -24,6 +24,7 @@ const HostelEditPage = lazy(() => import('./pages/HostelEditPage'));
 const PublicBookingPage = lazy(() => import('./pages/PublicBookingPage'));
 const BookingStatusPage = lazy(() => import('./pages/BookingStatusPage'));
 const PaymentCheckoutPage = lazy(() => import('./pages/PaymentCheckoutPage'));
+const ApprovalActionPage = lazy(() => import('./pages/ApprovalActionPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
 const BulkBookingsPage = lazy(() => import('./pages/BulkBookingsPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
@@ -189,6 +190,7 @@ const App: React.FC = () => {
               <Route path="/newbooking" element={<PublicBookingPage />} />
               <Route path="/booking-status" element={<BookingStatusPage />} />
               <Route path="/pay/:token" element={<PaymentCheckoutPage />} />
+              <Route path="/approve-booking/:token" element={<ApprovalActionPage />} />
               <Route
                 path="/login"
                 element={

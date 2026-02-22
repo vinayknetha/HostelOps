@@ -329,6 +329,263 @@ app.get('/api/test-booking-notification', async (req, res) => {
   }
 });
 
+// --- Token-based Approval Action endpoints (public, no auth required) ---
+
+app.get('/api/approval-action/:token', async (req, res) => {
+  try {
+    const { token } = req.params;
+    if (!token || token.length !== 64) {
+      return res.status(400).json({ error: 'Invalid token', code: 'token_not_found' });
+    }
+
+    const result = await pool.query(
+      `SELECT t.*, b.bookingnumber, b.checkindate, b.checkoutdate, b.purpose, b.currentapprovallevel,
+              b.status as bookingstatus,
+              g.firstname as guest_firstname, g.lastname as guest_lastname,
+              h.hostelname
+       FROM approvalactiontokens t
+       JOIN bookings b ON t.bookingid = b.bookingid
+       LEFT JOIN guests g ON b.guestid = g.guestid
+       LEFT JOIN bookingrooms br ON br.bookingid = b.bookingid
+       LEFT JOIN rooms r ON br.roomid = r.roomid
+       LEFT JOIN hostels h ON r.hostelid = h.hostelid
+       WHERE t.token = $1`,
+      [token]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Token not found', code: 'token_not_found' });
+    }
+
+    const row = result.rows[0];
+
+    if (row.used) {
+      return res.status(410).json({
+        error: 'This approval link has already been used',
+        code: 'token_used',
+        action: row.action,
+      });
+    }
+
+    if (new Date(row.expirydate) < new Date()) {
+      return res.status(410).json({ error: 'This approval link has expired', code: 'token_expired' });
+    }
+
+    res.json({
+      bookingNumber: row.bookingnumber,
+      guestName: `${row.guest_firstname || ''} ${row.guest_lastname || ''}`.trim(),
+      checkInDate: row.checkindate,
+      checkOutDate: row.checkoutdate,
+      purpose: row.purpose,
+      hostelName: row.hostelname,
+      currentLevel: row.currentapprovallevel,
+      approverName: row.approvername,
+      bookingStatus: row.bookingstatus,
+    });
+  } catch (error) {
+    console.error('Error fetching approval token details:', error);
+    res.status(500).json({ error: 'Failed to fetch approval details' });
+  }
+});
+
+app.post('/api/approval-action/:token', async (req, res) => {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const { token } = req.params;
+    const { action, comments } = req.body;
+
+    if (!token || token.length !== 64) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Invalid token', code: 'token_not_found' });
+    }
+
+    if (!action || !['approve', 'reject'].includes(action)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Invalid action. Must be "approve" or "reject".' });
+    }
+
+    // Lock the token row to prevent race conditions
+    const tokenResult = await client.query(
+      `SELECT * FROM approvalactiontokens WHERE token = $1 FOR UPDATE`,
+      [token]
+    );
+
+    if (tokenResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Token not found', code: 'token_not_found' });
+    }
+
+    const tokenRow = tokenResult.rows[0];
+
+    if (tokenRow.used) {
+      await client.query('ROLLBACK');
+      return res.status(410).json({ error: 'This approval link has already been used', code: 'token_used', action: tokenRow.action });
+    }
+
+    if (new Date(tokenRow.expirydate) < new Date()) {
+      await client.query('ROLLBACK');
+      return res.status(410).json({ error: 'This approval link has expired', code: 'token_expired' });
+    }
+
+    // Mark token as used
+    const actionLabel = action === 'approve' ? 'Approved' : 'Rejected';
+    await client.query(
+      `UPDATE approvalactiontokens SET used = true, action = $1, comments = $2 WHERE tokenid = $3`,
+      [actionLabel, comments || null, tokenRow.tokenid]
+    );
+
+    // Fetch booking
+    const bookingResult = await client.query('SELECT * FROM bookings WHERE bookingid = $1', [tokenRow.bookingid]);
+    if (bookingResult.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Booking not found' });
+    }
+
+    const booking = bookingResult.rows[0];
+    const currentLevel = booking.currentapprovallevel || 1;
+
+    // Get levelid
+    const levelResult = await client.query(
+      'SELECT levelid FROM approvallevels WHERE levelorder = $1 LIMIT 1',
+      [currentLevel]
+    );
+    const levelId = levelResult.rows[0]?.levelid;
+
+    if (action === 'approve') {
+      // Insert approval history
+      await client.query(`
+        INSERT INTO approvalhistory (approvalid, bookingid, levelid, levelorder, approveruserid, action, comments, actionat)
+        VALUES (gen_random_uuid(), $1, $2, $3, $4, 'Approved', $5, NOW())
+      `, [tokenRow.bookingid, levelId, currentLevel, tokenRow.approveruserid, comments || null]);
+
+      // Dynamic level progression
+      const maxLevelResult = await client.query(
+        `SELECT MAX(levelorder) as maxlevel FROM approvallevels WHERE approverroleid IS NOT NULL`
+      );
+      const maxLevel = maxLevelResult.rows[0]?.maxlevel || 3;
+
+      let newStatus = booking.status;
+      let newLevel: number;
+
+      if (currentLevel >= maxLevel) {
+        // Final approval — move to PaymentPending
+        newLevel = currentLevel;
+        newStatus = 'PaymentPending';
+
+        const crypto = require('crypto');
+        const paymentToken = crypto.randomBytes(32).toString('hex');
+        const paymentLink = `/pay/${paymentToken}`;
+
+        await client.query(`
+          UPDATE bookings SET paymentlink = $1, paymenttoken = $2, paymentlinkexpiry = NOW() + INTERVAL '48 hours'
+          WHERE bookingid = $3
+        `, [paymentLink, paymentToken, tokenRow.bookingid]);
+
+        // Send payment notification to guest
+        const guestResult = await client.query(
+          'SELECT g.email, g.phone, g.firstname, g.lastname FROM guests g WHERE g.guestid = $1',
+          [booking.guestid]
+        );
+        const guest = guestResult.rows[0];
+        if (guest) {
+          const tenantId = await getTenantId(pool);
+          const configRes = await client.query("SELECT configvalue FROM systemconfigurations WHERE configkey = 'institution_name'");
+          const institutionName = configRes.rows[0]?.configvalue || 'Guest House Management';
+          const origin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
+          const fullPaymentLink = origin ? `${origin}${paymentLink}` : paymentLink;
+
+          await client.query(`
+            INSERT INTO notifications (notificationid, tenantid, channel, recipientemail, subject, body, referencetype, referenceid, status, createdat)
+            VALUES (gen_random_uuid(), $1, 'Email', $2, $3, $4, 'Payment', $5, 'Pending', NOW())
+          `, [
+            tenantId, guest.email,
+            `Payment Required - Booking ${booking.bookingnumber}`,
+            `Dear ${guest.firstname || 'Guest'},\n\nYour booking ${booking.bookingnumber} has been approved!\n\nPlease complete your payment within 48 hours.\n\nTotal Amount: Rs. ${booking.totalamount}\n\nPayment Link: ${fullPaymentLink}\n\nBest regards,\n${institutionName}`,
+            tokenRow.bookingid
+          ]);
+        }
+      } else {
+        // Find next configured level
+        const nextLevelResult = await client.query(
+          `SELECT MIN(levelorder) as nextlevel FROM approvallevels WHERE levelorder > $1 AND approverroleid IS NOT NULL`,
+          [currentLevel]
+        );
+        newLevel = nextLevelResult.rows[0]?.nextlevel || currentLevel + 1;
+      }
+
+      await client.query(`
+        UPDATE bookings SET currentapprovallevel = $1, status = $2::varchar,
+          approvedat = CASE WHEN $2::varchar = 'PaymentPending' THEN NOW() ELSE approvedat END,
+          updatedat = NOW()
+        WHERE bookingid = $3
+      `, [newLevel, newStatus, tokenRow.bookingid]);
+
+      // Notify next-level approvers if not fully approved
+      if (newStatus !== 'PaymentPending') {
+        try {
+          const hostelResult = await client.query(
+            `SELECT r.hostelid FROM bookingrooms br JOIN rooms r ON br.roomid = r.roomid WHERE br.bookingid = $1 LIMIT 1`,
+            [tokenRow.bookingid]
+          );
+          const bkHostelId = hostelResult.rows[0]?.hostelid;
+          if (bkHostelId) {
+            const guestResult = await client.query(
+              'SELECT g.firstname, g.lastname, g.organization FROM guests g WHERE g.guestid = $1', [booking.guestid]
+            );
+            const guest = guestResult.rows[0];
+            const gName = guest ? `${guest.firstname || ''} ${guest.lastname || ''}`.trim() : '';
+            const origin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
+
+            await createNotificationsForBooking(
+              client, tokenRow.bookingid, booking.bookingnumber, bkHostelId,
+              gName, booking.purpose || '', booking.checkindate, booking.checkoutdate,
+              guest?.organization || '', origin, newLevel
+            );
+          }
+        } catch (notifErr) {
+          console.error('Non-fatal: failed to create next-level notifications from token action', notifErr);
+        }
+      }
+
+      await client.query('COMMIT');
+      res.json({
+        success: true,
+        action: 'Approved',
+        message: newStatus === 'PaymentPending'
+          ? 'Booking fully approved! Payment link sent to guest.'
+          : `Approved at level ${currentLevel}. Pending next level approval.`,
+        fullyApproved: newStatus === 'PaymentPending',
+      });
+    } else {
+      // Reject
+      await client.query(`
+        INSERT INTO approvalhistory (approvalid, bookingid, levelid, levelorder, approveruserid, action, comments, actionat)
+        VALUES (gen_random_uuid(), $1, $2, $3, $4, 'Rejected', $5, NOW())
+      `, [tokenRow.bookingid, levelId, currentLevel, tokenRow.approveruserid, comments || null]);
+
+      await client.query(`
+        UPDATE bookings SET status = 'Rejected', cancellationreason = $1, cancelledat = NOW(), updatedat = NOW()
+        WHERE bookingid = $2
+      `, [comments || 'Rejected during approval process', tokenRow.bookingid]);
+
+      await client.query('COMMIT');
+      res.json({
+        success: true,
+        action: 'Rejected',
+        message: 'Booking has been rejected.',
+      });
+    }
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Error processing approval action:', error);
+    res.status(500).json({ error: 'Failed to process approval action' });
+  } finally {
+    client.release();
+  }
+});
+
 app.use(authMiddleware);
 
 // Health check endpoint - responds immediately for deployment verification
@@ -533,6 +790,20 @@ async function ensureSchema() {
           updatedat TIMESTAMP,
           UNIQUE(userid, notificationtype, channel)
       );
+
+      CREATE TABLE IF NOT EXISTS approvalactiontokens (
+          tokenid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          token VARCHAR(64) NOT NULL UNIQUE,
+          bookingid UUID NOT NULL,
+          approveruserid UUID,
+          approvername VARCHAR(255),
+          approveremail VARCHAR(255),
+          expirydate TIMESTAMP NOT NULL,
+          used BOOLEAN DEFAULT false,
+          action VARCHAR(20),
+          comments TEXT,
+          createdat TIMESTAMP DEFAULT NOW()
+      );
     `);
 
     // Fix hostelwardens table if it was created with wrong schema
@@ -655,6 +926,10 @@ async function ensureSchema() {
         -- Add escalationhours to approvallevels if missing
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='approvallevels' AND column_name='escalationhours') THEN
           ALTER TABLE approvallevels ADD COLUMN escalationhours INTEGER DEFAULT 48;
+        END IF;
+        -- Add htmlbody to notifications for HTML email support
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='notifications' AND column_name='htmlbody') THEN
+          ALTER TABLE notifications ADD COLUMN htmlbody TEXT;
         END IF;
       END $$;
     `);
@@ -1094,10 +1369,10 @@ async function processPendingEmails() {
         LIMIT 10
         FOR UPDATE SKIP LOCKED
       )
-      RETURNING notificationid, recipientemail, subject, body
+      RETURNING notificationid, recipientemail, subject, body, htmlbody
     `);
     for (const row of result.rows) {
-      const sent = await sendEmail(row.recipientemail, row.subject || 'Notification', row.body);
+      const sent = await sendEmail(row.recipientemail, row.subject || 'Notification', row.body, row.htmlbody || undefined);
       await pool.query(
         `UPDATE notifications SET status = $1, updatedat = NOW(), sentat = CASE WHEN $1 = 'Sent' THEN NOW() ELSE sentat END WHERE notificationid = $2`,
         [sent ? 'Sent' : 'Failed', row.notificationid]
@@ -2879,6 +3154,56 @@ app.post('/api/bookings', async (req, res) => {
       guestDetails.organization || '',
       origin
     );
+
+    // Send token-based approval email to non-system inviting staff
+    if (invitedByEmail && resolvedInvitedByUserId === defaultUserId) {
+      try {
+        const crypto = require('crypto');
+        const approvalToken = crypto.randomBytes(32).toString('hex');
+        const inviterName = bookingDetails.invitedBy || '';
+        await client.query(`
+          INSERT INTO approvalactiontokens (token, bookingid, approveruserid, approvername, approveremail, expirydate)
+          VALUES ($1, $2, NULL, $3, $4, NOW() + INTERVAL '48 hours')
+        `, [approvalToken, bookingId, inviterName, invitedByEmail]);
+
+        const approveUrl = origin ? `${origin}/approve-booking/${approvalToken}?action=approve` : `/approve-booking/${approvalToken}?action=approve`;
+        const rejectUrl = origin ? `${origin}/approve-booking/${approvalToken}?action=reject` : `/approve-booking/${approvalToken}?action=reject`;
+
+        const hostelNameRes = await client.query('SELECT hostelname FROM hostels WHERE hostelid = $1', [hostelId]);
+        const hostelNameVal = hostelNameRes.rows[0]?.hostelname || '';
+        const configRes = await client.query('SELECT configkey, configvalue FROM systemconfigurations');
+        const cfgs: Record<string, string> = {};
+        for (const r of configRes.rows) cfgs[r.configkey] = r.configvalue || '';
+        const instName = cfgs['institution_name'] || 'Guest House Management';
+
+        const htmlBody = generateApprovalEmailHTML(approveUrl, rejectUrl, {
+          bookingNumber: returnedBookingNumber, guestName: bkGuestName,
+          checkInDate, checkOutDate,
+          purpose: bookingDetails.purpose || 'Not specified',
+          organization: guestDetails.organization || 'Not specified',
+          hostelName: hostelNameVal, approverName: inviterName,
+        }, instName);
+
+        const tenId = await getTenantId(pool);
+        await client.query(`
+          INSERT INTO notifications (
+            notificationid, tenantid, channel, recipientemail,
+            subject, body, htmlbody, referencetype, referenceid, status, createdat
+          ) VALUES (
+            gen_random_uuid(), $1, 'Email', $2,
+            $3, $4, $5, 'Booking', $6, 'Pending', NOW()
+          )
+        `, [
+          tenId, invitedByEmail,
+          `Approval Required - Booking ${returnedBookingNumber}`,
+          `A new booking ${returnedBookingNumber} for ${bkGuestName} requires your approval. Please click the link in the HTML version of this email to approve or reject.`,
+          htmlBody, bookingId
+        ]);
+        console.log(`[ApprovalToken] Queued token-based approval email to non-system inviter: ${invitedByEmail}`);
+      } catch (tokenErr) {
+        console.error('Non-fatal: failed to send token-based approval email to inviter', tokenErr);
+      }
+    }
 
     await client.query('COMMIT');
 
@@ -5144,6 +5469,55 @@ app.post('/api/bookings/public', async (req, res) => {
       console.error('Non-fatal: failed to create notifications for public booking', notifErr);
     }
 
+    // Send token-based approval email to non-system inviting staff (public booking)
+    if (invitedByEmail && resolvedInvitedByUserId === bookedByUserId) {
+      try {
+        const crypto = require('crypto');
+        const approvalToken = crypto.randomBytes(32).toString('hex');
+        const inviterName = bookingDetails?.invitedBy || invitedBy || '';
+        await pool.query(`
+          INSERT INTO approvalactiontokens (token, bookingid, approveruserid, approvername, approveremail, expirydate)
+          VALUES ($1, $2, NULL, $3, $4, NOW() + INTERVAL '48 hours')
+        `, [approvalToken, b.bookingid, inviterName, invitedByEmail]);
+
+        const approveUrl = publicOrigin ? `${publicOrigin}/approve-booking/${approvalToken}?action=approve` : `/approve-booking/${approvalToken}?action=approve`;
+        const rejectUrl = publicOrigin ? `${publicOrigin}/approve-booking/${approvalToken}?action=reject` : `/approve-booking/${approvalToken}?action=reject`;
+
+        const hostelNameRes = await pool.query('SELECT hostelname FROM hostels WHERE hostelid = $1', [hostelId]);
+        const hostelNameVal = hostelNameRes.rows[0]?.hostelname || '';
+        const configRes = await pool.query('SELECT configkey, configvalue FROM systemconfigurations');
+        const cfgs: Record<string, string> = {};
+        for (const r of configRes.rows) cfgs[r.configkey] = r.configvalue || '';
+        const instName = cfgs['institution_name'] || 'Guest House Management';
+
+        const htmlBody = generateApprovalEmailHTML(approveUrl, rejectUrl, {
+          bookingNumber: b.bookingnumber, guestName: guestName || '',
+          checkInDate, checkOutDate,
+          purpose: purpose || 'Not specified',
+          organization: guestDetails?.organization || 'Not specified',
+          hostelName: hostelNameVal, approverName: inviterName,
+        }, instName);
+
+        await pool.query(`
+          INSERT INTO notifications (
+            notificationid, tenantid, channel, recipientemail,
+            subject, body, htmlbody, referencetype, referenceid, status, createdat
+          ) VALUES (
+            gen_random_uuid(), $1, 'Email', $2,
+            $3, $4, $5, 'Booking', $6, 'Pending', NOW()
+          )
+        `, [
+          tenantId, invitedByEmail,
+          `Approval Required - Booking ${b.bookingnumber}`,
+          `A new booking ${b.bookingnumber} for ${guestName || ''} requires your approval. Please click the link in the HTML version of this email to approve or reject.`,
+          htmlBody, b.bookingid
+        ]);
+        console.log(`[ApprovalToken] Queued token-based approval email to non-system inviter (public): ${invitedByEmail}`);
+      } catch (tokenErr) {
+        console.error('Non-fatal: failed to send token-based approval email to inviter (public)', tokenErr);
+      }
+    }
+
     // Guest confirmation + Admin FYI (non-critical)
     const pubNotifVars = {
       BookingNumber: b.bookingnumber,
@@ -6026,6 +6400,85 @@ async function sendAdminFYINotification(
   }
 }
 
+function generateApprovalEmailHTML(
+  approveUrl: string,
+  rejectUrl: string,
+  bookingDetails: {
+    bookingNumber: string;
+    guestName: string;
+    checkInDate: string;
+    checkOutDate: string;
+    purpose: string;
+    organization: string;
+    hostelName?: string;
+    approverName?: string;
+  },
+  institutionName: string
+): string {
+  const formatDate = (d: string) => d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  return `<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head>
+<body style="margin:0;padding:0;background-color:#f1f5f9;font-family:Arial,Helvetica,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f1f5f9;padding:24px 0;">
+<tr><td align="center">
+<table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 4px 6px rgba(0,0,0,0.07);">
+  <!-- Header -->
+  <tr><td style="background:linear-gradient(135deg,#0f172a,#1e293b);padding:28px 32px;text-align:center;">
+    <h1 style="margin:0;color:#fbbf24;font-size:22px;font-weight:700;">${institutionName}</h1>
+    <p style="margin:6px 0 0;color:#94a3b8;font-size:13px;">Booking Approval Required</p>
+  </td></tr>
+  <!-- Greeting -->
+  <tr><td style="padding:28px 32px 16px;">
+    ${bookingDetails.approverName ? `<p style="margin:0 0 16px;color:#334155;font-size:15px;">Dear <strong>${bookingDetails.approverName}</strong>,</p>` : ''}
+    <p style="margin:0;color:#475569;font-size:14px;line-height:1.6;">A new booking requires your approval. Please review the details below.</p>
+  </td></tr>
+  <!-- Booking Summary -->
+  <tr><td style="padding:0 32px 24px;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;overflow:hidden;">
+      <tr><td style="padding:12px 16px;border-bottom:1px solid #e2e8f0;"><span style="color:#64748b;font-size:12px;text-transform:uppercase;">Booking #</span><br><strong style="color:#0f172a;font-size:15px;">${bookingDetails.bookingNumber}</strong></td></tr>
+      <tr><td style="padding:12px 16px;border-bottom:1px solid #e2e8f0;"><span style="color:#64748b;font-size:12px;text-transform:uppercase;">Guest Name</span><br><strong style="color:#0f172a;font-size:14px;">${bookingDetails.guestName}</strong></td></tr>
+      <tr><td style="padding:12px 16px;border-bottom:1px solid #e2e8f0;">
+        <table width="100%" cellpadding="0" cellspacing="0">
+          <tr>
+            <td width="50%"><span style="color:#64748b;font-size:12px;text-transform:uppercase;">Check-in</span><br><strong style="color:#0f172a;font-size:14px;">${formatDate(bookingDetails.checkInDate)}</strong></td>
+            <td width="50%"><span style="color:#64748b;font-size:12px;text-transform:uppercase;">Check-out</span><br><strong style="color:#0f172a;font-size:14px;">${formatDate(bookingDetails.checkOutDate)}</strong></td>
+          </tr>
+        </table>
+      </td></tr>
+      <tr><td style="padding:12px 16px;border-bottom:1px solid #e2e8f0;"><span style="color:#64748b;font-size:12px;text-transform:uppercase;">Purpose</span><br><strong style="color:#0f172a;font-size:14px;">${bookingDetails.purpose || 'Not specified'}</strong></td></tr>
+      <tr><td style="padding:12px 16px;border-bottom:1px solid #e2e8f0;"><span style="color:#64748b;font-size:12px;text-transform:uppercase;">Organization</span><br><strong style="color:#0f172a;font-size:14px;">${bookingDetails.organization || 'Not specified'}</strong></td></tr>
+      ${bookingDetails.hostelName ? `<tr><td style="padding:12px 16px;"><span style="color:#64748b;font-size:12px;text-transform:uppercase;">Hostel</span><br><strong style="color:#0f172a;font-size:14px;">${bookingDetails.hostelName}</strong></td></tr>` : ''}
+    </table>
+  </td></tr>
+  <!-- Action Buttons -->
+  <tr><td style="padding:0 32px 28px;">
+    <table width="100%" cellpadding="0" cellspacing="0">
+      <tr>
+        <td width="48%" align="center" style="padding-right:8px;">
+          <table cellpadding="0" cellspacing="0" style="width:100%;"><tr><td align="center" style="background:#16a34a;border-radius:8px;padding:14px 24px;">
+            <a href="${approveUrl}" style="color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;display:block;">Approve</a>
+          </td></tr></table>
+        </td>
+        <td width="48%" align="center" style="padding-left:8px;">
+          <table cellpadding="0" cellspacing="0" style="width:100%;"><tr><td align="center" style="background:#dc2626;border-radius:8px;padding:14px 24px;">
+            <a href="${rejectUrl}" style="color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;display:block;">Reject</a>
+          </td></tr></table>
+        </td>
+      </tr>
+    </table>
+  </td></tr>
+  <!-- Footer -->
+  <tr><td style="background:#f8fafc;padding:20px 32px;border-top:1px solid #e2e8f0;text-align:center;">
+    <p style="margin:0;color:#94a3b8;font-size:12px;">${institutionName} &bull; Guest House Management System</p>
+  </td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>`;
+}
+
 async function createNotificationsForBooking(client: any, bookingId: string, bookingNumber: string, hostelId: number, guestName: string, purpose: string = '', checkInDate: string = '', checkOutDate: string = '', organization: string = '', baseUrl: string = '', approvalLevel: number = 1) {
   try {
     const tenantId = await getTenantId(pool);
@@ -6115,6 +6568,11 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       BookingStatusUrl: baseUrl ? `${baseUrl}/booking-status?ref=${bookingNumber}` : '',
     };
 
+    // Fetch hostel name and institution name for HTML email
+    const hostelNameResult = await client.query('SELECT hostelname FROM hostels WHERE hostelid = $1', [hostelId]);
+    const hostelName = hostelNameResult.rows[0]?.hostelname || '';
+    const institutionName = configs['institution_name'] || 'Guest House Management';
+
     for (const user of usersResult.rows) {
       let subject = template?.subject || 'Approval Required - Booking {{BookingNumber}}';
       let body = template?.body || 'A new booking {{BookingNumber}} for {{GuestName}} requires your approval.';
@@ -6145,17 +6603,26 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       // SSE broadcast for real-time bell update
       broadcastToUser(user.userid, 'notification', { type: 'approval_required', bookingId, subject, body });
 
-      // Queue email notification if user has it enabled
+      // Queue email notification with HTML approval buttons if user has it enabled
       if (user.email && await isChannelEnabledForUser(user.userid, 'APPROVAL_REQUIRED', 'Email')) {
+        // System users get web app links (require login)
+        const approveUrl = baseUrl ? `${baseUrl}/bookings?approve=${bookingId}` : `/bookings?approve=${bookingId}`;
+        const rejectUrl = baseUrl ? `${baseUrl}/bookings?reject=${bookingId}` : `/bookings?reject=${bookingId}`;
+        const htmlBody = generateApprovalEmailHTML(approveUrl, rejectUrl, {
+          bookingNumber, guestName, checkInDate, checkOutDate,
+          purpose: purpose || 'Not specified', organization: organization || 'Not specified',
+          hostelName, approverName,
+        }, institutionName);
+
         await client.query(`
           INSERT INTO notifications (
             notificationid, tenantid, channel, recipientuserid, recipientemail,
-            subject, body, referencetype, referenceid, status, createdat
+            subject, body, htmlbody, referencetype, referenceid, status, createdat
           ) VALUES (
             gen_random_uuid(), $1, 'Email', $2, $3,
-            $4, $5, 'Booking', $6, 'Pending', NOW()
+            $4, $5, $6, 'Booking', $7, 'Pending', NOW()
           )
-        `, [tenantId, user.userid, user.email, subject, body, bookingId]);
+        `, [tenantId, user.userid, user.email, subject, body, htmlBody, bookingId]);
       }
 
       // Queue SMS notification if user has it enabled and has a phone number
