@@ -1478,11 +1478,17 @@ async function processPendingEmails() {
         LIMIT 10
         FOR UPDATE SKIP LOCKED
       )
-      RETURNING notificationid, recipientemail, subject, body, htmlbody
+      RETURNING notificationid, recipientemail, subject, body
     `);
     for (const row of result.rows) {
       try {
-        const sent = await sendEmail(row.recipientemail, row.subject || 'Notification', row.body, row.htmlbody || undefined);
+        // Fetch htmlbody separately — column may not exist on older schemas
+        let htmlBody: string | undefined;
+        try {
+          const hb = await pool.query('SELECT htmlbody FROM notifications WHERE notificationid = $1', [row.notificationid]);
+          htmlBody = hb.rows[0]?.htmlbody || undefined;
+        } catch { /* column missing — skip HTML */ }
+        const sent = await sendEmail(row.recipientemail, row.subject || 'Notification', row.body, htmlBody);
         await pool.query(
           `UPDATE notifications SET status = $1, updatedat = NOW(), sentat = CASE WHEN $1 = 'Sent' THEN NOW() ELSE sentat END WHERE notificationid = $2`,
           [sent ? 'Sent' : 'Failed', row.notificationid]
