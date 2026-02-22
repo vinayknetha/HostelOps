@@ -153,7 +153,7 @@ app.get('/api/test-booking-notification', async (req, res) => {
     if (!recipientEmail) {
       return res.json({
         usage: '/api/test-booking-notification?email=you@example.com',
-        templates: ['APPROVAL_REQUIRED', 'BOOKING_PENDING', 'BOOKING_RECEIVED', 'BOOKING_CONFIRMED'],
+        templates: ['APPROVAL_REQUIRED', 'APPROVAL_REQUIRED_1', 'APPROVAL_REQUIRED_2', 'BOOKING_PENDING', 'BOOKING_RECEIVED', 'BOOKING_CONFIRMED'],
         options: 'Add &template=BOOKING_PENDING to test a single template',
         description: 'Queues all notification templates with sample data. Emails sent within 60s by background processor.',
       });
@@ -243,6 +243,8 @@ app.get('/api/test-booking-notification', async (req, res) => {
       Amount: Number(totalAmount).toLocaleString('en-IN'),
       PaymentRef: 'PAY-20260222-TEST',
       PaymentDate: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+      ApprovalLevel: '1',
+      ApproverRoleName: 'Inviting Staff',
     };
 
     // Ensure all templates exist (in case ensureSchema() seeding failed)
@@ -272,11 +274,21 @@ app.get('/api/test-booking-notification', async (req, res) => {
     // All templates to test
     const templateCodes = filterTemplate
       ? [filterTemplate]
-      : ['APPROVAL_REQUIRED', 'BOOKING_PENDING', 'BOOKING_RECEIVED', 'BOOKING_CONFIRMED'];
+      : ['APPROVAL_REQUIRED', 'APPROVAL_REQUIRED_1', 'APPROVAL_REQUIRED_2', 'BOOKING_PENDING', 'BOOKING_RECEIVED', 'BOOKING_CONFIRMED'];
 
     const queued: any[] = [];
 
     for (const code of templateCodes) {
+      // Set level-specific sampleVars for APPROVAL_REQUIRED_N templates
+      const levelMatch = code.match(/^APPROVAL_REQUIRED_(\d+)$/);
+      const codeVars = { ...sampleVars };
+      if (levelMatch) {
+        const lvl = parseInt(levelMatch[1], 10);
+        const levelNames: Record<number, string> = { 1: 'Inviting Staff', 2: 'Hostel Administration' };
+        codeVars.ApprovalLevel = String(lvl);
+        codeVars.ApproverRoleName = levelNames[lvl] || `Level ${lvl}`;
+      }
+
       // Fetch Email template
       const emailTmpl = await pool.query(
         "SELECT templateid, subject, body FROM notificationtemplates WHERE templatecode = $1 AND channel = 'Email' AND isactive = true LIMIT 1",
@@ -284,13 +296,34 @@ app.get('/api/test-booking-notification', async (req, res) => {
       );
       if (emailTmpl.rows.length > 0) {
         const tmpl = emailTmpl.rows[0];
-        const subject = replaceTemplateVars(tmpl.subject || `${code} - ${booking.bookingnumber}`, sampleVars, configs);
-        const body = replaceTemplateVars(tmpl.body || `Template ${code} test.`, sampleVars, configs);
+        const subject = replaceTemplateVars(tmpl.subject || `${code} - ${booking.bookingnumber}`, codeVars, configs);
+        const body = replaceTemplateVars(tmpl.body || `Template ${code} test.`, codeVars, configs);
+
+        // Generate HTML email with approval buttons for all APPROVAL_REQUIRED* templates
+        let htmlBody: string | null = null;
+        if (code.startsWith('APPROVAL_REQUIRED')) {
+          const approveUrl = `${baseUrl}/bookings?approve=${booking.bookingid}`;
+          const rejectUrl = `${baseUrl}/bookings?reject=${booking.bookingid}`;
+          const lvl = levelMatch ? parseInt(levelMatch[1], 10) : 0;
+          const levelNames: Record<number, string> = { 1: 'Inviting Staff', 2: 'Hostel Administration' };
+          const approvalLevelName = lvl ? `${levelNames[lvl] || `Level ${lvl}`} (Level ${lvl})` : undefined;
+          htmlBody = generateApprovalEmailHTML(approveUrl, rejectUrl, {
+            bookingNumber: booking.bookingnumber,
+            guestName: 'Sample Guest',
+            checkInDate: checkInStr,
+            checkOutDate: checkOutStr,
+            purpose: 'Conference on Advanced Computing',
+            organization: 'Indian Institute of Technology',
+            hostelName: room.hostelname || 'Guest House',
+            approverName: codeVars.ApproverName,
+          }, configs['institution_name'] || 'Guest House Management', approvalLevelName);
+        }
+
         await pool.query(`
-          INSERT INTO notifications (notificationid, tenantid, channel, recipientemail, subject, body, referencetype, referenceid, status, createdat)
-          VALUES (gen_random_uuid(), $1, 'Email', $2, $3, $4, 'Booking', $5, 'Pending', NOW())
-        `, [tenantId, recipientEmail, subject, body, booking.bookingid]);
-        queued.push({ template: code, channel: 'Email', subject });
+          INSERT INTO notifications (notificationid, tenantid, channel, recipientemail, subject, body, htmlbody, referencetype, referenceid, status, createdat)
+          VALUES (gen_random_uuid(), $1, 'Email', $2, $3, $4, $5, 'Booking', $6, 'Pending', NOW())
+        `, [tenantId, recipientEmail, subject, body, htmlBody, booking.bookingid]);
+        queued.push({ template: code, channel: 'Email', subject, hasHtml: !!htmlBody });
       }
 
       // Fetch SMS template
@@ -299,7 +332,7 @@ app.get('/api/test-booking-notification', async (req, res) => {
         [code]
       );
       if (smsTmpl.rows.length > 0) {
-        const smsBody = replaceTemplateVars(smsTmpl.rows[0].body, sampleVars, configs);
+        const smsBody = replaceTemplateVars(smsTmpl.rows[0].body, codeVars, configs);
         await pool.query(`
           INSERT INTO notifications (notificationid, tenantid, channel, recipientphone, body, referencetype, referenceid, status, createdat)
           VALUES (gen_random_uuid(), $1, 'SMS', '+910000000000', $2, 'Booking', $3, 'Pending', NOW())
