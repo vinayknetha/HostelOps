@@ -6707,7 +6707,8 @@ async function createNotificationsForBooking(client: any, bookingId: string, boo
       const roleCode = levelResult.rows[0].rolecode;
 
       // For hostel-specific roles, also filter by hostelid
-      const hostelSpecificRoles = ['HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'];
+      // Note: HOSTEL_ADMIN is system-wide (hostelId is null), so exclude it here
+      const hostelSpecificRoles = ['WARDEN', 'CARETAKER'];
 
       if (hostelSpecificRoles.includes(roleCode)) {
         usersResult = await client.query(`
