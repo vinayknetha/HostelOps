@@ -5,6 +5,7 @@ import {
 } from '../../components/ui';
 import toast from 'react-hot-toast';
 import { authFetch } from '../../utils/authFetch';
+import { RichTextEditor } from '../../components/ui/RichTextEditor';
 
 // ---- Types ----
 interface LandingPageConfig {
@@ -1098,12 +1099,11 @@ const WelcomeMessageTab: React.FC<{
       {/* Content */}
       <div>
         <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Content</label>
-        <textarea
-          className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm min-h-[120px] resize-y"
+        <RichTextEditor
           value={wm.content || ''}
-          onChange={e => update({ content: e.target.value })}
+          onChange={(value) => update({ content: value })}
           placeholder="Enter your welcome message here..."
-          rows={6}
+          minHeight="150px"
         />
       </div>
 
@@ -1124,30 +1124,46 @@ const WelcomeMessageTab: React.FC<{
         <h3 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 mb-3">Preview</h3>
         <div className="border border-neutral-200 dark:border-neutral-700 rounded-xl overflow-hidden">
           <div className="bg-black/60 p-6 flex items-center justify-center">
-            <div className={`bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-sm w-full ${images['welcome/photo'] ? 'p-6' : 'px-6 pt-8 pb-6'}`}>
-              {images['welcome/photo'] && (
-                <div className="flex justify-center mb-4">
-                  <div className="w-20 h-20 rounded-full overflow-hidden ring-4 ring-amber-400/30">
-                    <img src={images['welcome/photo']} alt="Preview" className="w-full h-full object-cover" />
+            <div className={`bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-xl w-full ${images['welcome/photo'] ? 'p-5' : 'px-5 pt-7 pb-5'}`}>
+              {images['welcome/photo'] ? (
+                <div className="flex flex-row gap-5 items-center">
+                  <div className="flex-shrink-0">
+                    <div className="w-24 h-24 rounded-xl overflow-hidden ring-4 ring-amber-400/30">
+                      <img src={images['welcome/photo']} alt="Preview" className="w-full h-full object-cover" />
+                    </div>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    {wm.title && (
+                      <h4 className="text-base font-bold text-slate-900 dark:text-white mb-2">{wm.title}</h4>
+                    )}
+                    {wm.content && (
+                      <div className="text-slate-600 dark:text-slate-300 leading-relaxed line-clamp-4 prose prose-xs dark:prose-invert max-w-none text-xs" dangerouslySetInnerHTML={{ __html: wm.content }} />
+                    )}
+                    <div className="mt-3">
+                      <span className="px-5 py-1 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-semibold rounded-lg">
+                        Got it
+                      </span>
+                    </div>
                   </div>
                 </div>
+              ) : (
+                <>
+                  <div className="flex justify-center mb-4">
+                    <div className="w-10 h-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400" />
+                  </div>
+                  {wm.title && (
+                    <h4 className="text-lg font-bold text-slate-900 dark:text-white text-center mb-3">{wm.title}</h4>
+                  )}
+                  {wm.content && (
+                    <div className="text-slate-600 dark:text-slate-300 leading-relaxed text-center line-clamp-6 prose prose-xs dark:prose-invert max-w-none text-sm" dangerouslySetInnerHTML={{ __html: wm.content }} />
+                  )}
+                  <div className="mt-4 flex justify-center">
+                    <span className="px-6 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-semibold rounded-lg">
+                      Got it
+                    </span>
+                  </div>
+                </>
               )}
-              {!images['welcome/photo'] && (
-                <div className="flex justify-center mb-4">
-                  <div className="w-10 h-0.5 rounded-full bg-gradient-to-r from-amber-400 to-orange-400" />
-                </div>
-              )}
-              {wm.title && (
-                <h4 className="text-lg font-bold text-slate-900 dark:text-white text-center mb-3">{wm.title}</h4>
-              )}
-              {wm.content && (
-                <p className={`text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line text-center line-clamp-6 ${images['welcome/photo'] ? 'text-xs' : 'text-sm'}`}>{wm.content}</p>
-              )}
-              <div className="mt-4 flex justify-center">
-                <span className="px-6 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white text-xs font-semibold rounded-lg">
-                  Got it
-                </span>
-              </div>
             </div>
           </div>
         </div>

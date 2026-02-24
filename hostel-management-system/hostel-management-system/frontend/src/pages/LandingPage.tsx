@@ -1817,7 +1817,7 @@ const WelcomeMessageModal: React.FC<{ config?: LandingPageConfig['welcomeMessage
       />
       {/* Modal */}
       <div
-        className="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-lg w-full max-h-[85vh] overflow-y-auto animate-modalSlideUp"
+        className="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-3xl w-full max-h-[85vh] overflow-y-auto animate-modalSlideUp"
         onClick={e => e.stopPropagation()}
       >
         {/* Close button */}
@@ -1831,46 +1831,65 @@ const WelcomeMessageModal: React.FC<{ config?: LandingPageConfig['welcomeMessage
           </svg>
         </button>
 
-        <div className={photoUrl ? 'p-8' : 'px-8 pt-12 pb-8'}>
-          {/* Chairman photo */}
-          {photoUrl && (
-            <div className="flex justify-center mb-6">
-              <div className="w-28 h-28 rounded-full overflow-hidden ring-4 ring-amber-400/30 shadow-lg">
-                <img src={photoUrl} alt="Chairman" className="w-full h-full object-cover" />
+        <div className="p-8">
+          {photoUrl ? (
+            <div className="flex flex-col sm:flex-row gap-8 items-center">
+              {/* Photo — left side */}
+              <div className="flex-shrink-0">
+                <div className="w-40 h-40 sm:w-48 sm:h-48 rounded-2xl overflow-hidden ring-4 ring-amber-400/30 shadow-lg">
+                  <img src={photoUrl} alt="Chairman" className="w-full h-full object-cover" />
+                </div>
+              </div>
+
+              {/* Content — right side */}
+              <div className="flex-1 min-w-0">
+                {config.title && (
+                  <h2 className="text-2xl font-bold text-slate-900 dark:text-white mb-4">
+                    {config.title}
+                  </h2>
+                )}
+                {config.content && (
+                  <div
+                    className="text-slate-600 dark:text-slate-300 leading-relaxed prose prose-sm dark:prose-invert max-w-none text-sm"
+                    dangerouslySetInnerHTML={{ __html: config.content }}
+                  />
+                )}
+                <div className="mt-6">
+                  <button
+                    onClick={dismiss}
+                    className="px-8 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold rounded-xl hover:from-amber-600 hover:to-orange-600 transition-all shadow-lg shadow-amber-500/25"
+                  >
+                    Got it
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="pt-4">
+              <div className="flex justify-center mb-5">
+                <div className="w-12 h-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-400" />
+              </div>
+              {config.title && (
+                <h2 className="text-2xl font-bold text-slate-900 dark:text-white text-center mb-3">
+                  {config.title}
+                </h2>
+              )}
+              {config.content && (
+                <div
+                  className="text-slate-600 dark:text-slate-300 leading-relaxed text-center prose prose-sm dark:prose-invert max-w-none text-base"
+                  dangerouslySetInnerHTML={{ __html: config.content }}
+                />
+              )}
+              <div className="mt-8 flex justify-center">
+                <button
+                  onClick={dismiss}
+                  className="px-8 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold rounded-xl hover:from-amber-600 hover:to-orange-600 transition-all shadow-lg shadow-amber-500/25"
+                >
+                  Got it
+                </button>
               </div>
             </div>
           )}
-
-          {/* Decorative accent when no photo */}
-          {!photoUrl && (
-            <div className="flex justify-center mb-5">
-              <div className="w-12 h-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-400" />
-            </div>
-          )}
-
-          {/* Title */}
-          {config.title && (
-            <h2 className={`font-bold text-slate-900 dark:text-white text-center ${photoUrl ? 'text-2xl mb-4' : 'text-2xl mb-3'}`}>
-              {config.title}
-            </h2>
-          )}
-
-          {/* Content */}
-          {config.content && (
-            <div className={`text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-line text-center ${photoUrl ? 'text-sm' : 'text-base'}`}>
-              {config.content}
-            </div>
-          )}
-
-          {/* Dismiss button */}
-          <div className="mt-8 flex justify-center">
-            <button
-              onClick={dismiss}
-              className="px-8 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-semibold rounded-xl hover:from-amber-600 hover:to-orange-600 transition-all shadow-lg shadow-amber-500/25"
-            >
-              Got it
-            </button>
-          </div>
         </div>
       </div>
 
