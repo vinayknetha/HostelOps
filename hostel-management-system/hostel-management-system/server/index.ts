@@ -1601,7 +1601,8 @@ async function checkApprovalEscalations() {
       if (levelResult.rows.length === 0) continue;
       const { approverroleid, rolecode } = levelResult.rows[0];
 
-      const hostelSpecificRoles = ['HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'];
+      // HOSTEL_ADMIN is system-wide (hostelid=NULL), not hostel-specific
+      const hostelSpecificRoles = ['WARDEN', 'CARETAKER'];
       let approversResult;
       // Get hostelId for hostel-specific roles
       const hostelResult = await pool.query(
@@ -6497,7 +6498,8 @@ async function sendAdminFYINotification(
     const { approverroleid, rolecode } = maxLevelResult.rows[0];
 
     // Find users with that role for this hostel
-    const hostelSpecificRoles = ['HOSTEL_ADMIN', 'WARDEN', 'CARETAKER'];
+    // HOSTEL_ADMIN is system-wide (hostelid=NULL), not hostel-specific
+    const hostelSpecificRoles = ['WARDEN', 'CARETAKER'];
     let adminUsers;
     if (hostelSpecificRoles.includes(rolecode)) {
       adminUsers = await db.query(
