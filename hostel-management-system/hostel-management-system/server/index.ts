@@ -639,6 +639,11 @@ const pool = new Pool({
   max: 10,
 });
 
+// Prevent idle connection drops from Neon from crashing the process
+pool.on('error', (err) => {
+  console.error('[Pool] Idle client error (will reconnect):', err.message);
+});
+
 registerObjectStorageRoutes(app);
 
 // =====================================================
