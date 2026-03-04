@@ -69,7 +69,6 @@ flowchart TD
 ```mermaid
 flowchart LR
     subgraph ROLES["System Roles"]
-        R2["TENANT_ADMIN"]
         R3["HOSTEL_ADMIN"]
         R4["WARDEN"]
         R5["CARETAKER"]
@@ -103,7 +102,6 @@ flowchart LR
     R4 --> A2
 
     R3 --> A3
-    R2 --> A3
 
     R3 --> A5
 
@@ -155,7 +153,6 @@ flowchart LR
 
 | Role | Can Create Booking | Approves At Level | Receives FYI | Receives Events | Receives Escalation |
 |---|---|---|---|---|---|
-| TENANT_ADMIN | Yes | Any | Yes (highest) | No | Yes |
 | HOSTEL_ADMIN | Yes | 2+ (system-wide) | Yes (highest) | Yes | Yes |
 | WARDEN | No (staff-only) | 1-2 (hostel-specific) | No | Yes (hostel) | Yes |
 | CARETAKER | No (staff-only) | 1-2 (hostel-specific) | No | Yes (hostel) | Yes |

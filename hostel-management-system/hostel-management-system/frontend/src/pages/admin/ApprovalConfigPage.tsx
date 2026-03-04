@@ -66,7 +66,6 @@ flowchart TD
 const ROLES_ACTIONS_CHART = `
 flowchart LR
     subgraph ROLES["System Roles"]
-        R2["TENANT_ADMIN"]
         R3["HOSTEL_ADMIN"]
         R4["WARDEN"]
         R5["CARETAKER"]
@@ -90,7 +89,6 @@ flowchart LR
     R6 --> A2
     R4 --> A2
     R3 --> A3
-    R2 --> A3
     R3 --> A5
     R7 --> A6
     R4 --> A7
