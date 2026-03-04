@@ -3,8 +3,139 @@ import { motion } from 'framer-motion';
 import {
   Card, CardContent, CardHeader, PageHeader, Button, Icons
 } from '../../components/ui';
+import MermaidDiagram from '../../components/ui/MermaidDiagram';
 import { authFetch } from '../../utils/authFetch';
 import toast from 'react-hot-toast';
+
+// ─── Mermaid Diagram Definitions ──────────────────────────────────
+const BOOKING_LIFECYCLE_CHART = `
+flowchart TD
+    subgraph CREATION["STAGE 1: Booking Created"]
+        A[Guest/Staff submits booking] --> B{Booking saved\\nstatus = Pending\\nlevel = 1}
+        B --> C1["Email 1: BOOKING_PENDING\\nTo: Guest\\nChannel: Email + SMS"]
+        B --> C2["Email 2: BOOKING_RECEIVED\\nTo: Highest-level Admin FYI\\nChannel: InApp + Email + SMS"]
+        B --> C3["Email 3: APPROVAL_REQUIRED_1\\nTo: Level 1 Approvers\\nChannel: InApp + Email + SMS"]
+        B --> C4{invitedByEmail provided\\nAND not a system user?}
+        C4 -->|Yes| C5["Email 4: Token Approval Email\\nTo: External inviting staff\\nChannel: Email only"]
+        C4 -->|No| C6["Skipped"]
+    end
+
+    subgraph LEVEL1["STAGE 2: Level 1 Approval"]
+        D{Level 1 Approver\\ntakes action}
+        D -->|Approve| E{More levels\\nconfigured?}
+        D -->|Reject| F["Rejected\\nNO EMAIL SENT ⚠"]
+        E -->|Yes| G["Email 5: APPROVAL_REQUIRED_2\\nTo: Level 2 Approvers"]
+        E -->|No| H[Final Approval]
+    end
+
+    subgraph LEVEL2["STAGE 3: Level 2 Approval"]
+        I{Level 2 Approver\\ntakes action}
+        I -->|Approve| J{More levels?}
+        I -->|Reject| K["Rejected\\nNO EMAIL SENT ⚠"]
+        J -->|Yes| L["APPROVAL_REQUIRED_N\\nTo: Next level"]
+        J -->|No| M[Final Approval]
+    end
+
+    subgraph PAYMENT["STAGE 4: Payment"]
+        M --> N["PaymentPending\\n48h token generated"]
+        N --> O["Email 6: Payment Required\\nTo: Guest\\nIncludes: Payment link"]
+    end
+
+    subgraph CONFIRMED["STAGE 5: Confirmed"]
+        P[Guest pays via Razorpay] --> Q["Confirmed"]
+        Q --> R["Email 7: BOOKING_CONFIRMED\\nTo: Guest"]
+        Q --> S["Event: PaymentCompleted\\nTo: Hostel Staff"]
+    end
+
+    subgraph CHECKIN["STAGE 6: Check-in / Check-out"]
+        T["Check-in"] --> U["Event → Hostel Staff"]
+        V["Check-out"] --> W["Event → Hostel Staff"]
+    end
+
+    subgraph ESCALATION["Background: Escalation"]
+        X{Stale beyond\\nescalation hours?} -->|Yes| Y["Escalation Notification\\nTo: Current-level approvers"]
+    end
+
+    CREATION --> LEVEL1
+    LEVEL1 --> LEVEL2
+    LEVEL2 --> PAYMENT
+    PAYMENT --> CONFIRMED
+    CONFIRMED --> CHECKIN
+`;
+
+const ROLES_ACTIONS_CHART = `
+flowchart LR
+    subgraph ROLES["System Roles"]
+        R2["TENANT_ADMIN"]
+        R3["HOSTEL_ADMIN"]
+        R4["WARDEN"]
+        R5["CARETAKER"]
+        R6["STAFF / Faculty"]
+        R7["Guest"]
+    end
+
+    subgraph ACTIONS["Actions & Emails"]
+        A1["Create Booking\\n→ BOOKING_PENDING to Guest\\n→ BOOKING_RECEIVED to Admin\\n→ APPROVAL_REQUIRED to L1\\n→ Token email to Inviter"]
+        A2["Approve L1\\n→ APPROVAL_REQUIRED to L2\\nor Payment email"]
+        A3["Approve L2+\\n→ Next level or Payment"]
+        A4["Reject\\n→ none ⚠ GAP"]
+        A5["Final Approve\\n→ Payment Required to Guest"]
+        A6["Complete Payment\\n→ BOOKING_CONFIRMED to Guest\\n→ Event to Staff"]
+        A7["Check-in / Check-out\\n→ Event to Staff"]
+    end
+
+    R6 --> A1
+    R7 --> A1
+    R3 --> A1
+    R6 --> A2
+    R4 --> A2
+    R3 --> A3
+    R2 --> A3
+    R3 --> A5
+    R7 --> A6
+    R4 --> A7
+    R5 --> A7
+    R3 --> A7
+    R3 --> A4
+    R4 --> A4
+`;
+
+// ─── Email Reference Table Data ──────────────────────────────────
+interface EmailRef {
+  num: string;
+  template: string;
+  trigger: string;
+  recipient: string;
+  channels: string;
+  hasTemplate: string;
+}
+
+const EMAIL_REFS: EmailRef[] = [
+  { num: '1', template: 'BOOKING_PENDING', trigger: 'Booking created', recipient: 'Guest', channels: 'Email + SMS', hasTemplate: 'Yes' },
+  { num: '2', template: 'BOOKING_RECEIVED', trigger: 'Booking created', recipient: 'Highest-level Admin (FYI)', channels: 'InApp + Email + SMS', hasTemplate: 'Yes' },
+  { num: '3', template: 'APPROVAL_REQUIRED_1', trigger: 'Booking created', recipient: 'Level 1 approvers', channels: 'InApp + Email + SMS', hasTemplate: 'Yes' },
+  { num: '4', template: 'Token approval email', trigger: 'Booking created', recipient: 'External inviting staff', channels: 'Email', hasTemplate: 'Inline HTML' },
+  { num: '5', template: 'APPROVAL_REQUIRED_2', trigger: 'Level 1 approved', recipient: 'Level 2 approvers', channels: 'InApp + Email + SMS', hasTemplate: 'Yes' },
+  { num: '6', template: 'APPROVAL_REQUIRED (fallback)', trigger: 'Level N approved', recipient: 'Level N+1 approvers', channels: 'InApp + Email + SMS', hasTemplate: 'Yes' },
+  { num: '7', template: 'Payment Required', trigger: 'Final approval', recipient: 'Guest', channels: 'Email + SMS', hasTemplate: 'Inline text' },
+  { num: '8', template: 'BOOKING_CONFIRMED', trigger: 'Payment completed', recipient: 'Guest', channels: 'Email + SMS', hasTemplate: 'Yes' },
+  { num: '9', template: 'PaymentCompleted event', trigger: 'Payment completed', recipient: 'Hostel staff', channels: 'InApp + Email + SMS', hasTemplate: 'Event system' },
+  { num: '10', template: 'CheckIn event', trigger: 'Guest checked in', recipient: 'Hostel staff', channels: 'InApp + Email + SMS', hasTemplate: 'Event system' },
+  { num: '11', template: 'CheckOut event', trigger: 'Guest checked out', recipient: 'Hostel staff', channels: 'InApp + Email + SMS', hasTemplate: 'Event system' },
+  { num: '12', template: 'Escalation reminder', trigger: 'Stale approval (30min)', recipient: 'Current-level approvers', channels: 'InApp + Email', hasTemplate: 'Inline text' },
+  { num: '-', template: 'BOOKING_REJECTED', trigger: 'Booking rejected', recipient: 'Guest / Inviter', channels: '-', hasTemplate: 'MISSING' },
+  { num: '-', template: 'BOOKING_CANCELLED', trigger: 'Booking cancelled', recipient: 'Guest', channels: '-', hasTemplate: 'MISSING' },
+  { num: '-', template: 'PAYMENT_REMINDER', trigger: 'Payment link expiring', recipient: 'Guest', channels: '-', hasTemplate: 'MISSING' },
+];
+
+const IDENTIFIED_GAPS = [
+  { id: 1, title: 'Rejection', desc: 'No email sent to guest or inviting staff when booking is rejected' },
+  { id: 2, title: 'Cancellation', desc: 'No email sent to guest when booking is cancelled' },
+  { id: 3, title: 'Inviting staff (system user)', desc: 'If inviting staff is a registered user but doesn\'t hold the Level 1 approver role, they receive NO approval email' },
+  { id: 4, title: 'Payment SMS on token path', desc: 'Token-based approval endpoint does NOT send SMS to guest for payment (only email), while in-app endpoint sends both' },
+  { id: 5, title: 'Payment reminder', desc: 'No reminder sent before payment link expires (48h)' },
+  { id: 6, title: 'No approver confirmation', desc: 'Approver receives no confirmation that their action was recorded' },
+];
 
 // ─── Types ───────────────────────────────────────────────────────────
 interface ApprovalLevel {
@@ -69,6 +200,10 @@ const ApprovalConfigPage: React.FC = () => {
   const [showAddForm, setShowAddForm] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
   const [showPermissions, setShowPermissions] = useState(true);
+  const [showLifecycleDiagram, setShowLifecycleDiagram] = useState(true);
+  const [showRolesDiagram, setShowRolesDiagram] = useState(true);
+  const [showEmailRef, setShowEmailRef] = useState(true);
+  const [showGaps, setShowGaps] = useState(true);
 
   // Edit form state
   const [editForm, setEditForm] = useState({ name: '', roleCode: '', roleId: '', escalationHours: 48, isRequired: true });
@@ -578,6 +713,156 @@ const ApprovalConfigPage: React.FC = () => {
                 </tbody>
               </table>
             </div>
+          </CardContent>
+        )}
+      </Card>
+      {/* Booking Lifecycle — Email Flow Diagram */}
+      <Card>
+        <CardHeader>
+          <button
+            onClick={() => setShowLifecycleDiagram(!showLifecycleDiagram)}
+            className="flex items-center justify-between w-full text-left"
+          >
+            <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+              <Icons.GitBranch className="w-5 h-5 text-blue-500" />
+              Booking Lifecycle — Email Flow
+            </h3>
+            {showLifecycleDiagram
+              ? <Icons.ChevronUp className="w-5 h-5 text-neutral-400" />
+              : <Icons.ChevronDown className="w-5 h-5 text-neutral-400" />
+            }
+          </button>
+        </CardHeader>
+        {showLifecycleDiagram && (
+          <CardContent>
+            <MermaidDiagram chart={BOOKING_LIFECYCLE_CHART} className="py-4" />
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Roles, Actions & Emails Diagram */}
+      <Card>
+        <CardHeader>
+          <button
+            onClick={() => setShowRolesDiagram(!showRolesDiagram)}
+            className="flex items-center justify-between w-full text-left"
+          >
+            <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+              <Icons.Users className="w-5 h-5 text-violet-500" />
+              Roles, Actions & Emails Triggered
+            </h3>
+            {showRolesDiagram
+              ? <Icons.ChevronUp className="w-5 h-5 text-neutral-400" />
+              : <Icons.ChevronDown className="w-5 h-5 text-neutral-400" />
+            }
+          </button>
+        </CardHeader>
+        {showRolesDiagram && (
+          <CardContent>
+            <MermaidDiagram chart={ROLES_ACTIONS_CHART} className="py-4" />
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Email/Notification Reference Table */}
+      <Card>
+        <CardHeader>
+          <button
+            onClick={() => setShowEmailRef(!showEmailRef)}
+            className="flex items-center justify-between w-full text-left"
+          >
+            <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+              <Icons.Mail className="w-5 h-5 text-emerald-500" />
+              Email / Notification Reference
+            </h3>
+            {showEmailRef
+              ? <Icons.ChevronUp className="w-5 h-5 text-neutral-400" />
+              : <Icons.ChevronDown className="w-5 h-5 text-neutral-400" />
+            }
+          </button>
+        </CardHeader>
+        {showEmailRef && (
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse">
+                <thead>
+                  <tr className="bg-slate-100 dark:bg-slate-800 border-b-2 border-slate-300 dark:border-slate-600">
+                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600 w-10">#</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600">Template</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600">Trigger</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600">Recipient</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-900 dark:text-white border-r border-slate-300 dark:border-slate-600">Channels</th>
+                    <th className="px-4 py-3 text-left text-xs font-bold text-slate-900 dark:text-white">Has Template?</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {EMAIL_REFS.map((ref, idx) => (
+                    <tr
+                      key={idx}
+                      className={`border-b border-slate-200 dark:border-slate-700 ${
+                        ref.hasTemplate === 'MISSING'
+                          ? 'bg-red-50 dark:bg-red-900/10'
+                          : idx % 2 === 0
+                            ? 'bg-white dark:bg-slate-900'
+                            : 'bg-slate-50 dark:bg-slate-800/50'
+                      }`}
+                    >
+                      <td className="px-4 py-3 text-sm text-slate-600 dark:text-slate-400 border-r border-slate-200 dark:border-slate-700">{ref.num}</td>
+                      <td className="px-4 py-3 text-sm font-mono text-slate-900 dark:text-white border-r border-slate-200 dark:border-slate-700">{ref.template}</td>
+                      <td className="px-4 py-3 text-sm text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-700">{ref.trigger}</td>
+                      <td className="px-4 py-3 text-sm text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-700">{ref.recipient}</td>
+                      <td className="px-4 py-3 text-sm text-slate-700 dark:text-slate-300 border-r border-slate-200 dark:border-slate-700">{ref.channels}</td>
+                      <td className="px-4 py-3 text-sm">
+                        {ref.hasTemplate === 'MISSING' ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-400 text-xs font-medium">
+                            MISSING
+                          </span>
+                        ) : (
+                          <span className="text-slate-700 dark:text-slate-300">{ref.hasTemplate}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        )}
+      </Card>
+
+      {/* Identified Gaps */}
+      <Card>
+        <CardHeader>
+          <button
+            onClick={() => setShowGaps(!showGaps)}
+            className="flex items-center justify-between w-full text-left"
+          >
+            <h3 className="text-lg font-semibold text-neutral-900 dark:text-white flex items-center gap-2">
+              <Icons.AlertTriangle className="w-5 h-5 text-amber-500" />
+              Identified Gaps ({IDENTIFIED_GAPS.length})
+            </h3>
+            {showGaps
+              ? <Icons.ChevronUp className="w-5 h-5 text-neutral-400" />
+              : <Icons.ChevronDown className="w-5 h-5 text-neutral-400" />
+            }
+          </button>
+        </CardHeader>
+        {showGaps && (
+          <CardContent className="space-y-3">
+            {IDENTIFIED_GAPS.map(gap => (
+              <div
+                key={gap.id}
+                className="flex items-start gap-3 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800"
+              >
+                <span className="flex-shrink-0 flex items-center justify-center w-6 h-6 rounded-full bg-amber-200 dark:bg-amber-800 text-amber-800 dark:text-amber-200 text-xs font-bold">
+                  {gap.id}
+                </span>
+                <div>
+                  <p className="text-sm font-medium text-amber-900 dark:text-amber-200">{gap.title}</p>
+                  <p className="text-sm text-amber-700 dark:text-amber-400 mt-0.5">{gap.desc}</p>
+                </div>
+              </div>
+            ))}
           </CardContent>
         )}
       </Card>
