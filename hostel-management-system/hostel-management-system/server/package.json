@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch index.ts",
-    "start": "tsx index.ts",
+    "build": "esbuild index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/index.mjs --packages=external --sourcemap",
+    "start": "node dist/index.mjs",
     "test": "vitest",
     "test:run": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -35,9 +36,8 @@
     "@types/nodemailer": "^7.0.11",
     "@types/pg": "^8.10.9",
     "@types/supertest": "^6.0.2",
+    "esbuild": "^0.27.3",
     "supertest": "^6.3.3",
-    "tsx": "^4.7.0",
-    "typescript": "^5.0.0",
     "vitest": "^0.34.6"
   }
 }

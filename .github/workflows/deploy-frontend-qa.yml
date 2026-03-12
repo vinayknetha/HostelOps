@@ -1,0 +1,38 @@
+name: Deploy Frontend (QA)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'hostel-management-system/hostel-management-system/frontend/**'
+
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        working-directory: hostel-management-system/hostel-management-system/frontend
+        run: npm ci
+
+      - name: Build
+        working-directory: hostel-management-system/hostel-management-system/frontend
+        run: npm run build
+
+      - name: Deploy to Netlify
+        uses: nwtgck/actions-netlify@v3
+        with:
+          publish-dir: hostel-management-system/hostel-management-system/frontend/dist
+          production-deploy: true
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: 9235fa21-b7c3-4361-979d-894ceaeddb21
