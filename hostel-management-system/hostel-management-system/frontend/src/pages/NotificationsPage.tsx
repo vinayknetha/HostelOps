@@ -47,6 +47,8 @@ const getNotificationIcon = (type: string) => {
     case 'CheckOut': return Icons.LogOut;
     case 'PaymentCompleted': return Icons.CreditCard;
     case 'booking': return Icons.CalendarCheck;
+    case 'BookingRejected': return Icons.XCircle;
+    case 'BookingCancelled': return Icons.XCircle;
     default: return Icons.Bell;
   }
 };
@@ -57,6 +59,8 @@ const getNotificationColor = (type: string) => {
     case 'CheckOut': return 'text-blue-600 bg-blue-100 dark:bg-blue-900/30';
     case 'PaymentCompleted': return 'text-amber-600 bg-amber-100 dark:bg-amber-900/30';
     case 'booking': return 'text-primary-600 bg-primary-100 dark:bg-primary-900/30';
+    case 'BookingRejected': return 'text-red-600 bg-red-100 dark:bg-red-900/30';
+    case 'BookingCancelled': return 'text-orange-600 bg-orange-100 dark:bg-orange-900/30';
     default: return 'text-neutral-600 bg-neutral-100 dark:bg-neutral-700';
   }
 };

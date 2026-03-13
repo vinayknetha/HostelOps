@@ -579,6 +579,7 @@ app.post('/api/approval-action/:token', async (req, res) => {
             const gName = guest ? `${guest.firstname || ''} ${guest.lastname || ''}`.trim() : '';
             const origin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
 
+            // TODO(normal-message): Send normal message to next-level approvers about APPROVAL_REQUIRED (token action)
             await createNotificationsForBooking(
               client, tokenRow.bookingid, booking.bookingnumber, bkHostelId,
               gName, booking.purpose || '', booking.checkindate, booking.checkoutdate,
@@ -1661,6 +1662,7 @@ async function checkApprovalEscalations() {
         `, [tenantId, approver.userid, subject, body, bk.bookingid]);
 
         // Broadcast via SSE
+        // TODO(normal-message): Send normal message to approver about escalation reminder
         broadcastToUser(approver.userid, 'notification', { type: 'escalation', bookingId: bk.bookingid, subject, body });
 
         // Send email if user has escalation emails enabled
@@ -2935,6 +2937,7 @@ app.post('/api/bookings/:id/approve', async (req, res) => {
           const gName = guest ? `${guest.firstname || ''} ${guest.lastname || ''}`.trim() : '';
           const origin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
 
+          // TODO(normal-message): Send normal message to next-level approvers about APPROVAL_REQUIRED (approval action)
           await createNotificationsForBooking(
             client, bookingId, booking.bookingnumber, bkHostelId,
             gName, booking.purpose || '', booking.checkindate, booking.checkoutdate,
@@ -3019,6 +3022,30 @@ app.post('/api/bookings/:id/reject', async (req, res) => {
     await client.query('COMMIT');
     
     logAudit(req, 'REJECT', 'Booking', bookingId, `Rejected booking: ${comments || 'no reason'}`);
+
+    // InApp notification to booking creator about rejection
+    try {
+      const tenantId = await getTenantId(pool);
+      const bookedByUser = booking.bookedbyuserid;
+      if (bookedByUser) {
+        const subject = `Booking ${booking.bookingnumber || ''} Rejected`;
+        const body = `Your booking ${booking.bookingnumber || ''} has been rejected.${comments ? ` Reason: ${comments}` : ''}`;
+        await insertInAppNotification(pool, tenantId, bookedByUser, subject, body, bookingId);
+      }
+
+      // Email to guest
+      const guestResult = await pool.query('SELECT email, firstname, lastname FROM guests WHERE guestid = $1', [booking.guestid]);
+      const guest = guestResult.rows[0];
+      if (guest?.email) {
+        const guestName = `${guest.firstname || ''} ${guest.lastname || ''}`.trim();
+        const emailSubject = `Booking ${booking.bookingnumber || ''} - Rejected`;
+        const emailBody = `Dear ${guestName || 'Guest'},\n\nYour booking ${booking.bookingnumber || ''} has been rejected.${comments ? `\n\nReason: ${comments}` : ''}\n\nPlease contact us if you have any questions.`;
+        await insertEmailNotification(pool, tenantId, null, guest.email, emailSubject, emailBody, null, bookingId);
+      }
+      // TODO(normal-message): Send normal message to booking creator about rejection
+    } catch (notifErr) {
+      console.error('Non-fatal: failed to send rejection notifications', notifErr);
+    }
 
     const updatedBooking = await pool.query('SELECT * FROM bookings WHERE bookingid = $1', [bookingId]);
     res.json({
@@ -3318,6 +3345,7 @@ app.post('/api/bookings', async (req, res) => {
     
     const origin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
     const bkGuestName = `${firstName} ${lastName}`.trim();
+    // TODO(normal-message): Send normal message to approvers about APPROVAL_REQUIRED
     await createNotificationsForBooking(
       client,
       bookingId,
@@ -3361,6 +3389,7 @@ app.post('/api/bookings', async (req, res) => {
         }, instName);
 
         const tenId = await getTenantId(pool);
+        // TODO(normal-message): Send normal message to non-system inviter about approval request
         await insertEmailNotification(
           client, tenId, null, invitedByEmail,
           `Approval Required - Booking ${returnedBookingNumber}`,
@@ -3387,12 +3416,14 @@ app.post('/api/bookings', async (req, res) => {
     };
     try {
       // Guest confirmation (Email + SMS)
+      // TODO(normal-message): Send normal message to guest about BOOKING_PENDING
       const guestEmail = guestDetails.email;
       const guestPhone = `${guestDetails.phoneCountryCode || ''} ${guestDetails.phoneNumber || ''}`.trim();
       if (guestEmail || guestPhone) {
         await sendGuestNotification(pool, 'BOOKING_PENDING', { email: guestEmail, phone: guestPhone || undefined }, bookingId, notifVars);
       }
       // Admin FYI (InApp + Email + SMS)
+      // TODO(normal-message): Send normal message to admins about BOOKING_RECEIVED
       await sendAdminFYINotification(pool, bookingId, returnedBookingNumber, hostelId, notifVars);
     } catch (notifErr) {
       console.error('Non-fatal: failed to send guest/admin notifications', notifErr);
@@ -3467,6 +3498,7 @@ app.post('/api/bookings/bulk', requireRole(...HOSTEL_MGMT), async (req, res) => 
       const returnedBookingNumber = bookingResult.rows[0].bookingnumber;
       
       const bulkOrigin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
+      // TODO(normal-message): Send normal message to approvers about APPROVAL_REQUIRED (bulk booking)
       await createNotificationsForBooking(
         client,
         bookingId,
@@ -3880,6 +3912,33 @@ app.post('/api/approvals/:bookingId/reject', async (req, res) => {
         );
       }
     }
+    // InApp notification to booking creator about rejection
+    try {
+      const tenantId = await getTenantId(pool);
+      const bookingInfo = await pool.query('SELECT bookedbyuserid, bookingnumber, guestid FROM bookings WHERE bookingid = $1', [bookingId]);
+      const bk = bookingInfo.rows[0];
+      if (bk?.bookedbyuserid) {
+        const subject = `Booking ${bk.bookingnumber || ''} Rejected`;
+        const body = `Your booking ${bk.bookingnumber || ''} has been rejected.${reason ? ` Reason: ${reason}` : ''}`;
+        await insertInAppNotification(pool, tenantId, bk.bookedbyuserid, subject, body, bookingId);
+      }
+
+      // Email to guest
+      if (bk?.guestid) {
+        const guestResult = await pool.query('SELECT email, firstname, lastname FROM guests WHERE guestid = $1', [bk.guestid]);
+        const guest = guestResult.rows[0];
+        if (guest?.email) {
+          const guestName = `${guest.firstname || ''} ${guest.lastname || ''}`.trim();
+          const emailSubject = `Booking ${bk.bookingnumber || ''} - Rejected`;
+          const emailBody = `Dear ${guestName || 'Guest'},\n\nYour booking ${bk.bookingnumber || ''} has been rejected.${reason ? `\n\nReason: ${reason}` : ''}\n\nPlease contact us if you have any questions.`;
+          await insertEmailNotification(pool, tenantId, null, guest.email, emailSubject, emailBody, null, bookingId);
+        }
+      }
+      // TODO(normal-message): Send normal message to booking creator about rejection via approvals
+    } catch (notifErr) {
+      console.error('Non-fatal: failed to send rejection notifications', notifErr);
+    }
+
     res.json({ success: true, data: { id: bookingId, status: 'Rejected' } });
   } catch (error) { console.error('Error rejecting booking:', error); res.status(500).json({ success: false, message: 'Failed to reject booking' }); }
 });
@@ -5082,6 +5141,43 @@ app.post('/api/bookings/:id/cancel', async (req, res) => {
     );
     if (result.rows.length === 0) return res.status(404).json({ success: false, message: 'Booking not found' });
     logAudit(req, 'CANCEL', 'Booking', req.params.id, `Cancelled booking ${result.rows[0].bookingnumber}: ${reason || 'no reason'}`);
+
+    // InApp notifications to hostel admins/wardens about cancellation + email to guest
+    try {
+      const tenantId = await getTenantId(pool);
+      const bk = result.rows[0];
+      const subject = `Booking ${bk.bookingnumber} Cancelled`;
+      const body = `Booking ${bk.bookingnumber} has been cancelled.${reason ? ` Reason: ${reason}` : ''}`;
+
+      // Notify hostel admins + wardens
+      const staffResult = await pool.query(
+        `SELECT DISTINCT u.userid FROM users u
+         JOIN userroles ur ON u.userid = ur.userid
+         JOIN roles r ON ur.roleid = r.roleid
+         WHERE u.isactive = true AND r.rolecode IN ('TENANT_ADMIN', 'HOSTEL_ADMIN', 'WARDEN')`,
+      );
+      for (const staff of staffResult.rows) {
+        await insertInAppNotification(pool, tenantId, staff.userid, subject, body, bk.bookingid);
+      }
+
+      // Email to guest
+      const bookingFull = await pool.query('SELECT guestid FROM bookings WHERE bookingid = $1', [bk.bookingid]);
+      const guestId = bookingFull.rows[0]?.guestid;
+      if (guestId) {
+        const guestResult = await pool.query('SELECT email, firstname, lastname FROM guests WHERE guestid = $1', [guestId]);
+        const guest = guestResult.rows[0];
+        if (guest?.email) {
+          const guestName = `${guest.firstname || ''} ${guest.lastname || ''}`.trim();
+          const emailSubject = `Booking ${bk.bookingnumber} - Cancelled`;
+          const emailBody = `Dear ${guestName || 'Guest'},\n\nYour booking ${bk.bookingnumber} has been cancelled.${reason ? `\n\nReason: ${reason}` : ''}\n\nPlease contact us if you have any questions.`;
+          await insertEmailNotification(pool, tenantId, null, guest.email, emailSubject, emailBody, null, bk.bookingid);
+        }
+      }
+      // TODO(normal-message): Send normal message to relevant users about booking cancellation
+    } catch (notifErr) {
+      console.error('Non-fatal: failed to send cancellation notifications', notifErr);
+    }
+
     res.json({ success: true, data: { id: result.rows[0].bookingid, bookingNumber: result.rows[0].bookingnumber, status: 'Cancelled' } });
   } catch (error) { console.error('Error cancelling booking:', error); res.status(500).json({ success: false, message: 'Failed to cancel booking' }); }
 });
@@ -5136,6 +5232,7 @@ app.post('/api/bookings/:id/check-in', requireRole(...STAFF), async (req, res) =
     await client.query('COMMIT');
 
     // Fire-and-forget: notify hostel staff of check-in
+    // TODO(normal-message): Send normal message to relevant users about CheckIn
     createEventNotifications(bookingId, 'CheckIn').catch(e => console.error('Check-in notification error:', e));
     logAudit(req, 'CHECK_IN', 'Booking', bookingId, `Checked in booking ${result.rows[0].bookingnumber}, ${roomsUpdated} room(s)`);
 
@@ -5216,6 +5313,7 @@ app.post('/api/bookings/:id/check-out', requireRole(...STAFF), async (req, res) 
     await client.query('COMMIT');
 
     // Fire-and-forget: notify hostel staff of check-out
+    // TODO(normal-message): Send normal message to relevant users about CheckOut
     createEventNotifications(bookingId, 'CheckOut').catch(e => console.error('Check-out notification error:', e));
     logAudit(req, 'CHECK_OUT', 'Booking', bookingId, `Checked out booking ${result.rows[0].bookingnumber}, ${roomsUpdated} room(s)`);
 
@@ -5298,6 +5396,7 @@ app.post('/api/bookings/:id/no-show', requireRole(...STAFF), async (req, res) =>
     await client.query('COMMIT');
 
     // Fire-and-forget notification
+    // TODO(normal-message): Send normal message to relevant users about NoShow
     createEventNotifications(bookingId, 'CheckOut').catch(e => console.error('No-show notification error:', e));
     logAudit(req, 'NO_SHOW', 'Booking', bookingId, `Marked booking ${booking.rows[0].bookingnumber} as no-show, ${roomsReleased} room(s) released`);
 
@@ -5626,6 +5725,7 @@ app.post('/api/bookings/public', async (req, res) => {
     }
 
     // Create notifications for approval workflow
+    // TODO(normal-message): Send normal message to approvers about APPROVAL_REQUIRED (public booking)
     const publicOrigin = req.headers.origin || (req.headers.host ? `${req.protocol}://${req.headers.host}` : '');
     try {
       await createNotificationsForBooking(
@@ -5666,6 +5766,7 @@ app.post('/api/bookings/public', async (req, res) => {
           hostelName: hostelNameVal, approverName: inviterName,
         }, instName);
 
+        // TODO(normal-message): Send normal message to non-system inviter about approval request (public booking)
         await insertEmailNotification(
           pool, tenantId, null, invitedByEmail,
           `Approval Required - Booking ${b.bookingnumber}`,
@@ -5689,9 +5790,11 @@ app.post('/api/bookings/public', async (req, res) => {
       BookingStatusUrl: publicOrigin ? `${publicOrigin}/booking-status?ref=${b.bookingnumber}` : '',
     };
     try {
+      // TODO(normal-message): Send normal message to guest about BOOKING_PENDING (public booking)
       if (guestEmail || guestPhone) {
         await sendGuestNotification(pool, 'BOOKING_PENDING', { email: guestEmail, phone: guestPhone || undefined }, b.bookingid, pubNotifVars);
       }
+      // TODO(normal-message): Send normal message to admins about BOOKING_RECEIVED (public booking)
       await sendAdminFYINotification(pool, b.bookingid, b.bookingnumber, hostelId, pubNotifVars);
     } catch (notifErr) {
       console.error('Non-fatal: failed to send guest/admin notifications for public booking', notifErr);
@@ -6364,6 +6467,25 @@ async function hasHtmlBodyColumn(db: any): Promise<boolean> {
     _htmlBodyColumnExists = false;
   }
   return _htmlBodyColumnExists;
+}
+
+// Insert an InApp notification + SSE broadcast — reusable helper
+async function insertInAppNotification(
+  db: any, tenantId: string, userId: string,
+  subject: string, body: string, bookingId: string,
+  referenceType: string = 'Booking'
+) {
+  await db.query(`
+    INSERT INTO notifications (
+      notificationid, tenantid, channel, recipientuserid,
+      subject, body, referencetype, referenceid, status, createdat
+    ) VALUES (
+      gen_random_uuid(), $1, 'InApp', $2,
+      $3, $4, $5, $6, 'Sent', NOW()
+    )
+  `, [tenantId, userId, subject, body, referenceType, bookingId]);
+
+  broadcastToUser(userId, 'notification', { type: referenceType.toLowerCase(), bookingId, subject, body });
 }
 
 // Insert an email notification — uses htmlbody column if it exists, skips it otherwise
@@ -7090,6 +7212,7 @@ app.post('/api/payment/:token/process', async (req, res) => {
     await client.query('COMMIT');
 
     // Fire-and-forget: notify hostel staff of payment completion
+    // TODO(normal-message): Send normal message to relevant users about PaymentCompleted
     createEventNotifications(payment.bookingid, 'PaymentCompleted').catch(e => console.error('Payment notification error:', e));
     logAudit(req, 'PAYMENT_COMPLETED', 'Payment', payment.paymentid, `Payment ${payment.paymentnumber} completed for booking ${payment.bookingid}`);
 
@@ -7110,6 +7233,7 @@ app.post('/api/payment/:token/process', async (req, res) => {
         `, [payment.bookingid]);
         const gi = guestInfo.rows[0];
         if (gi && (gi.email || gi.phone)) {
+          // TODO(normal-message): Send normal message to guest about BOOKING_CONFIRMED after payment
           await sendGuestNotification(pool, 'BOOKING_CONFIRMED',
             { email: gi.email, phone: gi.phone },
             payment.bookingid, {
@@ -7228,6 +7352,7 @@ app.post('/api/payment/webhook', async (req, res) => {
       await client.query('COMMIT');
 
       // Fire-and-forget: notify hostel staff of payment completion
+      // TODO(normal-message): Send normal message to relevant users about PaymentCompleted (webhook)
       createEventNotifications(payment.bookingid, 'PaymentCompleted').catch(e => console.error('Webhook payment notification error:', e));
 
       // Guest booking confirmation + payment receipt (Email + SMS)
@@ -7247,6 +7372,7 @@ app.post('/api/payment/webhook', async (req, res) => {
           `, [payment.bookingid]);
           const gi = guestInfo.rows[0];
           if (gi && (gi.email || gi.phone)) {
+            // TODO(normal-message): Send normal message to guest about BOOKING_CONFIRMED after webhook payment
             await sendGuestNotification(pool, 'BOOKING_CONFIRMED',
               { email: gi.email, phone: gi.phone },
               payment.bookingid, {
