@@ -438,7 +438,9 @@ CREATE TABLE IF NOT EXISTS notifications (
     readat TIMESTAMP,
     failurereason VARCHAR(500),
     retrycount INTEGER DEFAULT 0,
-    createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    htmlbody TEXT,
+    createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updatedat TIMESTAMP
 );
 
 -- =====================================================

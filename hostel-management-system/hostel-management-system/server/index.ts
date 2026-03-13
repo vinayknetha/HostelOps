@@ -813,14 +813,14 @@ async function ensureSchema() {
       );
 
       CREATE TABLE IF NOT EXISTS auditlogs (
-          auditlogid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+          logid UUID PRIMARY KEY DEFAULT gen_random_uuid(),
           tenantid UUID NOT NULL,
           userid UUID,
-          username VARCHAR(200),
           action VARCHAR(50) NOT NULL,
           entitytype VARCHAR(100) NOT NULL,
           entityid VARCHAR(100),
-          details TEXT,
+          oldvalue TEXT,
+          newvalue TEXT,
           ipaddress VARCHAR(50),
           useragent VARCHAR(500),
           createdat TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -983,6 +983,25 @@ async function ensureSchema() {
         END IF;
       END $$;
     `);
+
+    // Ensure notifications has updatedat, htmlbody, retrycount — run separately
+    // in case the DO block above failed partway through
+    for (const col of [
+      { col: 'updatedat', def: 'TIMESTAMP' },
+      { col: 'htmlbody', def: 'TEXT' },
+      { col: 'retrycount', def: 'INTEGER DEFAULT 0' },
+      { col: 'recipientphone', def: 'VARCHAR(20)' },
+    ]) {
+      try {
+        await pool.query(`
+          DO $$ BEGIN
+            IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='notifications' AND column_name='${col.col}') THEN
+              ALTER TABLE notifications ADD COLUMN ${col.col} ${col.def};
+            END IF;
+          END $$;
+        `);
+      } catch (e) { console.warn(`[ensureSchema] notifications.${col.col}:`, (e as Error).message); }
+    }
 
     // Ensure escalationhours has defaults
     await pool.query(`UPDATE approvallevels SET escalationhours = 48 WHERE escalationhours IS NULL`);
@@ -1351,9 +1370,9 @@ async function logAudit(
     const userId = user?.userId || null;
     const username = user?.email || 'system';
     await pool.query(
-      `INSERT INTO auditlogs (tenantid, userid, username, action, entitytype, entityid, details, ipaddress, useragent)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [tenantId, userId, username, action, entityType, entityId, details || null,
+      `INSERT INTO auditlogs (logid, tenantid, userid, action, entitytype, entityid, newvalue, ipaddress, useragent)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8)`,
+      [tenantId, userId, action, entityType, entityId, details || null,
        req.ip || null, (req.headers['user-agent'] || '').substring(0, 500)]
     );
   } catch (err) {
@@ -4081,7 +4100,7 @@ app.delete('/api/hostels/:id', requireRole(...HOSTEL_MGMT), async (req, res) => 
 
       if (bookingIds.length > 0) {
         await client.query('DELETE FROM approvalhistory WHERE bookingid = ANY($1)', [bookingIds]);
-        await client.query('DELETE FROM notifications WHERE bookingid = ANY($1)', [bookingIds]);
+        await client.query('DELETE FROM notifications WHERE referenceid = ANY($1)', [bookingIds]);
         await client.query('DELETE FROM bookingrooms WHERE roomid = ANY($1)', [roomIds]);
         // Delete orphaned bookings (no remaining room assignments)
         for (const bkId of bookingIds) {
@@ -8368,7 +8387,7 @@ app.get('/api/audit-logs', requireRole(...ADMIN), async (req, res) => {
 
     const offset = (page - 1) * pageSize;
     const dataResult = await pool.query(
-      `SELECT auditlogid, userid, username, action, entitytype, entityid, details, ipaddress, createdat
+      `SELECT logid, userid, action, entitytype, entityid, oldvalue, newvalue, ipaddress, createdat
        FROM auditlogs WHERE ${where}
        ORDER BY createdat DESC
        LIMIT $${idx++} OFFSET $${idx++}`,
@@ -8378,13 +8397,13 @@ app.get('/api/audit-logs', requireRole(...ADMIN), async (req, res) => {
     res.json({
       success: true,
       data: dataResult.rows.map((r: any) => ({
-        id: r.auditlogid,
+        id: r.logid,
         userId: r.userid,
-        username: r.username,
         action: r.action,
         entityType: r.entitytype,
         entityId: r.entityid,
-        details: r.details,
+        details: r.newvalue,
+        oldValue: r.oldvalue,
         ipAddress: r.ipaddress,
         createdAt: r.createdat,
       })),
