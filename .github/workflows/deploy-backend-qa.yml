@@ -24,6 +24,12 @@ jobs:
         working-directory: hostel-management-system/hostel-management-system/server
         run: npm ci
 
+      - name: Run database migrations
+        working-directory: hostel-management-system/hostel-management-system/server
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL_QA }}
+        run: npx tsx migrate.ts
+
       - name: Build
         working-directory: hostel-management-system/hostel-management-system/server
         run: npm run build
