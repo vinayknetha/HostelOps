@@ -6204,7 +6204,7 @@ app.get('/api/notifications', async (req, res) => {
         n.notificationid as id,
         n.subject as title,
         n.body as message,
-        LOWER(n.referencetype) as type,
+        n.referencetype as type,
         n.referenceid as bookingid,
         n.readat,
         n.createdat,

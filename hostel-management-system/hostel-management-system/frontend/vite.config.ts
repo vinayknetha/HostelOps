@@ -19,24 +19,24 @@ export default defineConfig({
     },
   },
   server: {
-    port: 5000,
+    port: 6001,
     host: '0.0.0.0',
     allowedHosts: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:5001',
+        target: 'http://localhost:6000',
         changeOrigin: true,
       },
       '/health': {
-        target: 'http://localhost:5001',
+        target: 'http://localhost:6000',
         changeOrigin: true,
       },
       '/objects': {
-        target: 'http://localhost:5001',
+        target: 'http://localhost:6000',
         changeOrigin: true,
       },
       '/uploads': {
-        target: 'http://localhost:5001',
+        target: 'http://localhost:6000',
         changeOrigin: true,
       },
     },
