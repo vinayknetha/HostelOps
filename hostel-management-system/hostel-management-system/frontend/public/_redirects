@@ -1,0 +1,3 @@
+/api/* https://hostelops-qa-api.azurewebsites.net/api/:splat 200
+/health https://hostelops-qa-api.azurewebsites.net/health 200
+/* /index.html 200
