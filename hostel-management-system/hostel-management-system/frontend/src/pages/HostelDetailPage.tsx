@@ -7,6 +7,95 @@ import {
 import type { HostelDetails, HostelFloor, HostelBuilding, HostelContact, HostelAmenity, HostelNotice, HostelPolicy } from '../types/hostel';
 import { authFetch } from '../utils/authFetch';
 
+// Build contacts list from API hostel response (warden, caretaker, convener, wardens array)
+const buildContactsList = (h: any): HostelContact[] => {
+  const contacts: HostelContact[] = [];
+  const seen = new Set<string>();
+
+  // Add wardens from junction table first (more complete data)
+  if (h.wardens && Array.isArray(h.wardens)) {
+    h.wardens.forEach((w: any) => {
+      if (w.id && !seen.has(w.id)) {
+        seen.add(w.id);
+        contacts.push({
+          id: w.id, name: w.fullName || '', type: w.role || 'Warden',
+          phone: w.phone || '', email: w.email || '', isPrimary: w.isPrimary || false,
+          designation: w.designation || '', photoUrl: w.profileImageUrl || '',
+        });
+      }
+    });
+  }
+
+  // Add primary warden if not already in list
+  if (h.warden && h.warden.id && !seen.has(h.warden.id)) {
+    seen.add(h.warden.id);
+    contacts.push({
+      id: h.warden.id, name: h.warden.fullName || '', type: 'Warden',
+      phone: h.warden.phone || '', email: h.warden.email || '', isPrimary: true,
+      designation: h.warden.designation || '', photoUrl: h.warden.profileImageUrl || '',
+    });
+  }
+
+  // Add caretaker
+  if (h.caretaker && h.caretaker.id && !seen.has(h.caretaker.id)) {
+    seen.add(h.caretaker.id);
+    contacts.push({
+      id: h.caretaker.id, name: h.caretaker.fullName || '', type: 'Caretaker',
+      phone: h.caretaker.phone || '', email: h.caretaker.email || '', isPrimary: false,
+      designation: h.caretaker.designation || '', photoUrl: h.caretaker.profileImageUrl || '',
+    });
+  }
+
+  // Add convener
+  if (h.convener && h.convener.id && !seen.has(h.convener.id)) {
+    seen.add(h.convener.id);
+    contacts.push({
+      id: h.convener.id, name: h.convener.fullName || '', type: 'Convener',
+      phone: h.convener.phone || '', email: h.convener.email || '', isPrimary: false,
+      designation: h.convener.designation || '', photoUrl: h.convener.profileImageUrl || '',
+    });
+  }
+
+  // Fallback: if no contacts from users, use hostel contact fields
+  if (contacts.length === 0 && (h.contactEmail || h.contactemail)) {
+    contacts.push({
+      id: '1', name: 'Hostel Office', type: 'Office',
+      phone: h.contactPhone || h.contactphone || '', email: h.contactEmail || h.contactemail || '',
+      isPrimary: true,
+    });
+  }
+
+  return contacts;
+};
+
+// Map hostel names to their messes (from NITC Mess Facilities document)
+const hostelMessMap: Record<string, string[]> = {
+  'a hostel': ['A Mess'],
+  'b hostel': ['B Mess'],
+  'c hostel': ['C Mess'],
+  'd hostel': ['D Mess'],
+  'e hostel': ['E Mess'],
+  'f hostel': ['F Mess'],
+  'g hostel': ['G Mess'],
+  'pg hostel ii': ['PG2 Mess'],
+  'pg hostel i': ['PG2 Mess'],
+  'mega boys hostel 1': ['MBH1 Mess 1', 'MBH1 Mess 2'],
+  'mega boys hostel 2': ['MBH2 Mess 1', 'MBH2 Mess 2'],
+  'ladies hostel': ['LH1 Mess'],
+  'mega hostel ladies': ['MLH1 Mess', 'MLH2 Mess'],
+  'girls hostel': ['MLH1 Mess'],
+  'mba hostel': ['MBA Mess'],
+};
+
+const getHostelMesses = (hostelName: string): string[] => {
+  if (!hostelName) return [];
+  const lower = hostelName.toLowerCase();
+  for (const [key, messes] of Object.entries(hostelMessMap)) {
+    if (lower.includes(key)) return messes;
+  }
+  return [];
+};
+
 const containerVariants = {
   hidden: { opacity: 0 },
   visible: { opacity: 1, transition: { staggerChildren: 0.05 } },
@@ -109,11 +198,12 @@ const HostelDetailPage: React.FC = () => {
           buildings: buildingsArr,
           buildingCount: h.buildingCount || buildingsArr.length,
           floors: floorsArr,
-          contacts: (h.contactEmail || h.contactemail) ? [{ id: '1', name: 'Hostel Warden', type: 'Warden', phone: h.contactPhone || h.contactphone || '', email: h.contactEmail || h.contactemail, isPrimary: true }] : [],
+          contacts: buildContactsList(h),
           amenities: [],
           gallery: [],
           notices: [],
           policies: [],
+          messes: getHostelMesses(h.name || h.hostelname || h.hostelName),
         };
 
         // Fetch amenities

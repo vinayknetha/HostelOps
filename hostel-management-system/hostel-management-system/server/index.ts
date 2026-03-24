@@ -1840,9 +1840,9 @@ app.get('/api/hostels/:id', async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT h.*,
-        w.userid AS w_id, w.email AS w_email, w.firstname AS w_first, w.lastname AS w_last,
-        c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last,
-        cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last,
+        w.userid AS w_id, w.email AS w_email, w.firstname AS w_first, w.lastname AS w_last, w.phone AS w_phone, w.designation AS w_designation, w.profileimageurl AS w_photo,
+        c.userid AS c_id, c.email AS c_email, c.firstname AS c_first, c.lastname AS c_last, c.phone AS c_phone, c.designation AS c_designation, c.profileimageurl AS c_photo,
+        cv.userid AS cv_id, cv.email AS cv_email, cv.firstname AS cv_first, cv.lastname AS cv_last, cv.phone AS cv_phone, cv.designation AS cv_designation, cv.profileimageurl AS cv_photo,
         (SELECT COUNT(*) FROM buildings b WHERE b.hostelid = h.hostelid AND b.isactive = true) AS buildingcount,
         COALESCE((SELECT COUNT(*) FROM rooms r WHERE r.hostelid = h.hostelid AND r.isactive = true), 0) AS actual_totalrooms,
         COALESCE((SELECT SUM(r.bedcount) FROM rooms r WHERE r.hostelid = h.hostelid AND r.isactive = true), 0) AS actual_totalbeds
@@ -1859,7 +1859,7 @@ app.get('/api/hostels/:id', async (req, res) => {
 
     // Fetch wardens from junction table
     const wardensResult = await pool.query(`
-      SELECT hw.isprimary, hw.role, u.userid AS id, u.email, u.firstname, u.lastname
+      SELECT hw.isprimary, hw.role, u.userid AS id, u.email, u.firstname, u.lastname, u.phone, u.designation, u.profileimageurl
       FROM hostelwardens hw JOIN users u ON hw.userid = u.userid
       WHERE hw.hostelid = $1
       ORDER BY hw.isprimary DESC
@@ -1876,12 +1876,13 @@ app.get('/api/hostels/:id', async (req, res) => {
       buildingCount: parseInt(h.buildingcount) || 0,
       isFeatured: h.isfeatured || false,
       wardenId: h.wardenid, caretakerId: h.caretakerid, convenerId: h.convener_id,
-      warden: h.w_id ? { id: h.w_id, email: h.w_email, fullName: `${h.w_first || ''} ${h.w_last || ''}`.trim() } : undefined,
-      caretaker: h.c_id ? { id: h.c_id, email: h.c_email, fullName: `${h.c_first || ''} ${h.c_last || ''}`.trim() } : undefined,
-      convener: h.cv_id ? { id: h.cv_id, email: h.cv_email, fullName: `${h.cv_first || ''} ${h.cv_last || ''}`.trim() } : undefined,
+      warden: h.w_id ? { id: h.w_id, email: h.w_email, fullName: `${h.w_first || ''} ${h.w_last || ''}`.trim(), phone: h.w_phone, designation: h.w_designation, profileImageUrl: h.w_photo } : undefined,
+      caretaker: h.c_id ? { id: h.c_id, email: h.c_email, fullName: `${h.c_first || ''} ${h.c_last || ''}`.trim(), phone: h.c_phone, designation: h.c_designation, profileImageUrl: h.c_photo } : undefined,
+      convener: h.cv_id ? { id: h.cv_id, email: h.cv_email, fullName: `${h.cv_first || ''} ${h.cv_last || ''}`.trim(), phone: h.cv_phone, designation: h.cv_designation, profileImageUrl: h.cv_photo } : undefined,
       wardens: wardensResult.rows.map((w: any) => ({
         id: w.id, email: w.email, fullName: `${w.firstname || ''} ${w.lastname || ''}`.trim(),
         role: w.role || 'Warden', isPrimary: w.isprimary || false,
+        phone: w.phone, designation: w.designation, profileImageUrl: w.profileimageurl,
       })),
     });
   } catch (error) {
