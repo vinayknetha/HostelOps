@@ -124,6 +124,34 @@ const DEFAULT_CONFIG: LandingPageConfig = {
       { icon: '🚿', title: 'Hot Water', description: 'Solar-powered hot water supply' },
     ],
   },
+  dineIn: {
+    heading: 'Dine-In Facilities',
+    subtitle: 'Hygienic, nutritious, and affordable meals served across 16 messes on campus',
+    aboutText: '',
+    timings: [
+      { meal: 'Breakfast', open: '7:00 AM', close: '9:00 AM' },
+      { meal: 'Lunch', open: '11:45 AM', close: '2:00 PM' },
+      { meal: 'Evening Tea', open: '4:00 PM', close: '5:30 PM' },
+      { meal: 'Dinner', open: '7:00 PM', close: '9:00 PM' },
+    ],
+    messesByCampus: [
+      { campus: 'Central Campus', messes: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'PG2'] },
+      { campus: 'West Campus', messes: ['MBH1 Mess 1', 'MBH1 Mess 2', 'MBH2 Mess 1', 'MBH2 Mess 2'] },
+      { campus: 'LH Campus', messes: ['LH1', 'MLH1', 'MLH2', 'MBA'] },
+    ],
+    menuSlides: [
+      { src: '/images/mess-menu/page-01.jpg', alt: 'NITC Hostels Mess Menu Cover' },
+      { src: '/images/mess-menu/page-02.jpg', alt: 'Mandatory Food Items' },
+      { src: '/images/mess-menu/page-03.jpg', alt: 'Day 1 Menu' },
+      { src: '/images/mess-menu/page-04.jpg', alt: 'Day 2 Menu' },
+      { src: '/images/mess-menu/page-05.jpg', alt: 'Day 3 Menu' },
+      { src: '/images/mess-menu/page-06.jpg', alt: 'Day 4 Menu' },
+      { src: '/images/mess-menu/page-07.jpg', alt: 'Day 5 Menu' },
+      { src: '/images/mess-menu/page-08.jpg', alt: 'Day 6 Menu' },
+      { src: '/images/mess-menu/page-09.jpg', alt: 'Day 7 Menu' },
+      { src: '/images/mess-menu/page-10.jpg', alt: 'Evening Tea & Snacks' },
+    ],
+  },
   gallery: {
     heading: 'Explore Our Campus',
     categories: ['Building', 'Rooms', 'Dining', 'Events'],
@@ -171,6 +199,7 @@ const DEFAULT_CONFIG: LandingPageConfig = {
     hero: true,
     about: true,
     facilities: true,
+    dineIn: true,
     hostels: true,
     gallery: true,
     contact: true,
@@ -1185,20 +1214,14 @@ const WelcomeMessageTab: React.FC<{
 // ---- Dine-In Tab ----
 const DineInTab: React.FC<{
   config: LandingPageConfig;
+  images: Record<string, string>;
   onChange: (c: LandingPageConfig) => void;
-}> = ({ config, onChange }) => {
+  onImageChange: (key: string, url: string | null) => void;
+}> = ({ config, images, onChange, onImageChange }) => {
   const dineIn = config.dineIn || {};
-  const timings = dineIn.timings || [
-    { meal: 'Breakfast', open: '7:00 AM', close: '9:00 AM' },
-    { meal: 'Lunch', open: '11:45 AM', close: '2:00 PM' },
-    { meal: 'Evening Tea', open: '4:00 PM', close: '5:30 PM' },
-    { meal: 'Dinner', open: '7:00 PM', close: '9:00 PM' },
-  ];
-  const messesByCampus = dineIn.messesByCampus || [
-    { campus: 'Central Campus', messes: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'PG2'] },
-    { campus: 'West Campus', messes: ['MBH1 Mess 1', 'MBH1 Mess 2', 'MBH2 Mess 1', 'MBH2 Mess 2'] },
-    { campus: 'LH Campus', messes: ['LH1', 'MLH1', 'MLH2', 'MBA'] },
-  ];
+  const timings = dineIn.timings || DEFAULT_CONFIG.dineIn!.timings!;
+  const messesByCampus = dineIn.messesByCampus || DEFAULT_CONFIG.dineIn!.messesByCampus!;
+  const menuSlides = dineIn.menuSlides || DEFAULT_CONFIG.dineIn!.menuSlides!;
 
   const update = (patch: Partial<NonNullable<LandingPageConfig['dineIn']>>) => {
     onChange({ ...config, dineIn: { ...dineIn, ...patch } });
@@ -1290,15 +1313,50 @@ const DineInTab: React.FC<{
         ))}
       </div>
 
-      {/* Info about menu slides */}
-      <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl">
-        <div className="flex items-start gap-3">
-          <Icons.Info className="w-5 h-5 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0" />
-          <div className="text-sm text-amber-800 dark:text-amber-300">
-            <p className="font-medium mb-1">Menu Brochure Slideshow</p>
-            <p>The weekly mess menu brochure images are served from <code className="bg-amber-100 dark:bg-amber-900/40 px-1 rounded">/images/mess-menu/</code>. To update the menu, replace the images in <code className="bg-amber-100 dark:bg-amber-900/40 px-1 rounded">frontend/public/images/mess-menu/</code> and redeploy.</p>
-          </div>
+      {/* Menu Slides */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 uppercase tracking-wider">Menu Brochure Slides</h3>
+          <Button size="sm" variant="secondary" onClick={() => update({ menuSlides: [...menuSlides, { src: '', alt: '' }] })}>
+            <Icons.Plus className="w-4 h-4 mr-1" /> Add Slide
+          </Button>
         </div>
+        {menuSlides.map((slide, idx) => (
+          <Card key={idx}>
+            <CardContent className="p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-neutral-600 dark:text-neutral-400">Slide {idx + 1}</span>
+                <button onClick={() => {
+                  const updated = menuSlides.filter((_: any, i: number) => i !== idx);
+                  update({ menuSlides: updated });
+                  deleteImage('dineIn', `menu_${idx}`);
+                  onImageChange(`dineIn/menu_${idx}`, null);
+                }} className="text-red-500 hover:text-red-700 text-sm">Remove</button>
+              </div>
+              <ImageUpload
+                label={`Menu Slide ${idx + 1}`}
+                currentUrl={images[`dineIn/menu_${idx}`] || (slide.src && !slide.src.startsWith('data:') ? slide.src : undefined)}
+                section="dineIn"
+                slotKey={`menu_${idx}`}
+                maxWidth={1200}
+                maxHeight={1600}
+                onUploaded={url => onImageChange(`dineIn/menu_${idx}`, url)}
+                onRemoved={() => onImageChange(`dineIn/menu_${idx}`, null)}
+              />
+              <input
+                type="text"
+                className={smInputCls}
+                value={slide.alt}
+                onChange={e => {
+                  const updated = [...menuSlides];
+                  updated[idx] = { ...updated[idx], alt: e.target.value };
+                  update({ menuSlides: updated });
+                }}
+                placeholder="Image description / alt text"
+              />
+            </CardContent>
+          </Card>
+        ))}
       </div>
     </div>
   );
@@ -1463,7 +1521,7 @@ const LandingPageCustomizationPage: React.FC = () => {
       case 'hero': return <HeroBannersTab config={config} images={images} onChange={handleConfigChange} onImageChange={handleImageChange} />;
       case 'about': return <AboutTab config={config} images={images} onChange={handleConfigChange} onImageChange={handleImageChange} />;
       case 'facilities': return <FacilitiesTab config={config} onChange={handleConfigChange} />;
-      case 'dineIn': return <DineInTab config={config} onChange={handleConfigChange} />;
+      case 'dineIn': return <DineInTab config={config} images={images} onChange={handleConfigChange} onImageChange={handleImageChange} />;
       case 'gallery': return <GalleryTab config={config} images={images} onChange={handleConfigChange} onImageChange={handleImageChange} />;
       case 'contact': return <ContactTab config={config} onChange={handleConfigChange} />;
       case 'footer': return <FooterTab config={config} onChange={handleConfigChange} />;

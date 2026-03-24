@@ -1486,16 +1486,22 @@ const messesByCampus = [
 
 interface DineInSectionProps {
   config?: LandingPageConfig['dineIn'];
+  images?: Record<string, string>;
 }
 
-const DineInSection: React.FC<DineInSectionProps> = ({ config }) => {
+const DineInSection: React.FC<DineInSectionProps> = ({ config, images }) => {
   const [ref, isVisible] = useIntersectionObserver();
   const [currentSlide, setCurrentSlide] = useState(0);
   const heading = config?.heading || 'Dine-In Facilities';
   const subtitle = config?.subtitle || 'Hygienic, nutritious, and affordable meals served across 16 messes on campus';
   const cfgTimings = config?.timings && config.timings.length > 0 ? config.timings : messTimings;
   const cfgMesses = config?.messesByCampus && config.messesByCampus.length > 0 ? config.messesByCampus : messesByCampus;
-  const slides = config?.menuSlides && config.menuSlides.length > 0 ? config.menuSlides : messMenuSlides;
+  const cfgMenuSlides = config?.menuSlides && config.menuSlides.length > 0 ? config.menuSlides : messMenuSlides;
+  // Use DB images if uploaded, otherwise fall back to the slide src (static path or default)
+  const slides = cfgMenuSlides.map((slide: { src: string; alt: string }, idx: number) => ({
+    src: images?.[`dineIn/menu_${idx}`] || slide.src,
+    alt: slide.alt,
+  }));
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -2238,7 +2244,7 @@ const LandingPage: React.FC = () => {
       {vis.hero !== false && <HeroSection config={lpConfig?.hero} images={lpImages} />}
       {vis.about !== false && <AboutSection config={lpConfig?.about} aboutImage={lpImages['about/main']} />}
       {vis.facilities !== false && <FacilitiesSection config={lpConfig?.facilities} />}
-      {vis.dineIn !== false && <DineInSection config={lpConfig?.dineIn} />}
+      {vis.dineIn !== false && <DineInSection config={lpConfig?.dineIn} images={lpImages} />}
       {vis.hostels !== false && <HostelsSection />}
       {vis.gallery !== false && <GallerySection config={lpConfig?.gallery} images={lpImages} />}
       {vis.contact !== false && <ContactSection config={lpConfig?.contact} />}
