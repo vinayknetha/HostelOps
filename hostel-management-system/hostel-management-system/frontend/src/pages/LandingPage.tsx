@@ -1469,7 +1469,7 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
                     <div className="flex flex-wrap gap-2">
                       {items.map((a) => (
                         <span key={a.name} className="px-3 py-1 bg-slate-700/50 text-white/70 rounded-full text-xs font-medium">
-                          {a.icon && <span className="mr-1">{a.icon}</span>}{a.name}
+                          {a.name}
                         </span>
                       ))}
                     </div>
