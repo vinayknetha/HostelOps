@@ -818,20 +818,20 @@ const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick, branding, logoUrl }
         </div>
 
         {/* Desktop Menu */}
-        <div className="hidden md:flex items-center gap-8">
-          {['Home', 'About', 'Facilities', 'Dine-In', 'Hostels', 'Gallery', 'Contact'].map((item) => (
+        <div className="hidden md:flex items-center gap-4">
+          {['Home', 'About', 'Facilities', 'Dining', 'Hostels', 'Gallery', 'Contact'].map((item) => (
             <button
               key={item}
-              onClick={() => scrollTo(item.toLowerCase())}
-              className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm tracking-wide"
+              onClick={() => scrollTo(item === 'Dining' ? 'dine-in' : item.toLowerCase())}
+              className="text-white/80 hover:text-amber-400 transition-colors font-bold text-xs"
             >
               {item}
             </button>
           ))}
-          <Link to="/booking-status" className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm tracking-wide">
+          <Link to="/booking-status" className="text-white/80 hover:text-amber-400 transition-colors font-bold text-xs">
             View Booking
           </Link>
-          <Link to="/login" className="text-white/80 hover:text-amber-400 transition-colors font-medium text-sm tracking-wide">
+          <Link to="/login" className="text-white/80 hover:text-amber-400 transition-colors font-bold text-xs">
             Login
           </Link>
           <button
@@ -863,11 +863,11 @@ const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick, branding, logoUrl }
       {/* Mobile Menu */}
       {mobileMenuOpen && (
         <div className="md:hidden bg-slate-900/98 backdrop-blur-lg mt-4 py-6 px-6 space-y-4">
-          {['Home', 'About', 'Facilities', 'Dine-In', 'Hostels', 'Gallery', 'Contact'].map((item) => (
+          {['Home', 'About', 'Facilities', 'Dining', 'Hostels', 'Gallery', 'Contact'].map((item) => (
             <button
               key={item}
-              onClick={() => scrollTo(item.toLowerCase())}
-              className="block w-full text-left text-white/80 hover:text-amber-400 py-2 font-medium"
+              onClick={() => scrollTo(item === 'Dining' ? 'dine-in' : item.toLowerCase())}
+              className="block w-full text-left text-white/80 hover:text-amber-400 py-2 font-bold"
             >
               {item}
             </button>
