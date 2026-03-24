@@ -59,6 +59,14 @@ interface LandingPageConfig {
     description?: string;
     items?: Array<{ icon: string; title: string; description: string }>;
   };
+  dineIn?: {
+    heading?: string;
+    subtitle?: string;
+    aboutText?: string;
+    timings?: Array<{ meal: string; open: string; close: string }>;
+    messesByCampus?: Array<{ campus: string; messes: string[] }>;
+    menuSlides?: Array<{ src: string; alt: string }>;
+  };
   gallery?: {
     heading?: string;
     categories?: string[];
