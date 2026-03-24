@@ -1476,13 +1476,22 @@ const messesByCampus = [
   { campus: 'LH Campus', messes: ['LH1', 'MLH1', 'MLH2', 'MBA'] },
 ];
 
-const DineInSection: React.FC = () => {
+interface DineInSectionProps {
+  config?: LandingPageConfig['dineIn'];
+}
+
+const DineInSection: React.FC<DineInSectionProps> = ({ config }) => {
   const [ref, isVisible] = useIntersectionObserver();
   const [currentSlide, setCurrentSlide] = useState(0);
+  const heading = config?.heading || 'Dine-In Facilities';
+  const subtitle = config?.subtitle || 'Hygienic, nutritious, and affordable meals served across 16 messes on campus';
+  const cfgTimings = config?.timings && config.timings.length > 0 ? config.timings : messTimings;
+  const cfgMesses = config?.messesByCampus && config.messesByCampus.length > 0 ? config.messesByCampus : messesByCampus;
+  const slides = config?.menuSlides && config.menuSlides.length > 0 ? config.menuSlides : messMenuSlides;
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % messMenuSlides.length);
+      setCurrentSlide((prev) => (prev + 1) % slides.length);
     }, 4000);
     return () => clearInterval(timer);
   }, []);
@@ -1495,8 +1504,8 @@ const DineInSection: React.FC = () => {
           <div className="inline-flex items-center gap-2 bg-amber-500/10 border border-amber-500/20 rounded-full px-4 py-1.5 mb-6">
             <span className="text-amber-400 text-sm font-medium">Mess & Dining</span>
           </div>
-          <h2 className="text-4xl md:text-5xl font-bold text-white mb-4">Dine-In Facilities</h2>
-          <p className="text-white/60 max-w-2xl mx-auto">Hygienic, nutritious, and affordable meals served across 16 messes on campus</p>
+          <h2 className="text-4xl md:text-5xl font-bold text-white mb-4">{heading}</h2>
+          <p className="text-white/60 max-w-2xl mx-auto">{subtitle}</p>
         </div>
 
         <div className="grid lg:grid-cols-2 gap-12 mb-16">
@@ -1537,7 +1546,7 @@ const DineInSection: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {messTimings.map((t) => (
+                    {cfgTimings.map((t) => (
                       <tr key={t.meal} className="border-b border-white/5 hover:bg-white/5 transition-colors">
                         <td className="px-4 py-3 text-white font-medium">{t.meal}</td>
                         <td className="px-4 py-3 text-white/70">{t.open}</td>
@@ -1554,7 +1563,7 @@ const DineInSection: React.FC = () => {
           <div>
             <h3 className="text-2xl font-bold text-white mb-6">Weekly Mess Menu</h3>
             <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-white/10 aspect-[3/4]">
-              {messMenuSlides.map((slide, i) => (
+              {slides.map((slide, i) => (
                 <img
                   key={i}
                   src={slide.src}
@@ -1566,7 +1575,7 @@ const DineInSection: React.FC = () => {
               ))}
               {/* Navigation dots */}
               <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5">
-                {messMenuSlides.map((_, i) => (
+                {slides.map((_, i) => (
                   <button
                     key={i}
                     onClick={() => setCurrentSlide(i)}
@@ -1578,13 +1587,13 @@ const DineInSection: React.FC = () => {
               </div>
               {/* Prev/Next arrows */}
               <button
-                onClick={() => setCurrentSlide((prev) => (prev - 1 + messMenuSlides.length) % messMenuSlides.length)}
+                onClick={() => setCurrentSlide((prev) => (prev - 1 + slides.length) % slides.length)}
                 className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center text-white transition-colors"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
               </button>
               <button
-                onClick={() => setCurrentSlide((prev) => (prev + 1) % messMenuSlides.length)}
+                onClick={() => setCurrentSlide((prev) => (prev + 1) % slides.length)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center text-white transition-colors"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
@@ -1598,7 +1607,7 @@ const DineInSection: React.FC = () => {
         <div>
           <h3 className="text-2xl font-bold text-white mb-6 text-center">Our Messes</h3>
           <div className="grid md:grid-cols-3 gap-6">
-            {messesByCampus.map((group) => (
+            {cfgMesses.map((group) => (
               <div key={group.campus} className="bg-slate-900/60 rounded-xl border border-white/10 p-6">
                 <h4 className="text-amber-400 font-semibold mb-4">{group.campus}</h4>
                 <div className="flex flex-wrap gap-2">
@@ -2221,7 +2230,7 @@ const LandingPage: React.FC = () => {
       {vis.hero !== false && <HeroSection config={lpConfig?.hero} images={lpImages} />}
       {vis.about !== false && <AboutSection config={lpConfig?.about} aboutImage={lpImages['about/main']} />}
       {vis.facilities !== false && <FacilitiesSection config={lpConfig?.facilities} />}
-      {vis.dineIn !== false && <DineInSection />}
+      {vis.dineIn !== false && <DineInSection config={lpConfig?.dineIn} />}
       {vis.hostels !== false && <HostelsSection />}
       {vis.gallery !== false && <GallerySection config={lpConfig?.gallery} images={lpImages} />}
       {vis.contact !== false && <ContactSection config={lpConfig?.contact} />}

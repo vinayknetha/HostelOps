@@ -55,10 +55,19 @@ interface LandingPageConfig {
     title?: string;
     content?: string;
   };
+  dineIn?: {
+    heading?: string;
+    subtitle?: string;
+    aboutText?: string;
+    timings?: Array<{ meal: string; open: string; close: string }>;
+    messesByCampus?: Array<{ campus: string; messes: string[] }>;
+    menuSlides?: Array<{ src: string; alt: string }>;
+  };
   visibility?: {
     hero?: boolean;
     about?: boolean;
     facilities?: boolean;
+    dineIn?: boolean;
     hostels?: boolean;
     gallery?: boolean;
     contact?: boolean;
@@ -184,13 +193,14 @@ function mergeWithDefaults(saved: LandingPageConfig | null): LandingPageConfig {
   return result;
 }
 
-type TabKey = 'branding' | 'hero' | 'about' | 'facilities' | 'gallery' | 'contact' | 'footer' | 'welcome' | 'visibility';
+type TabKey = 'branding' | 'hero' | 'about' | 'facilities' | 'dineIn' | 'gallery' | 'contact' | 'footer' | 'welcome' | 'visibility';
 
 const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
   { key: 'branding', label: 'Branding', icon: <Icons.Palette className="w-4 h-4" /> },
   { key: 'hero', label: 'Hero Banners', icon: <Icons.Image className="w-4 h-4" /> },
   { key: 'about', label: 'About', icon: <Icons.Info className="w-4 h-4" /> },
   { key: 'facilities', label: 'Facilities', icon: <Icons.Sparkles className="w-4 h-4" /> },
+  { key: 'dineIn', label: 'Dine-In', icon: <Icons.Coffee className="w-4 h-4" /> },
   { key: 'gallery', label: 'Gallery', icon: <Icons.Image className="w-4 h-4" /> },
   { key: 'contact', label: 'Contact', icon: <Icons.Phone className="w-4 h-4" /> },
   { key: 'footer', label: 'Footer', icon: <Icons.PanelBottom className="w-4 h-4" /> },
@@ -201,7 +211,7 @@ const TABS: { key: TabKey; label: string; icon: React.ReactNode }[] = [
 // ---- Validation ----
 function getTabWarnings(config: LandingPageConfig): Record<TabKey, string[]> {
   const w: Record<TabKey, string[]> = {
-    branding: [], hero: [], about: [], facilities: [],
+    branding: [], hero: [], about: [], facilities: [], dineIn: [],
     gallery: [], contact: [], footer: [], welcome: [], visibility: [],
   };
 
@@ -1172,6 +1182,128 @@ const WelcomeMessageTab: React.FC<{
   );
 };
 
+// ---- Dine-In Tab ----
+const DineInTab: React.FC<{
+  config: LandingPageConfig;
+  onChange: (c: LandingPageConfig) => void;
+}> = ({ config, onChange }) => {
+  const dineIn = config.dineIn || {};
+  const timings = dineIn.timings || [
+    { meal: 'Breakfast', open: '7:00 AM', close: '9:00 AM' },
+    { meal: 'Lunch', open: '11:45 AM', close: '2:00 PM' },
+    { meal: 'Evening Tea', open: '4:00 PM', close: '5:30 PM' },
+    { meal: 'Dinner', open: '7:00 PM', close: '9:00 PM' },
+  ];
+  const messesByCampus = dineIn.messesByCampus || [
+    { campus: 'Central Campus', messes: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'PG2'] },
+    { campus: 'West Campus', messes: ['MBH1 Mess 1', 'MBH1 Mess 2', 'MBH2 Mess 1', 'MBH2 Mess 2'] },
+    { campus: 'LH Campus', messes: ['LH1', 'MLH1', 'MLH2', 'MBA'] },
+  ];
+
+  const update = (patch: Partial<NonNullable<LandingPageConfig['dineIn']>>) => {
+    onChange({ ...config, dineIn: { ...dineIn, ...patch } });
+  };
+
+  const updateTiming = (idx: number, field: string, value: string) => {
+    const updated = [...timings];
+    updated[idx] = { ...updated[idx], [field]: value };
+    update({ timings: updated });
+  };
+
+  const addTiming = () => update({ timings: [...timings, { meal: '', open: '', close: '' }] });
+  const removeTiming = (idx: number) => update({ timings: timings.filter((_, i) => i !== idx) });
+
+  const updateCampus = (idx: number, field: string, value: string) => {
+    const updated = [...messesByCampus];
+    if (field === 'campus') {
+      updated[idx] = { ...updated[idx], campus: value };
+    } else {
+      updated[idx] = { ...updated[idx], messes: value.split(',').map(m => m.trim()).filter(Boolean) };
+    }
+    update({ messesByCampus: updated });
+  };
+
+  const addCampus = () => update({ messesByCampus: [...messesByCampus, { campus: '', messes: [] }] });
+  const removeCampus = (idx: number) => update({ messesByCampus: messesByCampus.filter((_, i) => i !== idx) });
+
+  const inputCls = "w-full px-4 py-2.5 border border-neutral-300 dark:border-neutral-600 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white";
+  const smInputCls = "w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm";
+
+  return (
+    <div className="space-y-8">
+      {/* Header & About */}
+      <div className="space-y-4">
+        <h3 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 uppercase tracking-wider">Section Content</h3>
+        <div>
+          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Section Heading</label>
+          <input type="text" className={inputCls} value={dineIn.heading || ''} onChange={e => update({ heading: e.target.value })} placeholder="Dine-In Facilities" />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Subtitle</label>
+          <input type="text" className={inputCls} value={dineIn.subtitle || ''} onChange={e => update({ subtitle: e.target.value })} placeholder="Hygienic, nutritious, and affordable meals..." />
+        </div>
+        <div>
+          <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">About the Messes (HTML supported)</label>
+          <textarea
+            className={`${inputCls} min-h-[150px]`}
+            value={dineIn.aboutText || ''}
+            onChange={e => update({ aboutText: e.target.value })}
+            placeholder="The Hostels Department operates a well-structured mess system..."
+          />
+        </div>
+      </div>
+
+      {/* Mess Timings */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 uppercase tracking-wider">Mess Timings</h3>
+          <Button size="sm" variant="secondary" onClick={addTiming}>
+            <Icons.Plus className="w-4 h-4 mr-1" /> Add
+          </Button>
+        </div>
+        {timings.map((t, idx) => (
+          <div key={idx} className="flex gap-2 items-center p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl">
+            <input type="text" className={`${smInputCls} flex-1`} value={t.meal} onChange={e => updateTiming(idx, 'meal', e.target.value)} placeholder="Meal name" />
+            <input type="text" className={`${smInputCls} w-32`} value={t.open} onChange={e => updateTiming(idx, 'open', e.target.value)} placeholder="Opening" />
+            <input type="text" className={`${smInputCls} w-32`} value={t.close} onChange={e => updateTiming(idx, 'close', e.target.value)} placeholder="Closing" />
+            <button onClick={() => removeTiming(idx)} className="p-2 text-red-500 hover:text-red-700"><Icons.Trash2 className="w-4 h-4" /></button>
+          </div>
+        ))}
+      </div>
+
+      {/* Messes by Campus */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 uppercase tracking-wider">Messes by Campus</h3>
+          <Button size="sm" variant="secondary" onClick={addCampus}>
+            <Icons.Plus className="w-4 h-4 mr-1" /> Add Campus
+          </Button>
+        </div>
+        {messesByCampus.map((group, idx) => (
+          <div key={idx} className="p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl space-y-2">
+            <div className="flex gap-2 items-center">
+              <input type="text" className={`${smInputCls} flex-1`} value={group.campus} onChange={e => updateCampus(idx, 'campus', e.target.value)} placeholder="Campus name" />
+              <button onClick={() => removeCampus(idx)} className="p-2 text-red-500 hover:text-red-700"><Icons.Trash2 className="w-4 h-4" /></button>
+            </div>
+            <input type="text" className={smInputCls} value={group.messes.join(', ')} onChange={e => updateCampus(idx, 'messes', e.target.value)} placeholder="Mess names (comma-separated)" />
+          </div>
+        ))}
+      </div>
+
+      {/* Info about menu slides */}
+      <div className="p-4 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-xl">
+        <div className="flex items-start gap-3">
+          <Icons.Info className="w-5 h-5 text-amber-600 dark:text-amber-400 mt-0.5 flex-shrink-0" />
+          <div className="text-sm text-amber-800 dark:text-amber-300">
+            <p className="font-medium mb-1">Menu Brochure Slideshow</p>
+            <p>The weekly mess menu brochure images are served from <code className="bg-amber-100 dark:bg-amber-900/40 px-1 rounded">/images/mess-menu/</code>. To update the menu, replace the images in <code className="bg-amber-100 dark:bg-amber-900/40 px-1 rounded">frontend/public/images/mess-menu/</code> and redeploy.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const VisibilityTab: React.FC<{
   config: LandingPageConfig;
   onChange: (c: LandingPageConfig) => void;
@@ -1181,6 +1313,7 @@ const VisibilityTab: React.FC<{
     { key: 'hero', label: 'Hero Banner' },
     { key: 'about', label: 'About Section' },
     { key: 'facilities', label: 'Facilities Section' },
+    { key: 'dineIn', label: 'Dine-In Section' },
     { key: 'hostels', label: 'Hostels Section' },
     { key: 'gallery', label: 'Gallery Section' },
     { key: 'contact', label: 'Contact Section' },
@@ -1330,6 +1463,7 @@ const LandingPageCustomizationPage: React.FC = () => {
       case 'hero': return <HeroBannersTab config={config} images={images} onChange={handleConfigChange} onImageChange={handleImageChange} />;
       case 'about': return <AboutTab config={config} images={images} onChange={handleConfigChange} onImageChange={handleImageChange} />;
       case 'facilities': return <FacilitiesTab config={config} onChange={handleConfigChange} />;
+      case 'dineIn': return <DineInTab config={config} onChange={handleConfigChange} />;
       case 'gallery': return <GalleryTab config={config} images={images} onChange={handleConfigChange} onImageChange={handleImageChange} />;
       case 'contact': return <ContactTab config={config} onChange={handleConfigChange} />;
       case 'footer': return <FooterTab config={config} onChange={handleConfigChange} />;
