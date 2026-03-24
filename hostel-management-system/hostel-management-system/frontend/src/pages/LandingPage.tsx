@@ -1209,9 +1209,23 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
         const response = await fetch(`/api/v1/amenities/hostel/${hostel.hostelid}`);
         if (response.ok) {
           const json = await response.json();
-          const data = json?.data || json || [];
-          if (Array.isArray(data) && data.length > 0) {
-            setAmenities(data);
+          const raw = json?.data || json || [];
+          // API returns grouped: [{ category, amenities: [{ name, icon }] }]
+          // Flatten to [{ name, category, icon }]
+          const flat: HostelAmenityItem[] = [];
+          if (Array.isArray(raw)) {
+            for (const group of raw) {
+              if (group.amenities && Array.isArray(group.amenities)) {
+                for (const a of group.amenities) {
+                  flat.push({ name: a.name, category: group.category, icon: a.icon });
+                }
+              } else if (group.name) {
+                flat.push({ name: group.name, category: group.category, icon: group.icon });
+              }
+            }
+          }
+          if (flat.length > 0) {
+            setAmenities(flat);
           }
         }
       } catch (error) {
