@@ -66,6 +66,7 @@ interface LandingPageConfig {
     timings?: Array<{ meal: string; open: string; close: string }>;
     messesByCampus?: Array<{ campus: string; messes: string[] }>;
     menuSlides?: Array<{ src: string; alt: string }>;
+    messPricing?: Array<{ category: string; meal: string; cardHolder: string; perDay: string; guest: string }>;
   };
   gallery?: {
     heading?: string;
@@ -1625,6 +1626,7 @@ const DineInSection: React.FC<DineInSectionProps> = ({ config, images }) => {
   const heading = config?.heading || 'Dine-In Facilities';
   const subtitle = config?.subtitle || 'Hygienic, nutritious, and affordable meals served across 16 messes on campus';
   const cfgTimings = config?.timings && config.timings.length > 0 ? config.timings : messTimings;
+  const cfgPricing = config?.messPricing && config.messPricing.length > 0 ? config.messPricing : [];
   const cfgMesses = config?.messesByCampus && config.messesByCampus.length > 0 ? config.messesByCampus : messesByCampus;
   const cfgMenuSlides = config?.menuSlides && config.menuSlides.length > 0 ? config.menuSlides : messMenuSlides;
   // Use DB images if uploaded, otherwise fall back to the slide src (static path or default)
@@ -1701,6 +1703,37 @@ const DineInSection: React.FC<DineInSectionProps> = ({ config, images }) => {
                 </table>
               </div>
             </div>
+
+            {/* Mess Pricing */}
+            {cfgPricing.length > 0 && (
+              <div className="mt-8">
+                <h4 className="text-lg font-semibold text-white mb-4">Mess Pricing</h4>
+                <div className="bg-slate-900/60 rounded-xl border border-white/10 overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-white/10">
+                        <th className="text-left px-4 py-3 text-amber-400 font-semibold">Category</th>
+                        <th className="text-left px-4 py-3 text-amber-400 font-semibold">Meal</th>
+                        <th className="text-center px-4 py-3 text-amber-400 font-semibold">Card Holder</th>
+                        <th className="text-center px-4 py-3 text-amber-400 font-semibold">Per Day</th>
+                        <th className="text-center px-4 py-3 text-amber-400 font-semibold">Guest</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cfgPricing.map((row, idx) => (
+                        <tr key={idx} className="border-b border-white/5 hover:bg-white/5 transition-colors">
+                          <td className="px-4 py-3 text-white font-medium">{row.category}</td>
+                          <td className="px-4 py-3 text-white/70">{row.meal}</td>
+                          <td className="px-4 py-3 text-white/70 text-center">{row.cardHolder}</td>
+                          <td className="px-4 py-3 text-white/70 text-center">{row.perDay}</td>
+                          <td className="px-4 py-3 text-amber-400 font-semibold text-center">{row.guest}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Mess Menu Slideshow */}

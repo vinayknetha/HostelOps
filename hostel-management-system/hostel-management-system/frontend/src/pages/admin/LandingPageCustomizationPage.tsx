@@ -62,6 +62,7 @@ interface LandingPageConfig {
     timings?: Array<{ meal: string; open: string; close: string }>;
     messesByCampus?: Array<{ campus: string; messes: string[] }>;
     menuSlides?: Array<{ src: string; alt: string }>;
+    messPricing?: Array<{ category: string; meal: string; cardHolder: string; perDay: string; guest: string }>;
   };
   visibility?: {
     hero?: boolean;
@@ -150,6 +151,12 @@ const DEFAULT_CONFIG: LandingPageConfig = {
       { src: '/images/mess-menu/page-08.jpg', alt: 'Day 6 Menu' },
       { src: '/images/mess-menu/page-09.jpg', alt: 'Day 7 Menu' },
       { src: '/images/mess-menu/page-10.jpg', alt: 'Evening Tea & Snacks' },
+    ],
+    messPricing: [
+      { category: 'Mess Card Holders', meal: 'Breakfast', cardHolder: '—', perDay: '—', guest: '₹ 75' },
+      { category: 'Mess Card Holders', meal: 'Lunch', cardHolder: '—', perDay: '—', guest: '₹ 100' },
+      { category: 'Mess Card Holders', meal: 'Dinner', cardHolder: '—', perDay: '—', guest: '₹ 100' },
+      { category: 'Mess Card Holders', meal: 'Evening Tea', cardHolder: '—', perDay: '—', guest: '₹ 20' },
     ],
   },
   gallery: {
@@ -1222,6 +1229,7 @@ const DineInTab: React.FC<{
   const timings = dineIn.timings || DEFAULT_CONFIG.dineIn!.timings!;
   const messesByCampus = dineIn.messesByCampus || DEFAULT_CONFIG.dineIn!.messesByCampus!;
   const menuSlides = dineIn.menuSlides || DEFAULT_CONFIG.dineIn!.menuSlides!;
+  const messPricing = dineIn.messPricing || DEFAULT_CONFIG.dineIn!.messPricing!;
 
   const update = (patch: Partial<NonNullable<LandingPageConfig['dineIn']>>) => {
     onChange({ ...config, dineIn: { ...dineIn, ...patch } });
@@ -1248,6 +1256,14 @@ const DineInTab: React.FC<{
 
   const addCampus = () => update({ messesByCampus: [...messesByCampus, { campus: '', messes: [] }] });
   const removeCampus = (idx: number) => update({ messesByCampus: messesByCampus.filter((_, i) => i !== idx) });
+
+  const updatePricing = (idx: number, field: string, value: string) => {
+    const updated = [...messPricing];
+    updated[idx] = { ...updated[idx], [field]: value };
+    update({ messPricing: updated });
+  };
+  const addPricing = () => update({ messPricing: [...messPricing, { category: '', meal: '', cardHolder: '', perDay: '', guest: '' }] });
+  const removePricing = (idx: number) => update({ messPricing: messPricing.filter((_: any, i: number) => i !== idx) });
 
   const inputCls = "w-full px-4 py-2.5 border border-neutral-300 dark:border-neutral-600 rounded-xl bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white";
   const smInputCls = "w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-800 text-neutral-900 dark:text-white text-sm";
@@ -1309,6 +1325,29 @@ const DineInTab: React.FC<{
               <button onClick={() => removeCampus(idx)} className="p-2 text-red-500 hover:text-red-700"><Icons.Trash2 className="w-4 h-4" /></button>
             </div>
             <input type="text" className={smInputCls} value={group.messes.join(', ')} onChange={e => updateCampus(idx, 'messes', e.target.value)} placeholder="Mess names (comma-separated)" />
+          </div>
+        ))}
+      </div>
+
+      {/* Mess Pricing */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-neutral-800 dark:text-neutral-200 uppercase tracking-wider">Mess Pricing</h3>
+          <Button size="sm" variant="secondary" onClick={addPricing}>
+            <Icons.Plus className="w-4 h-4 mr-1" /> Add Row
+          </Button>
+        </div>
+        <div className="text-xs text-neutral-500 dark:text-neutral-400 mb-2">
+          Configure pricing for mess card holders and guests. Leave fields blank or use "—" for not applicable.
+        </div>
+        {messPricing.map((row: any, idx: number) => (
+          <div key={idx} className="flex gap-2 items-center p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl">
+            <input type="text" className={`${smInputCls} w-36`} value={row.category} onChange={e => updatePricing(idx, 'category', e.target.value)} placeholder="Category" />
+            <input type="text" className={`${smInputCls} flex-1`} value={row.meal} onChange={e => updatePricing(idx, 'meal', e.target.value)} placeholder="Meal" />
+            <input type="text" className={`${smInputCls} w-24`} value={row.cardHolder} onChange={e => updatePricing(idx, 'cardHolder', e.target.value)} placeholder="Card Holder" />
+            <input type="text" className={`${smInputCls} w-24`} value={row.perDay} onChange={e => updatePricing(idx, 'perDay', e.target.value)} placeholder="Per Day" />
+            <input type="text" className={`${smInputCls} w-24`} value={row.guest} onChange={e => updatePricing(idx, 'guest', e.target.value)} placeholder="Guest" />
+            <button onClick={() => removePricing(idx)} className="p-2 text-red-500 hover:text-red-700"><Icons.Trash2 className="w-4 h-4" /></button>
           </div>
         ))}
       </div>
