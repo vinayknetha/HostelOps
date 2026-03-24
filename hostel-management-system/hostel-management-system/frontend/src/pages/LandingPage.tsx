@@ -1144,11 +1144,30 @@ export const _ImageLightbox: React.FC<{ src: string; title: string; onClose: () 
   </div>
 );
 
+interface HostelStaffMember {
+  id: string;
+  email?: string;
+  fullName: string;
+  role?: string;
+  isPrimary?: boolean;
+  phone?: string;
+  designation?: string;
+  profileImageUrl?: string;
+}
+
+interface HostelAmenityItem {
+  name: string;
+  category: string;
+  icon?: string;
+}
+
 const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> = ({ hostel, onClose }) => {
   const [galleryImages, setGalleryImages] = useState<{ id: string; caption: string; imageUrl: string }[]>([]);
   const [isLoadingGallery, setIsLoadingGallery] = useState(true);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [heroSlide, setHeroSlide] = useState(0);
+  const [hostelStaff, setHostelStaff] = useState<{ warden?: HostelStaffMember; caretaker?: HostelStaffMember; convener?: HostelStaffMember; wardens?: HostelStaffMember[] }>({});
+  const [amenities, setAmenities] = useState<HostelAmenityItem[]>([]);
 
   useEffect(() => {
     const fetchGallery = async () => {
@@ -1158,7 +1177,6 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
         if (response.ok) {
           const json = await response.json();
           const data = Array.isArray(json) ? json : (json?.data || []);
-          console.log('Modal gallery data:', data);
           setGalleryImages(data);
         }
       } catch (error) {
@@ -1167,7 +1185,42 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
         setIsLoadingGallery(false);
       }
     };
+
+    const fetchHostelDetail = async () => {
+      try {
+        const response = await fetch(`/api/v1/hostels/${hostel.hostelid}`);
+        if (response.ok) {
+          const data = await response.json();
+          setHostelStaff({
+            warden: data.warden,
+            caretaker: data.caretaker,
+            convener: data.convener,
+            wardens: data.wardens,
+          });
+        }
+      } catch (error) {
+        console.error('Failed to fetch hostel detail:', error);
+      }
+    };
+
+    const fetchAmenities = async () => {
+      try {
+        const response = await fetch(`/api/v1/amenities/hostel/${hostel.hostelid}`);
+        if (response.ok) {
+          const json = await response.json();
+          const data = json?.data || json || [];
+          if (Array.isArray(data) && data.length > 0) {
+            setAmenities(data);
+          }
+        }
+      } catch (error) {
+        console.error('Failed to fetch amenities:', error);
+      }
+    };
+
     fetchGallery();
+    fetchHostelDetail();
+    fetchAmenities();
   }, [hostel.hostelid]);
 
   useEffect(() => {
@@ -1297,41 +1350,118 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
             />
           </div>
 
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="bg-slate-800/30 rounded-2xl p-6 border border-slate-700/30">
-              <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                <span className="w-8 h-8 bg-green-500/20 rounded-lg flex items-center justify-center text-green-400">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                  </svg>
-                </span>
-                Contact
-              </h3>
-              <div className="space-y-3">
+          {/* Contact */}
+          <div className="bg-slate-800/30 rounded-2xl p-6 border border-slate-700/30 mb-6">
+            <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+              <span className="w-8 h-8 bg-green-500/20 rounded-lg flex items-center justify-center text-green-400">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
+                </svg>
+              </span>
+              Contact
+            </h3>
+            <div className="flex flex-wrap gap-6">
+              {hostel.contactphone && (
                 <div className="flex items-center gap-3">
                   <span className="text-white/50 text-sm">Phone:</span>
-                  <a href={`tel:${hostel.contactphone}`} className="text-amber-400 hover:text-amber-300 font-medium">
-                    {hostel.contactphone}
-                  </a>
+                  <a href={`tel:${hostel.contactphone}`} className="text-amber-400 hover:text-amber-300 font-medium">{hostel.contactphone}</a>
                 </div>
+              )}
+              {hostel.contactemail && (
                 <div className="flex items-center gap-3">
                   <span className="text-white/50 text-sm">Email:</span>
-                  <a href={`mailto:${hostel.contactemail}`} className="text-amber-400 hover:text-amber-300 font-medium text-sm break-all">
-                    {hostel.contactemail}
-                  </a>
+                  <a href={`mailto:${hostel.contactemail}`} className="text-amber-400 hover:text-amber-300 font-medium text-sm break-all">{hostel.contactemail}</a>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Hostel Staff */}
+          {(() => {
+            const staffList: (HostelStaffMember & { label: string })[] = [];
+            // Use wardens array if available (has role/isPrimary), otherwise fall back to single warden
+            if (hostelStaff.wardens && hostelStaff.wardens.length > 0) {
+              hostelStaff.wardens.forEach(w => staffList.push({ ...w, label: w.isPrimary ? 'Chief Warden' : (w.role || 'Warden') }));
+            } else if (hostelStaff.warden) {
+              staffList.push({ ...hostelStaff.warden, label: 'Warden' });
+            }
+            if (hostelStaff.caretaker) staffList.push({ ...hostelStaff.caretaker, label: 'Caretaker' });
+            if (hostelStaff.convener) staffList.push({ ...hostelStaff.convener, label: 'Convener' });
+
+            if (staffList.length === 0) return null;
+
+            return (
+              <div className="mb-6">
+                <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+                  <span className="w-8 h-8 bg-blue-500/20 rounded-lg flex items-center justify-center text-blue-400">
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
+                    </svg>
+                  </span>
+                  Hostel Staff
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {staffList.map((person) => (
+                    <div key={person.id} className="bg-slate-800/50 rounded-xl p-4 border border-slate-700/30 flex items-start gap-3">
+                      {person.profileImageUrl ? (
+                        <img src={person.profileImageUrl} alt={person.fullName} className="w-12 h-12 rounded-full object-cover flex-shrink-0 border-2 border-slate-600" />
+                      ) : (
+                        <div className="w-12 h-12 rounded-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+                          {person.fullName.split(' ').map(n => n[0]).join('').slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <span className="text-xs font-medium text-amber-400 uppercase tracking-wider">{person.label}</span>
+                        <p className="text-white font-semibold text-sm truncate">{person.fullName}</p>
+                        {person.designation && <p className="text-white/50 text-xs truncate">{person.designation}</p>}
+                        {person.phone && (
+                          <a href={`tel:${person.phone}`} className="text-white/60 hover:text-amber-400 text-xs flex items-center gap-1 mt-1">
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" /></svg>
+                            {person.phone}
+                          </a>
+                        )}
+                        {person.email && (
+                          <a href={`mailto:${person.email}`} className="text-white/60 hover:text-amber-400 text-xs truncate block mt-0.5">{person.email}</a>
+                        )}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
-            </div>
+            );
+          })()}
 
-            <div className="bg-slate-800/30 rounded-2xl p-6 border border-slate-700/30">
-              <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
-                <span className="w-8 h-8 bg-purple-500/20 rounded-lg flex items-center justify-center text-purple-400">
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
-                  </svg>
-                </span>
-                Amenities
-              </h3>
+          {/* Amenities */}
+          <div className="bg-slate-800/30 rounded-2xl p-6 border border-slate-700/30">
+            <h3 className="text-lg font-bold text-white mb-4 flex items-center gap-2">
+              <span className="w-8 h-8 bg-purple-500/20 rounded-lg flex items-center justify-center text-purple-400">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" />
+                </svg>
+              </span>
+              Amenities
+            </h3>
+            {amenities.length > 0 ? (
+              <div className="space-y-4">
+                {Object.entries(
+                  amenities.reduce<Record<string, HostelAmenityItem[]>>((acc, a) => {
+                    (acc[a.category] = acc[a.category] || []).push(a);
+                    return acc;
+                  }, {})
+                ).map(([category, items]) => (
+                  <div key={category}>
+                    <p className="text-white/40 text-xs font-semibold uppercase tracking-wider mb-2">{category}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {items.map((a) => (
+                        <span key={a.name} className="px-3 py-1 bg-slate-700/50 text-white/70 rounded-full text-xs font-medium">
+                          {a.icon && <span className="mr-1">{a.icon}</span>}{a.name}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
               <div className="flex flex-wrap gap-2">
                 {['WiFi', 'CCTV', 'Reading Room', 'Water Cooler', 'Common Room'].map((amenity) => (
                   <span key={amenity} className="px-3 py-1 bg-slate-700/50 text-white/70 rounded-full text-xs font-medium">
@@ -1339,7 +1469,7 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
                   </span>
                 ))}
               </div>
-            </div>
+            )}
           </div>
 
           {/* Gallery Section */}
