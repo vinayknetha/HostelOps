@@ -1712,7 +1712,7 @@ const DineInSection: React.FC<DineInSectionProps> = ({ config, images }) => {
                   key={i}
                   src={slide.src}
                   alt={slide.alt}
-                  className={`absolute inset-0 w-full h-full object-contain bg-slate-900 transition-opacity duration-700 ${
+                  className={`absolute inset-0 w-full h-full object-cover rounded-2xl transition-opacity duration-700 ${
                     i === currentSlide ? 'opacity-100' : 'opacity-0'
                   }`}
                 />
