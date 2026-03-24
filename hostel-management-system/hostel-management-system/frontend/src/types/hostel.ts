@@ -22,6 +22,8 @@ export interface HostelContact {
   department?: string;
   designation?: string;
   isPrimary: boolean;
+  photoUrl?: string;
+  landlinePhone?: string;
 }
 
 export interface HostelFloor {
@@ -119,6 +121,7 @@ export interface HostelDetails {
   gallery: HostelGalleryImage[];
   notices: HostelNotice[];
   policies?: HostelPolicy[];
+  messes?: string[];
 }
 
 export const defaultHostelDetails: Partial<HostelDetails> = {

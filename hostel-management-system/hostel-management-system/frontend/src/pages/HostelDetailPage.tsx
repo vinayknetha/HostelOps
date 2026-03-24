@@ -428,7 +428,7 @@ const HostelDetailPage: React.FC = () => {
             {activeTab === 'overview' && <OverviewTab hostel={hostel} />}
             {activeTab === 'approvers' && <ApproversTab hostelId={hostel.hostelId} />}
             {activeTab === 'buildings' && <BuildingsAndFloorsTab hostelId={hostel.hostelId} hostelName={hostel.hostelName} />}
-            {activeTab === 'contacts' && <ContactsTab contacts={hostel.contacts} />}
+            {activeTab === 'contacts' && <ContactsTab contacts={hostel.contacts} messes={hostel.messes} />}
             {activeTab === 'amenities' && <AmenitiesTab amenities={hostel.amenities} />}
             {activeTab === 'gallery' && <GalleryTab hostelId={hostel.hostelId} />}
             {activeTab === 'notices' && <NoticesTab notices={hostel.notices} />}
@@ -631,48 +631,78 @@ const BuildingsAndFloorsTab: React.FC<{ hostelId?: string; hostelName?: string }
 };
 
 // Contacts Tab
-const ContactsTab: React.FC<{ contacts: HostelContact[] }> = ({ contacts }) => {
-  if (!contacts || contacts.length === 0) {
-    return (
-      <div className="text-center py-12">
-        <Icons.Users className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
-        <p className="text-neutral-500">No contact information available</p>
-      </div>
-    );
-  }
-
+const ContactsTab: React.FC<{ contacts: HostelContact[]; messes?: string[] }> = ({ contacts, messes }) => {
   return (
-    <div className="grid md:grid-cols-2 gap-4">
-      {contacts.map((contact) => (
-        <Card key={contact.id}>
-          <CardContent className="p-4">
-            <div className="flex items-start gap-3">
-              <div className="w-12 h-12 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center">
-                <Icons.User className="w-6 h-6 text-primary-600" />
-              </div>
-              <div className="flex-1">
-                <h4 className="font-semibold text-neutral-900 dark:text-white">{contact.name}</h4>
-                <p className="text-sm text-primary-600">{contact.type}</p>
-                {contact.phone && (
-                  <div className="flex items-center gap-2 mt-2 text-sm text-neutral-600 dark:text-neutral-400">
-                    <Icons.Phone className="w-4 h-4" />
-                    {contact.phone}
+    <div className="space-y-8">
+      {/* Contacts */}
+      {(!contacts || contacts.length === 0) ? (
+        <div className="text-center py-12">
+          <Icons.Users className="w-12 h-12 mx-auto text-neutral-300 dark:text-neutral-600 mb-4" />
+          <p className="text-neutral-500">No contact information available</p>
+        </div>
+      ) : (
+        <div className="grid md:grid-cols-2 gap-4">
+          {contacts.map((contact) => (
+            <Card key={contact.id}>
+              <CardContent className="p-4">
+                <div className="flex items-start gap-3">
+                  {contact.photoUrl ? (
+                    <img
+                      src={contact.photoUrl}
+                      alt={contact.name}
+                      className="w-14 h-14 rounded-full object-cover border-2 border-primary-200 dark:border-primary-800"
+                    />
+                  ) : (
+                    <div className="w-14 h-14 rounded-full bg-primary-100 dark:bg-primary-900/30 flex items-center justify-center flex-shrink-0">
+                      <Icons.User className="w-7 h-7 text-primary-600" />
+                    </div>
+                  )}
+                  <div className="flex-1">
+                    <h4 className="font-semibold text-neutral-900 dark:text-white">{contact.name}</h4>
+                    <p className="text-sm text-primary-600">{contact.type}{contact.designation ? ` - ${contact.designation}` : ''}</p>
+                    {contact.phone && (
+                      <div className="flex items-center gap-2 mt-2 text-sm text-neutral-600 dark:text-neutral-400">
+                        <Icons.Phone className="w-4 h-4" />
+                        <span>Mobile: {contact.phone}</span>
+                      </div>
+                    )}
+                    {contact.landlinePhone && (
+                      <div className="flex items-center gap-2 mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+                        <Icons.Phone className="w-4 h-4" />
+                        <span>Landline: {contact.landlinePhone}</span>
+                      </div>
+                    )}
+                    {contact.email && (
+                      <div className="flex items-center gap-2 mt-1 text-sm text-neutral-600 dark:text-neutral-400">
+                        <Icons.Mail className="w-4 h-4" />
+                        {contact.email}
+                      </div>
+                    )}
                   </div>
-                )}
-                {contact.email && (
-                  <div className="flex items-center gap-2 mt-1 text-sm text-neutral-600 dark:text-neutral-400">
-                    <Icons.Mail className="w-4 h-4" />
-                    {contact.email}
-                  </div>
-                )}
-              </div>
-              {contact.isPrimary && (
-                <Badge variant="success">Primary</Badge>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      ))}
+                  {contact.isPrimary && (
+                    <Badge variant="success">Primary</Badge>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* Messes */}
+      {messes && messes.length > 0 && (
+        <div>
+          <h4 className="text-sm font-semibold text-neutral-500 uppercase tracking-wider mb-3">Messes in this Hostel</h4>
+          <div className="flex flex-wrap gap-2">
+            {messes.map((mess) => (
+              <span key={mess} className="inline-flex items-center gap-2 px-4 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-sm font-medium text-amber-800 dark:text-amber-300">
+                <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1" /></svg>
+                {mess}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

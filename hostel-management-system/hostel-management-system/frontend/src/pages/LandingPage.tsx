@@ -90,6 +90,7 @@ interface LandingPageConfig {
     hero?: boolean;
     about?: boolean;
     facilities?: boolean;
+    dineIn?: boolean;
     hostels?: boolean;
     gallery?: boolean;
     contact?: boolean;
@@ -818,7 +819,7 @@ const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick, branding, logoUrl }
 
         {/* Desktop Menu */}
         <div className="hidden md:flex items-center gap-8">
-          {['Home', 'About', 'Facilities', 'Hostels', 'Gallery', 'Contact'].map((item) => (
+          {['Home', 'About', 'Facilities', 'Dine-In', 'Hostels', 'Gallery', 'Contact'].map((item) => (
             <button
               key={item}
               onClick={() => scrollTo(item.toLowerCase())}
@@ -862,7 +863,7 @@ const Navbar: React.FC<NavbarProps> = ({ onBulkBookingClick, branding, logoUrl }
       {/* Mobile Menu */}
       {mobileMenuOpen && (
         <div className="md:hidden bg-slate-900/98 backdrop-blur-lg mt-4 py-6 px-6 space-y-4">
-          {['Home', 'About', 'Facilities', 'Hostels', 'Gallery', 'Contact'].map((item) => (
+          {['Home', 'About', 'Facilities', 'Dine-In', 'Hostels', 'Gallery', 'Contact'].map((item) => (
             <button
               key={item}
               onClick={() => scrollTo(item.toLowerCase())}
@@ -1448,6 +1449,174 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
   );
 };
 
+// Dine-In Section - Mess Facilities & Menu
+const messMenuSlides = [
+  { src: '/images/mess-menu/page-01.jpg', alt: 'NITC Hostels Mess Menu Cover' },
+  { src: '/images/mess-menu/page-02.jpg', alt: 'Mandatory Food Items' },
+  { src: '/images/mess-menu/page-03.jpg', alt: 'Day 1 Menu' },
+  { src: '/images/mess-menu/page-04.jpg', alt: 'Day 2 Menu' },
+  { src: '/images/mess-menu/page-05.jpg', alt: 'Day 3 Menu' },
+  { src: '/images/mess-menu/page-06.jpg', alt: 'Day 4 Menu' },
+  { src: '/images/mess-menu/page-07.jpg', alt: 'Day 5 Menu' },
+  { src: '/images/mess-menu/page-08.jpg', alt: 'Day 6 Menu' },
+  { src: '/images/mess-menu/page-09.jpg', alt: 'Day 7 Menu' },
+  { src: '/images/mess-menu/page-10.jpg', alt: 'Evening Tea & Snacks' },
+];
+
+const messTimings = [
+  { meal: 'Breakfast', open: '7:00 AM', close: '9:00 AM' },
+  { meal: 'Lunch', open: '11:45 AM', close: '2:00 PM' },
+  { meal: 'Evening Tea', open: '4:00 PM', close: '5:30 PM' },
+  { meal: 'Dinner', open: '7:00 PM', close: '9:00 PM' },
+];
+
+const messesByCampus = [
+  { campus: 'Central Campus', messes: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'PG2'] },
+  { campus: 'West Campus', messes: ['MBH1 Mess 1', 'MBH1 Mess 2', 'MBH2 Mess 1', 'MBH2 Mess 2'] },
+  { campus: 'LH Campus', messes: ['LH1', 'MLH1', 'MLH2', 'MBA'] },
+];
+
+const DineInSection: React.FC = () => {
+  const [ref, isVisible] = useIntersectionObserver();
+  const [currentSlide, setCurrentSlide] = useState(0);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentSlide((prev) => (prev + 1) % messMenuSlides.length);
+    }, 4000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <section id="dine-in" className="py-24 bg-slate-800" ref={ref}>
+      <div className={`max-w-7xl mx-auto px-6 transition-all duration-1000 ${isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'}`}>
+        {/* Section Header */}
+        <div className="text-center mb-16">
+          <div className="inline-flex items-center gap-2 bg-amber-500/10 border border-amber-500/20 rounded-full px-4 py-1.5 mb-6">
+            <span className="text-amber-400 text-sm font-medium">Mess & Dining</span>
+          </div>
+          <h2 className="text-4xl md:text-5xl font-bold text-white mb-4">Dine-In Facilities</h2>
+          <p className="text-white/60 max-w-2xl mx-auto">Hygienic, nutritious, and affordable meals served across 16 messes on campus</p>
+        </div>
+
+        <div className="grid lg:grid-cols-2 gap-12 mb-16">
+          {/* About the Messes */}
+          <div className="space-y-6">
+            <h3 className="text-2xl font-bold text-white">About the Messes</h3>
+            <div className="space-y-4 text-white/70 text-sm leading-relaxed">
+              <p>
+                The Hostels Department of the National Institute of Technology Calicut (NITC) operates a well-structured
+                and efficiently managed mess system to cater to the diverse dietary needs of hostel residents. A total of
+                <span className="text-amber-400 font-semibold"> 16 messes</span> are functioning across the campus, ensuring timely,
+                hygienic, nutritious, and affordable meals.
+              </p>
+              <p>
+                The mess system includes <span className="text-white font-medium">mixed messes</span> offering both South Indian and North Indian cuisines,
+                with vegetarian and non-vegetarian options. A separate <span className="text-white font-medium">Pure Vegetarian Mess</span> accommodates
+                students with specific dietary preferences, including Jain food.
+              </p>
+              <ul className="space-y-2 pl-4">
+                <li className="flex items-start gap-2"><span className="text-amber-400 mt-1">&#9679;</span> Exclusive messes for first-year hostel residents</li>
+                <li className="flex items-start gap-2"><span className="text-amber-400 mt-1">&#9679;</span> Girls-only messes for students in girls' hostels</li>
+                <li className="flex items-start gap-2"><span className="text-amber-400 mt-1">&#9679;</span> Ramadan Mess during the holy month</li>
+                <li className="flex items-start gap-2"><span className="text-amber-400 mt-1">&#9679;</span> Special nutritious meals for unwell students</li>
+                <li className="flex items-start gap-2"><span className="text-amber-400 mt-1">&#9679;</span> Occasional food festivals with grand feasts</li>
+              </ul>
+            </div>
+
+            {/* Mess Timings */}
+            <div className="mt-8">
+              <h4 className="text-lg font-semibold text-white mb-4">Mess Timings</h4>
+              <div className="bg-slate-900/60 rounded-xl border border-white/10 overflow-hidden">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b border-white/10">
+                      <th className="text-left px-4 py-3 text-amber-400 font-semibold">Meal</th>
+                      <th className="text-left px-4 py-3 text-amber-400 font-semibold">Opening</th>
+                      <th className="text-left px-4 py-3 text-amber-400 font-semibold">Closing</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {messTimings.map((t) => (
+                      <tr key={t.meal} className="border-b border-white/5 hover:bg-white/5 transition-colors">
+                        <td className="px-4 py-3 text-white font-medium">{t.meal}</td>
+                        <td className="px-4 py-3 text-white/70">{t.open}</td>
+                        <td className="px-4 py-3 text-white/70">{t.close}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          {/* Mess Menu Slideshow */}
+          <div>
+            <h3 className="text-2xl font-bold text-white mb-6">Weekly Mess Menu</h3>
+            <div className="relative rounded-2xl overflow-hidden bg-slate-900 border border-white/10 aspect-[3/4]">
+              {messMenuSlides.map((slide, i) => (
+                <img
+                  key={i}
+                  src={slide.src}
+                  alt={slide.alt}
+                  className={`absolute inset-0 w-full h-full object-contain bg-slate-900 transition-opacity duration-700 ${
+                    i === currentSlide ? 'opacity-100' : 'opacity-0'
+                  }`}
+                />
+              ))}
+              {/* Navigation dots */}
+              <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-1.5">
+                {messMenuSlides.map((_, i) => (
+                  <button
+                    key={i}
+                    onClick={() => setCurrentSlide(i)}
+                    className={`w-2 h-2 rounded-full transition-all ${
+                      i === currentSlide ? 'bg-amber-400 w-6' : 'bg-white/30 hover:bg-white/50'
+                    }`}
+                  />
+                ))}
+              </div>
+              {/* Prev/Next arrows */}
+              <button
+                onClick={() => setCurrentSlide((prev) => (prev - 1 + messMenuSlides.length) % messMenuSlides.length)}
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center text-white transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M15 19l-7-7 7-7" /></svg>
+              </button>
+              <button
+                onClick={() => setCurrentSlide((prev) => (prev + 1) % messMenuSlides.length)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/40 hover:bg-black/60 rounded-full flex items-center justify-center text-white transition-colors"
+              >
+                <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+              </button>
+            </div>
+            <p className="text-center text-white/40 text-xs mt-3">Menu for 2025-2026 | Swipe or click arrows to navigate</p>
+          </div>
+        </div>
+
+        {/* Messes by Campus */}
+        <div>
+          <h3 className="text-2xl font-bold text-white mb-6 text-center">Our Messes</h3>
+          <div className="grid md:grid-cols-3 gap-6">
+            {messesByCampus.map((group) => (
+              <div key={group.campus} className="bg-slate-900/60 rounded-xl border border-white/10 p-6">
+                <h4 className="text-amber-400 font-semibold mb-4">{group.campus}</h4>
+                <div className="flex flex-wrap gap-2">
+                  {group.messes.map((m) => (
+                    <span key={m} className="px-3 py-1.5 bg-white/5 border border-white/10 rounded-full text-white/80 text-sm">
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};
+
 const HostelsSection: React.FC = () => {
   const [ref, isVisible] = useIntersectionObserver();
   const [hostels, setHostels] = useState<HostelBasic[]>([]);
@@ -1920,10 +2089,10 @@ const Footer: React.FC<FooterProps> = ({ config, branding, logoUrl }) => {
   const tagline = branding?.tagline || 'Guest Management System';
   const description = config?.description || 'Providing world-class accommodation and guest management services for the National Institute of Technology Calicut community.';
   const quickLinks = config?.quickLinks || [
-    { label: 'Book a Room', url: '#' },
-    { label: 'Check Availability', url: '#' },
-    { label: 'Guest Portal', url: '#' },
-    { label: 'Staff Login', url: '#' },
+    { label: 'Book a Room', url: '/newbooking' },
+    { label: 'Track Your Booking', url: '/booking-status' },
+    { label: 'Staff Login', url: '/login' },
+    { label: 'Hostel Rules & Regulations', url: '/documents/hostel-rules.pdf' },
   ];
   const legalLinks = config?.legalLinks || [
     { label: 'Privacy Policy', url: '#' },
@@ -1962,7 +2131,11 @@ const Footer: React.FC<FooterProps> = ({ config, branding, logoUrl }) => {
             <ul className="space-y-2">
               {quickLinks.map((link) => (
                 <li key={link.label}>
-                  <a href={link.url} className="text-white/50 hover:text-amber-400 transition-colors text-sm">{link.label}</a>
+                  <a
+                    href={link.url}
+                    className="text-white/50 hover:text-amber-400 transition-colors text-sm"
+                    {...(link.url.endsWith('.pdf') ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                  >{link.label}</a>
                 </li>
               ))}
             </ul>
@@ -2048,6 +2221,7 @@ const LandingPage: React.FC = () => {
       {vis.hero !== false && <HeroSection config={lpConfig?.hero} images={lpImages} />}
       {vis.about !== false && <AboutSection config={lpConfig?.about} aboutImage={lpImages['about/main']} />}
       {vis.facilities !== false && <FacilitiesSection config={lpConfig?.facilities} />}
+      {vis.dineIn !== false && <DineInSection />}
       {vis.hostels !== false && <HostelsSection />}
       {vis.gallery !== false && <GallerySection config={lpConfig?.gallery} images={lpImages} />}
       {vis.contact !== false && <ContactSection config={lpConfig?.contact} />}
