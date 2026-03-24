@@ -258,8 +258,7 @@ const EmployeeDetailPage: React.FC = () => {
   const displayName = employee.fullName || `${employee.firstName || ''} ${employee.lastName || ''}`.trim() || 'User';
   const initials = displayName.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   const roleDisplay = employee.roles?.map(r => r.name || r.code).join(', ')?.replace(/_/g, ' ') || 'No Role';
-  const backendBase = import.meta.env.VITE_API_URL || 'http://localhost:5001';
-  const profileImgSrc = employee.profileImageUrl ? `${backendBase}${employee.profileImageUrl}` : null;
+  const profileImgSrc = employee.profileImageUrl || null;
 
   return (
     <div className="max-w-4xl mx-auto">
