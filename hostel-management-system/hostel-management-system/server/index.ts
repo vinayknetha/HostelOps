@@ -487,19 +487,41 @@ app.post('/api/approval-action/:token', async (req, res) => {
     const booking = bookingResult.rows[0];
     const currentLevel = booking.currentapprovallevel || 1;
 
-    // Get levelid
-    const levelResult = await client.query(
+    // Get levelid — try exact match first, then any level as fallback
+    let levelResult = await client.query(
       'SELECT levelid FROM approvallevels WHERE levelorder = $1 LIMIT 1',
       [currentLevel]
     );
+    if (levelResult.rows.length === 0) {
+      levelResult = await client.query('SELECT levelid FROM approvallevels ORDER BY levelorder LIMIT 1');
+    }
     const levelId = levelResult.rows[0]?.levelid;
+
+    if (!levelId) {
+      await client.query('ROLLBACK');
+      return res.status(500).json({ error: 'No approval levels configured. Please contact the administrator.' });
+    }
+
+    // Ensure we have an approver user id — look up from token or fall back to level's default approver
+    let approverId = tokenRow.approveruserid;
+    if (!approverId) {
+      const fallbackUser = await client.query(
+        'SELECT approveruserid FROM approvallevels WHERE levelid = $1', [levelId]
+      );
+      approverId = fallbackUser.rows[0]?.approveruserid;
+    }
+    if (!approverId) {
+      // Last resort: use any admin user
+      const anyAdmin = await client.query("SELECT userid FROM users WHERE role IN ('Admin','SuperAdmin') LIMIT 1");
+      approverId = anyAdmin.rows[0]?.userid;
+    }
 
     if (action === 'approve') {
       // Insert approval history
       await client.query(`
         INSERT INTO approvalhistory (approvalid, bookingid, levelid, levelorder, approveruserid, action, comments, actionat)
         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'Approved', $5, NOW())
-      `, [tokenRow.bookingid, levelId, currentLevel, tokenRow.approveruserid, comments || null]);
+      `, [tokenRow.bookingid, levelId, currentLevel, approverId, comments || null]);
 
       // Dynamic level progression
       const maxLevelResult = await client.query(
@@ -605,7 +627,7 @@ app.post('/api/approval-action/:token', async (req, res) => {
       await client.query(`
         INSERT INTO approvalhistory (approvalid, bookingid, levelid, levelorder, approveruserid, action, comments, actionat)
         VALUES (gen_random_uuid(), $1, $2, $3, $4, 'Rejected', $5, NOW())
-      `, [tokenRow.bookingid, levelId, currentLevel, tokenRow.approveruserid, comments || null]);
+      `, [tokenRow.bookingid, levelId, currentLevel, approverId, comments || null]);
 
       await client.query(`
         UPDATE bookings SET status = 'Rejected', cancellationreason = $1, cancelledat = NOW(), updatedat = NOW()
@@ -621,8 +643,9 @@ app.post('/api/approval-action/:token', async (req, res) => {
     }
   } catch (error) {
     await client.query('ROLLBACK');
-    console.error('Error processing approval action:', error);
-    res.status(500).json({ error: 'Failed to process approval action' });
+    const errMsg = error instanceof Error ? error.message : String(error);
+    console.error('Error processing approval action:', errMsg, error);
+    res.status(500).json({ error: 'Failed to process approval action', details: errMsg });
   } finally {
     client.release();
   }
