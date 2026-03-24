@@ -1341,13 +1341,35 @@ const DineInTab: React.FC<{
           Configure pricing for mess card holders and guests. Leave fields blank or use "—" for not applicable.
         </div>
         {messPricing.map((row: any, idx: number) => (
-          <div key={idx} className="flex gap-2 items-center p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl">
-            <input type="text" className={`${smInputCls} w-36`} value={row.category} onChange={e => updatePricing(idx, 'category', e.target.value)} placeholder="Category" />
-            <input type="text" className={`${smInputCls} flex-1`} value={row.meal} onChange={e => updatePricing(idx, 'meal', e.target.value)} placeholder="Meal" />
-            <input type="text" className={`${smInputCls} w-24`} value={row.cardHolder} onChange={e => updatePricing(idx, 'cardHolder', e.target.value)} placeholder="Card Holder" />
-            <input type="text" className={`${smInputCls} w-24`} value={row.perDay} onChange={e => updatePricing(idx, 'perDay', e.target.value)} placeholder="Per Day" />
-            <input type="text" className={`${smInputCls} w-24`} value={row.guest} onChange={e => updatePricing(idx, 'guest', e.target.value)} placeholder="Guest" />
-            <button onClick={() => removePricing(idx)} className="p-2 text-red-500 hover:text-red-700"><Icons.Trash2 className="w-4 h-4" /></button>
+          <div key={idx} className="p-3 bg-neutral-50 dark:bg-neutral-800/50 rounded-xl space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Row {idx + 1}</span>
+              <button onClick={() => removePricing(idx)} className="p-1 text-red-500 hover:text-red-700"><Icons.Trash2 className="w-4 h-4" /></button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-0.5">Category</label>
+                <input type="text" className={smInputCls} value={row.category} onChange={e => updatePricing(idx, 'category', e.target.value)} placeholder="e.g. Mess Card Holders" />
+              </div>
+              <div>
+                <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-0.5">Meal</label>
+                <input type="text" className={smInputCls} value={row.meal} onChange={e => updatePricing(idx, 'meal', e.target.value)} placeholder="e.g. Breakfast" />
+              </div>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-0.5">Card Holder</label>
+                <input type="text" className={smInputCls} value={row.cardHolder} onChange={e => updatePricing(idx, 'cardHolder', e.target.value)} placeholder="₹ 0 or —" />
+              </div>
+              <div>
+                <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-0.5">Per Day</label>
+                <input type="text" className={smInputCls} value={row.perDay} onChange={e => updatePricing(idx, 'perDay', e.target.value)} placeholder="₹ 0 or —" />
+              </div>
+              <div>
+                <label className="block text-xs text-neutral-500 dark:text-neutral-400 mb-0.5">Guest</label>
+                <input type="text" className={smInputCls} value={row.guest} onChange={e => updatePricing(idx, 'guest', e.target.value)} placeholder="₹ 75" />
+              </div>
+            </div>
           </div>
         ))}
       </div>
