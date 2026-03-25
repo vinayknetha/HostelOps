@@ -20,6 +20,7 @@ interface RoleDto {
 interface HostelAssignment {
   id: string;
   name: string;
+  campus?: string;
   isPrimary: boolean;
   role: string;
 }
@@ -39,6 +40,7 @@ interface EmployeeDto {
   isActive: boolean;
   lastLoginAt?: string;
   assignedHostelName?: string;
+  campus?: string;
   roles: RoleDto[];
   hostelAssignments?: HostelAssignment[];
 }
@@ -494,6 +496,12 @@ const EmployeeDetailPage: React.FC = () => {
                     </div>
                   </div>
                   {employee.designation && <InfoRow icon={<MapPin className="w-5 h-5" />} label="Designation" value={employee.designation} />}
+                  {(() => {
+                    const CAMPUS_DISPLAY: Record<string, string> = { Central: 'Central Campus', West: 'West Campus (Boys)', WestLadies: 'West Campus (Ladies)' };
+                    const campusRaw = employee.campus || employee.hostelAssignments?.find(h => h.isPrimary)?.campus || employee.hostelAssignments?.[0]?.campus;
+                    const campusDisplay = campusRaw ? (CAMPUS_DISPLAY[campusRaw] || campusRaw) : null;
+                    return campusDisplay ? <InfoRow icon={<Building2 className="w-5 h-5" />} label="Campus" value={campusDisplay} /> : null;
+                  })()}
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-lg bg-neutral-100 dark:bg-neutral-700 flex items-center justify-center">
                       <Calendar className="w-5 h-5 text-neutral-600 dark:text-neutral-400" />

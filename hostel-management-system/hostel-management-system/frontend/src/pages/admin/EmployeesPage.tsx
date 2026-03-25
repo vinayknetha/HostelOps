@@ -113,8 +113,8 @@ const EmployeesPage: React.FC = () => {
         if (campus !== null && campus !== undefined) {
           // API returns campus as string from CAMPUS_MAP: 'Central', 'West', 'WestLadies'
           const campusStr = String(campus);
-          const campusName = campusStr === 'WestLadies' ? 'West (Ladies)' : campusStr;
-          mapping[hostelName] = campusName;
+          const CAMPUS_DISPLAY: Record<string, string> = { Central: 'Central Campus', West: 'West Campus (Boys)', WestLadies: 'West Campus (Ladies)' };
+          mapping[hostelName] = CAMPUS_DISPLAY[campusStr] || campusStr;
         }
       });
       
@@ -143,9 +143,10 @@ const EmployeesPage: React.FC = () => {
       const data = await response.json();
 
       if (data.success) {
-        let allEmployees = (data.data || []).map((emp: Employee) => ({
+        const CAMPUS_DISPLAY: Record<string, string> = { Central: 'Central Campus', West: 'West Campus (Boys)', WestLadies: 'West Campus (Ladies)' };
+        let allEmployees = (data.data || []).map((emp: any) => ({
           ...emp,
-          campus: emp.assignedHostelName ? hostelCampusMapRef.current[emp.assignedHostelName] : null
+          campus: emp.campus ? (CAMPUS_DISPLAY[emp.campus] || emp.campus) : (emp.assignedHostelName ? hostelCampusMapRef.current[emp.assignedHostelName] : null),
         }));
 
         // Apply campus filter client-side
@@ -324,9 +325,9 @@ const EmployeesPage: React.FC = () => {
               className="px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
             >
               <option value="">All Campuses</option>
-              <option value="Central">Central</option>
-              <option value="West">West</option>
-              <option value="West (Ladies)">West (Ladies)</option>
+              <option value="Central Campus">Central Campus</option>
+              <option value="West Campus (Boys)">West Campus (Boys)</option>
+              <option value="West Campus (Ladies)">West Campus (Ladies)</option>
             </select>
             <Button variant="outline" onClick={handleSearch}>
               <Icons.Search className="w-4 h-4 mr-2" />
@@ -624,7 +625,7 @@ const EmployeeGridView: React.FC<{
   });
 
   // Sort campus groups: named campuses first, then Unassigned
-  const campusOrder = ['Central', 'West', 'West (Ladies)', 'Unassigned'];
+  const campusOrder = ['Central Campus', 'West Campus (Boys)', 'West Campus (Ladies)', 'Unassigned'];
   const sortedCampuses = Object.keys(grouped).sort((a, b) => {
     const ai = campusOrder.indexOf(a);
     const bi = campusOrder.indexOf(b);

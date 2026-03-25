@@ -2484,7 +2484,7 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
 
     // Fetch all hostel assignments
     const hostelsResult = await pool.query(`
-      SELECT hw.hostelid, h.hostelname, hw.isprimary, hw.role
+      SELECT hw.hostelid, h.hostelname, h.campus, hw.isprimary, hw.role
       FROM hostelwardens hw
       JOIN hostels h ON h.hostelid = hw.hostelid
       WHERE hw.userid = $1
@@ -2494,6 +2494,7 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
     const hostelAssignments = hostelsResult.rows.map((hw: any) => ({
       id: hw.hostelid,
       name: hw.hostelname,
+      campus: hw.campus != null ? (CAMPUS_MAP[hw.campus] || String(hw.campus)) : null,
       isPrimary: hw.isprimary,
       role: hw.role,
     }));
@@ -2518,6 +2519,7 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
         roles,
         assignedHostel: primaryHostel ? { id: primaryHostel.id, name: primaryHostel.name } : null,
         assignedHostelName: primaryHostel?.name || null,
+        campus: primaryHostel?.campus || null,
         hostelAssignments,
       },
     });
@@ -2577,7 +2579,8 @@ app.get('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
              u.employeeid, u.isactive, u.lastloginat, u.createdat, u.profileimageurl,
              COALESCE(json_agg(json_build_object('id', ur.userroleid, 'code', r.rolecode, 'name', r.rolename)) FILTER (WHERE r.roleid IS NOT NULL), '[]') as roles,
              (SELECT hw.hostelid FROM hostelwardens hw WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelid,
-             (SELECT h.hostelname FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelname
+             (SELECT h.hostelname FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelname,
+             (SELECT h.campus FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_campus
       FROM users u
       LEFT JOIN userroles ur ON u.userid = ur.userid
       LEFT JOIN roles r ON ur.roleid = r.roleid
@@ -2617,6 +2620,7 @@ app.get('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
         roles: typeof u.roles === 'string' ? JSON.parse(u.roles) : (u.roles || []),
         assignedHostel: u.assigned_hostelid ? { id: u.assigned_hostelid, name: u.assigned_hostelname } : null,
         assignedHostelName: u.assigned_hostelname || null,
+        campus: u.assigned_campus != null ? (CAMPUS_MAP[u.assigned_campus] || String(u.assigned_campus)) : null,
       })),
       pagination: {
         currentPage: page,
