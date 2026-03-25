@@ -98,7 +98,7 @@ const EmployeesPage: React.FC = () => {
   // Main data-fetch effect — fires once mapping is loaded, then on any filter/page/sort change
   useEffect(() => {
     if (mappingLoaded) loadEmployees();
-  }, [mappingLoaded, currentPage, roleFilter, statusFilter, debouncedSearch, campusFilter, sortBy, sortOrder, pageSize]);
+  }, [mappingLoaded, currentPage, roleFilter, statusFilter, debouncedSearch, campusFilter, sortBy, sortOrder, pageSize, viewMode]);
 
   const loadHostelsMapping = async () => {
     try {
@@ -127,9 +127,8 @@ const EmployeesPage: React.FC = () => {
   const loadEmployees = async () => {
     setIsLoading(true);
     try {
-      // When campus filter is active, fetch all users and paginate client-side
-      // (campus is derived from hostel assignment, not a server-side filter)
-      const useClientPagination = !!campusFilter;
+      // When campus filter is active or grid view, fetch all users and paginate client-side
+      const useClientPagination = !!campusFilter || viewMode === 'grid';
       const params = new URLSearchParams({
         page: useClientPagination ? '1' : currentPage.toString(),
         pageSize: useClientPagination ? '500' : pageSize.toString(),
