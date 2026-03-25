@@ -183,15 +183,16 @@ const EmployeesPage: React.FC = () => {
 
         if (useClientPagination) {
           const totalFiltered = allEmployees.length;
-          const startIdx = (currentPage - 1) * pageSize;
-          const pageEmployees = allEmployees.slice(startIdx, startIdx + pageSize);
-          setEmployees(pageEmployees);
-          setPagination({
-            currentPage,
-            pageSize,
-            totalItems: totalFiltered,
-            totalPages: Math.ceil(totalFiltered / pageSize),
-          });
+          if (viewMode === 'grid') {
+            // Grid view shows all employees (no pagination)
+            setEmployees(allEmployees);
+            setPagination({ currentPage: 1, pageSize: totalFiltered, totalItems: totalFiltered, totalPages: 1 });
+          } else {
+            const startIdx = (currentPage - 1) * pageSize;
+            const pageEmployees = allEmployees.slice(startIdx, startIdx + pageSize);
+            setEmployees(pageEmployees);
+            setPagination({ currentPage, pageSize, totalItems: totalFiltered, totalPages: Math.ceil(totalFiltered / pageSize) });
+          }
         } else {
           setEmployees(allEmployees);
           setPagination(data.pagination || null);

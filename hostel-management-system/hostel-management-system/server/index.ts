@@ -2669,7 +2669,7 @@ app.get('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
         roles: typeof u.roles === 'string' ? JSON.parse(u.roles) : (u.roles || []),
         assignedHostel: u.assigned_hostelid ? { id: u.assigned_hostelid, name: u.assigned_hostelname } : null,
         assignedHostelName: u.assigned_hostelname || null,
-        campus: u.assigned_campus != null ? (CAMPUS_MAP[u.assigned_campus] || String(u.assigned_campus)) : null,
+        campus: u.assigned_campus != null ? (CAMPUS_MAP[Number(u.assigned_campus)] || CAMPUS_MAP[u.assigned_campus] || String(u.assigned_campus)) : null,
       })),
       pagination: {
         currentPage: page,
