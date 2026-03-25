@@ -2504,7 +2504,7 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
     const u = result.rows[0];
     const roles = typeof u.roles === 'string' ? JSON.parse(u.roles) : (u.roles || []);
 
-    // Fetch all hostel assignments
+    // Fetch all hostel assignments from hostelwardens junction table
     const hostelsResult = await pool.query(`
       SELECT hw.hostelid, h.hostelname, h.campus, hw.isprimary, hw.role
       FROM hostelwardens hw
@@ -2513,13 +2513,31 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
       ORDER BY hw.isprimary DESC, h.hostelname
     `, [req.params.id]);
 
-    const hostelAssignments = hostelsResult.rows.map((hw: any) => ({
+    let hostelAssignments = hostelsResult.rows.map((hw: any) => ({
       id: hw.hostelid,
       name: hw.hostelname,
       campus: hw.campus != null ? (CAMPUS_MAP[hw.campus] || String(hw.campus)) : null,
       isPrimary: hw.isprimary,
       role: hw.role,
     }));
+
+    // Fallback: if no hostelwardens entry, check users.hostelid direct assignment
+    if (hostelAssignments.length === 0) {
+      const directHostel = await pool.query(`
+        SELECT h.hostelid, h.hostelname, h.campus FROM hostels h
+        JOIN users u ON u.hostelid = h.hostelid WHERE u.userid = $1
+      `, [req.params.id]);
+      if (directHostel.rows.length > 0) {
+        const dh = directHostel.rows[0];
+        hostelAssignments = [{
+          id: dh.hostelid,
+          name: dh.hostelname,
+          campus: dh.campus != null ? (CAMPUS_MAP[dh.campus] || String(dh.campus)) : null,
+          isPrimary: true,
+          role: 'Staff',
+        }];
+      }
+    }
 
     const primaryHostel = hostelAssignments.find((h: any) => h.isPrimary) || hostelAssignments[0] || null;
 
@@ -2600,9 +2618,18 @@ app.get('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
       SELECT u.userid, u.email, u.firstname, u.lastname, u.phone, u.department, u.designation,
              u.employeeid, u.isactive, u.lastloginat, u.createdat, u.profileimageurl,
              COALESCE(json_agg(json_build_object('id', ur.userroleid, 'code', r.rolecode, 'name', r.rolename)) FILTER (WHERE r.roleid IS NOT NULL), '[]') as roles,
-             (SELECT hw.hostelid FROM hostelwardens hw WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelid,
-             (SELECT h.hostelname FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_hostelname,
-             (SELECT h.campus FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1) as assigned_campus
+             COALESCE(
+               (SELECT hw.hostelid FROM hostelwardens hw WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1),
+               u.hostelid
+             ) as assigned_hostelid,
+             COALESCE(
+               (SELECT h.hostelname FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1),
+               (SELECT h.hostelname FROM hostels h WHERE h.hostelid = u.hostelid)
+             ) as assigned_hostelname,
+             COALESCE(
+               (SELECT h.campus FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1),
+               (SELECT h.campus FROM hostels h WHERE h.hostelid = u.hostelid)
+             ) as assigned_campus
       FROM users u
       LEFT JOIN userroles ur ON u.userid = ur.userid
       LEFT JOIN roles r ON ur.roleid = r.roleid
