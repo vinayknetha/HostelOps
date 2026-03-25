@@ -2886,6 +2886,26 @@ app.get('/api/approvals', async (req, res) => {
   }
 });
 
+// Profile image upload
+app.put('/api/users/:id/profile-image', requireRole(...HOSTEL_MGMT), async (req, res) => {
+  try {
+    const { imageData } = req.body;
+    if (!imageData) return res.status(400).json({ error: 'imageData is required' });
+
+    // Store the base64 data URL directly in profileimageurl
+    const result = await pool.query(
+      'UPDATE users SET profileimageurl = $1, updatedat = NOW() WHERE userid = $2 RETURNING userid',
+      [imageData, req.params.id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'User not found' });
+
+    res.json({ success: true, profileImageUrl: imageData });
+  } catch (error) {
+    console.error('Error uploading profile image:', error);
+    res.status(500).json({ error: 'Failed to upload profile image' });
+  }
+});
+
 app.get('/api/bookings/:id/approval-history', async (req, res) => {
   try {
     const result = await pool.query(`

@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   User, Mail, Phone, Building2, Shield, Calendar, MapPin, Briefcase,
   ArrowLeft, Loader2, AlertCircle, Edit3, Save, X, Key, UserX, UserCheck,
-  ChevronDown, Trash2,
+  ChevronDown, Trash2, Camera,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { authFetch } from '../../utils/authFetch';
@@ -77,6 +77,52 @@ const EmployeeDetailPage: React.FC = () => {
   const [hostels, setHostels] = useState<Hostel[]>([]);
   const [hostelSearch, setHostelSearch] = useState('');
   const [showHostelDropdown, setShowHostelDropdown] = useState(false);
+
+  // Profile image upload
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
+
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !id) return;
+    if (!file.type.startsWith('image/')) { toast.error('Please select an image file'); return; }
+    if (file.size > 5 * 1024 * 1024) { toast.error('Image must be under 5MB'); return; }
+
+    setIsUploadingPhoto(true);
+    try {
+      // Compress and convert to base64
+      const canvas = document.createElement('canvas');
+      const img = new Image();
+      const dataUrl = await new Promise<string>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.readAsDataURL(file);
+      });
+      await new Promise<void>((resolve) => { img.onload = () => resolve(); img.src = dataUrl; });
+      const maxSize = 400;
+      const scale = Math.min(maxSize / img.width, maxSize / img.height, 1);
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      canvas.getContext('2d')!.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const compressed = canvas.toDataURL('image/jpeg', 0.85);
+
+      const response = await authFetch(`/api/v1/users/${id}/profile-image`, {
+        method: 'PUT',
+        body: JSON.stringify({ imageData: compressed }),
+      });
+      if (response.ok) {
+        toast.success('Profile photo updated');
+        loadEmployee();
+      } else {
+        toast.error('Failed to update photo');
+      }
+    } catch {
+      toast.error('Failed to upload photo');
+    } finally {
+      setIsUploadingPhoto(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   // Action states
   const [isToggling, setIsToggling] = useState(false);
@@ -285,7 +331,8 @@ const EmployeeDetailPage: React.FC = () => {
       >
         {/* Header gradient */}
         <div className="bg-gradient-to-r from-primary-600 to-primary-700 h-32 relative">
-          <div className="absolute -bottom-12 left-8">
+          <div className="absolute -bottom-12 left-8 group">
+            <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
             {profileImgSrc ? (
               <img
                 src={profileImgSrc}
@@ -297,6 +344,14 @@ const EmployeeDetailPage: React.FC = () => {
                 <span className="text-3xl font-bold text-primary-600 dark:text-primary-400">{initials}</span>
               </div>
             )}
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isUploadingPhoto}
+              className="absolute bottom-0 right-0 w-8 h-8 bg-primary-600 hover:bg-primary-700 text-white rounded-full flex items-center justify-center shadow-lg border-2 border-white dark:border-neutral-700 transition-colors"
+              title="Change profile photo"
+            >
+              {isUploadingPhoto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
+            </button>
           </div>
         </div>
 
