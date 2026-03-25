@@ -2540,6 +2540,9 @@ app.get('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
     const conditions: string[] = [];
     const params: any[] = [];
 
+    // Exclude system super admin account from employee listing
+    conditions.push(`u.email != 'superadmin@hostelops.in'`);
+
     // Hostel scoping: HOSTEL_ADMIN/WARDEN/CARETAKER only see users assigned to their hostel
     const userRoles = req.user?.roles || [];
     const isSuperOrTenant = userRoles.some((r: string) => ['SUPER_ADMIN', 'TENANT_ADMIN'].includes(r));
