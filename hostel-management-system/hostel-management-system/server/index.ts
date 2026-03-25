@@ -1074,6 +1074,30 @@ async function ensureSchema() {
       }
     } catch (e) { console.warn('[ensureSchema] SUPER_ADMIN role setup:', (e as Error).message); }
 
+    // Backfill users.campus from hostel assignments for any user missing campus
+    try {
+      // 1. From hostelwardens (primary assignment)
+      await pool.query(`
+        UPDATE users u SET campus = (
+          SELECT CASE h.campus WHEN 1 THEN 'Central' WHEN 2 THEN 'West' WHEN 3 THEN 'WestLadies' ELSE h.campus::text END
+          FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid
+          WHERE hw.userid = u.userid ORDER BY hw.isprimary DESC LIMIT 1
+        )
+        WHERE (u.campus IS NULL OR u.campus = '')
+          AND EXISTS (SELECT 1 FROM hostelwardens hw WHERE hw.userid = u.userid)
+      `);
+      // 2. From users.hostelid direct assignment
+      await pool.query(`
+        UPDATE users u SET campus = (
+          SELECT CASE h.campus WHEN 1 THEN 'Central' WHEN 2 THEN 'West' WHEN 3 THEN 'WestLadies' ELSE h.campus::text END
+          FROM hostels h WHERE h.hostelid = u.hostelid
+        )
+        WHERE (u.campus IS NULL OR u.campus = '')
+          AND u.hostelid IS NOT NULL
+      `);
+      console.log('[ensureSchema] Backfilled users.campus from hostel assignments');
+    } catch (e) { console.warn('[ensureSchema] campus backfill:', (e as Error).message); }
+
     // Deduplicate approval levels — keep the row with approverroleid set per (workflowid, levelorder)
     await pool.query(`
       DELETE FROM approvallevels a USING approvallevels b
@@ -2802,6 +2826,15 @@ app.put('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
            ON CONFLICT (hostelid, userid) DO UPDATE SET isprimary = true, updatedat = NOW()`,
           [effectiveHostelId, userId]
         );
+        // Auto-set campus from hostel if not explicitly provided
+        if (!campus) {
+          await client.query(`
+            UPDATE users SET campus = (
+              SELECT CASE h.campus WHEN 1 THEN 'Central' WHEN 2 THEN 'West' WHEN 3 THEN 'WestLadies' ELSE h.campus::text END
+              FROM hostels h WHERE h.hostelid = $1
+            ) WHERE userid = $2
+          `, [effectiveHostelId, userId]);
+        }
       }
     }
 
