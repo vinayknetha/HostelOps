@@ -82,6 +82,7 @@ const EmployeeDetailPage: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
   const [cropImage, setCropImage] = useState<string | null>(null);
+  const [showPhotoModal, setShowPhotoModal] = useState(false);
 
   const handlePhotoSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -340,10 +341,10 @@ const EmployeeDetailPage: React.FC = () => {
               </div>
             )}
             <button
-              onClick={() => fileInputRef.current?.click()}
+              onClick={() => setShowPhotoModal(true)}
               disabled={isUploadingPhoto}
               className="absolute bottom-0 right-0 w-8 h-8 bg-primary-600 hover:bg-primary-700 text-white rounded-full flex items-center justify-center shadow-lg border-2 border-white dark:border-neutral-700 transition-colors"
-              title="Change profile photo"
+              title="View / change profile photo"
             >
               {isUploadingPhoto ? <Loader2 className="w-4 h-4 animate-spin" /> : <Camera className="w-4 h-4" />}
             </button>
@@ -597,10 +598,20 @@ const EmployeeDetailPage: React.FC = () => {
       </motion.div>
 
       {/* Delete confirmation modal */}
+      {showPhotoModal && !cropImage && (
+        <PhotoPreviewModal
+          imageUrl={profileImgSrc}
+          name={displayName}
+          initials={initials}
+          onChangePhoto={() => fileInputRef.current?.click()}
+          onClose={() => setShowPhotoModal(false)}
+        />
+      )}
+
       {cropImage && (
         <ImageCropModal
           imageUrl={cropImage}
-          onConfirm={handleCropComplete}
+          onConfirm={(url) => { setShowPhotoModal(false); handleCropComplete(url); }}
           onCancel={() => setCropImage(null)}
         />
       )}
@@ -648,6 +659,52 @@ const InfoRow: React.FC<{ icon: React.ReactNode; label: string; value: string }>
     <div>
       <p className="text-sm text-neutral-500 dark:text-neutral-400">{label}</p>
       <p className="font-medium text-neutral-900 dark:text-white">{value}</p>
+    </div>
+  </div>
+);
+
+// ─── Photo Preview Modal ───
+const PhotoPreviewModal: React.FC<{
+  imageUrl: string | null;
+  name: string;
+  initials: string;
+  onChangePhoto: () => void;
+  onClose: () => void;
+}> = ({ imageUrl, name, initials, onChangePhoto, onClose }) => (
+  <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4" onClick={onClose}>
+    <div className="bg-white dark:bg-neutral-800 rounded-2xl shadow-2xl max-w-sm w-full overflow-hidden" onClick={e => e.stopPropagation()}>
+      {/* Large image preview */}
+      <div className="bg-gradient-to-br from-primary-500 to-primary-700 p-8 flex justify-center">
+        {imageUrl ? (
+          <img
+            src={imageUrl}
+            alt={name}
+            className="w-64 h-64 rounded-full object-cover border-4 border-white/20 shadow-xl"
+          />
+        ) : (
+          <div className="w-64 h-64 rounded-full bg-white/10 border-4 border-white/20 flex items-center justify-center">
+            <span className="text-7xl font-bold text-white/80">{initials}</span>
+          </div>
+        )}
+      </div>
+      <div className="p-5">
+        <p className="text-center text-lg font-semibold text-neutral-900 dark:text-white mb-4">{name}</p>
+        <div className="flex gap-3">
+          <button
+            onClick={onClose}
+            className="flex-1 px-4 py-2.5 border border-neutral-300 dark:border-neutral-600 text-neutral-700 dark:text-neutral-300 rounded-xl hover:bg-neutral-100 dark:hover:bg-neutral-700 transition-colors font-medium"
+          >
+            Close
+          </button>
+          <button
+            onClick={onChangePhoto}
+            className="flex-1 px-4 py-2.5 bg-primary-600 text-white rounded-xl hover:bg-primary-700 transition-colors font-medium inline-flex items-center justify-center gap-2"
+          >
+            <Edit3 className="w-4 h-4" />
+            {imageUrl ? 'Change Photo' : 'Upload Photo'}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 );
