@@ -48,6 +48,7 @@ interface EmployeeDto {
 interface Hostel {
   hostelid: string;
   hostelname: string;
+  campus?: string;
 }
 
 const isValidPhone = (value: string) => /^\d{10}$/.test(value);
@@ -121,6 +122,7 @@ const EmployeeDetailPage: React.FC = () => {
         setHostels(rawData.map((h: any) => ({
           hostelid: h.hostelid || h.id || '',
           hostelname: h.hostelname || h.name || h.hostelName || '',
+          campus: h.campus || undefined,
         })));
       })
       .catch(err => console.error('Failed to fetch hostels:', err));
@@ -131,7 +133,7 @@ const EmployeeDetailPage: React.FC = () => {
   );
 
   const handleSelectHostel = (hostel: Hostel) => {
-    setFormData({ ...formData, hostelId: hostel.hostelid });
+    setFormData({ ...formData, hostelId: hostel.hostelid, campus: hostel.campus || formData.campus });
     setHostelSearch(hostel.hostelname);
     setShowHostelDropdown(false);
   };
