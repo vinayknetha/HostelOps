@@ -1049,6 +1049,28 @@ async function ensureSchema() {
       CREATE INDEX IF NOT EXISTS idx_auditlogs_entitytype_entityid ON auditlogs(entitytype, entityid);
     `);
 
+    // Ensure SUPER_ADMIN role exists and is assigned to superadmin user
+    try {
+      const tenantForRoles = await getTenantId(pool);
+      if (tenantForRoles) {
+        await pool.query(`
+          INSERT INTO roles (roleid, tenantid, rolecode, rolename, description)
+          VALUES (gen_random_uuid(), $1, 'SUPER_ADMIN', 'Super Administrator', 'Full system access across all tenants')
+          ON CONFLICT (tenantid, rolecode) DO NOTHING
+        `, [tenantForRoles]);
+
+        // Assign SUPER_ADMIN role to superadmin@hostelops.in if not already assigned
+        await pool.query(`
+          INSERT INTO userroles (userid, roleid)
+          SELECT u.userid, r.roleid
+          FROM users u, roles r
+          WHERE LOWER(u.email) = 'superadmin@hostelops.in'
+            AND r.rolecode = 'SUPER_ADMIN'
+            AND NOT EXISTS (SELECT 1 FROM userroles ur WHERE ur.userid = u.userid AND ur.roleid = r.roleid)
+        `);
+      }
+    } catch (e) { console.warn('[ensureSchema] SUPER_ADMIN role setup:', (e as Error).message); }
+
     // Deduplicate approval levels — keep the row with approverroleid set per (workflowid, levelorder)
     await pool.query(`
       DELETE FROM approvallevels a USING approvallevels b
