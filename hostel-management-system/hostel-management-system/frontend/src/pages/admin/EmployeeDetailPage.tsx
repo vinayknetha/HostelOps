@@ -69,6 +69,7 @@ const EmployeeDetailPage: React.FC = () => {
     department: '',
     designation: '',
     hostelId: '',
+    campus: '',
   });
 
   // Hostel picker
@@ -100,6 +101,7 @@ const EmployeeDetailPage: React.FC = () => {
           department: data.department || '',
           designation: data.designation || '',
           hostelId: '',
+          campus: data.campus || '',
         });
         setHostelSearch(data.assignedHostelName || '');
       })
@@ -163,6 +165,7 @@ const EmployeeDetailPage: React.FC = () => {
           department: formData.department.trim() || null,
           designation: formData.designation.trim() || null,
           assignedHostelId: hostelIdToSend,
+          campus: formData.campus || null,
         }),
       });
       if (response.ok) {
@@ -188,6 +191,7 @@ const EmployeeDetailPage: React.FC = () => {
         department: employee.department || '',
         designation: employee.designation || '',
         hostelId: '',
+        campus: employee.campus || '',
       });
       setHostelSearch(employee.assignedHostelName || '');
     }
@@ -464,6 +468,19 @@ const EmployeeDetailPage: React.FC = () => {
                         ))}
                       </div>
                     )}
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-neutral-700 dark:text-neutral-300 mb-1">Campus</label>
+                    <select
+                      value={formData.campus}
+                      onChange={e => setFormData({ ...formData, campus: e.target.value })}
+                      className="w-full px-3 py-2 border border-neutral-300 dark:border-neutral-600 rounded-lg bg-white dark:bg-neutral-700 text-neutral-900 dark:text-white"
+                    >
+                      <option value="">-- Select Campus --</option>
+                      <option value="Central">Central Campus</option>
+                      <option value="West">West Campus (Boys)</option>
+                      <option value="WestLadies">West Campus (Ladies)</option>
+                    </select>
                   </div>
                   <InfoRow icon={<Shield className="w-5 h-5" />} label="Role" value={roleDisplay} />
                 </div>

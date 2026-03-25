@@ -922,6 +922,9 @@ async function ensureSchema() {
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='campus') THEN
           ALTER TABLE hostels ADD COLUMN campus INTEGER;
         END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='campus') THEN
+          ALTER TABLE users ADD COLUMN campus VARCHAR(50);
+        END IF;
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='convener_id') THEN
           ALTER TABLE hostels ADD COLUMN convener_id UUID REFERENCES users(userid) ON DELETE SET NULL;
         END IF;
@@ -2490,7 +2493,7 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   try {
     const result = await pool.query(`
       SELECT u.userid, u.email, u.firstname, u.lastname, u.phone,
-             u.department, u.designation, u.employeeid, u.profileimageurl, u.isactive, u.lastloginat,
+             u.department, u.designation, u.employeeid, u.profileimageurl, u.isactive, u.lastloginat, u.campus as user_campus,
              COALESCE(json_agg(json_build_object('id', ur.userroleid, 'code', r.rolecode, 'name', r.rolename)) FILTER (WHERE r.roleid IS NOT NULL), '[]') as roles
       FROM users u
       LEFT JOIN userroles ur ON u.userid = ur.userid
@@ -2559,7 +2562,7 @@ app.get('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
         roles,
         assignedHostel: primaryHostel ? { id: primaryHostel.id, name: primaryHostel.name } : null,
         assignedHostelName: primaryHostel?.name || null,
-        campus: primaryHostel?.campus || null,
+        campus: primaryHostel?.campus || u.user_campus || null,
         hostelAssignments,
       },
     });
@@ -2629,7 +2632,8 @@ app.get('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
              COALESCE(
                (SELECT h.campus FROM hostelwardens hw JOIN hostels h ON h.hostelid = hw.hostelid WHERE hw.userid = u.userid AND hw.isprimary = true LIMIT 1),
                (SELECT h.campus FROM hostels h WHERE h.hostelid = u.hostelid)
-             ) as assigned_campus
+             ) as assigned_campus,
+             u.campus as user_campus
       FROM users u
       LEFT JOIN userroles ur ON u.userid = ur.userid
       LEFT JOIN roles r ON ur.roleid = r.roleid
@@ -2669,7 +2673,9 @@ app.get('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
         roles: typeof u.roles === 'string' ? JSON.parse(u.roles) : (u.roles || []),
         assignedHostel: u.assigned_hostelid ? { id: u.assigned_hostelid, name: u.assigned_hostelname } : null,
         assignedHostelName: u.assigned_hostelname || null,
-        campus: u.assigned_campus != null ? (CAMPUS_MAP[Number(u.assigned_campus)] || CAMPUS_MAP[u.assigned_campus] || String(u.assigned_campus)) : null,
+        campus: u.assigned_campus != null
+          ? (CAMPUS_MAP[Number(u.assigned_campus)] || CAMPUS_MAP[u.assigned_campus] || String(u.assigned_campus))
+          : (u.user_campus || null),
       })),
       pagination: {
         currentPage: page,
@@ -2753,7 +2759,7 @@ app.post('/api/users', requireRole(...HOSTEL_MGMT), async (req, res) => {
 app.put('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
   const client = await pool.connect();
   try {
-    const { firstname, lastname, phone, department, designation, isactive, hostelid, assignedHostelId } = req.body;
+    const { firstname, lastname, phone, department, designation, isactive, hostelid, assignedHostelId, campus } = req.body;
     const userId = req.params.id;
     const effectiveHostelId = assignedHostelId !== undefined ? assignedHostelId : hostelid;
 
@@ -2768,11 +2774,13 @@ app.put('/api/users/:id', requireRole(...HOSTEL_MGMT), async (req, res) => {
           designation = COALESCE($5, designation),
           isactive = COALESCE($6, isactive),
           hostelid = $7,
+          campus = COALESCE($8, campus),
           updatedat = NOW()
-      WHERE userid = $8
+      WHERE userid = $9
       RETURNING *
     `, [firstname, lastname, phone, department, designation, isactive,
         effectiveHostelId && effectiveHostelId !== '00000000-0000-0000-0000-000000000000' ? effectiveHostelId : null,
+        campus !== undefined ? campus : null,
         userId]);
 
     if (result.rows.length === 0) {
