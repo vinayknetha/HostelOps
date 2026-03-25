@@ -520,7 +520,7 @@ const HostelDetailPage: React.FC = () => {
             {activeTab === 'buildings' && <BuildingsAndFloorsTab hostelId={hostel.hostelId} hostelName={hostel.hostelName} />}
             {activeTab === 'contacts' && <ContactsTab contacts={hostel.contacts} messes={hostel.messes} />}
             {activeTab === 'amenities' && <AmenitiesTab amenities={hostel.amenities} />}
-            {activeTab === 'gallery' && <GalleryTab hostelId={hostel.hostelId} />}
+            {activeTab === 'gallery' && <GalleryTab hostelId={hostel.hostelId} heroImage={hostel.heroImage} hostelName={hostel.hostelName} />}
             {activeTab === 'notices' && <NoticesTab notices={hostel.notices} />}
             {activeTab === 'policies' && <PoliciesTab policies={hostel.policies || []} />}
           </CardContent>
@@ -827,7 +827,7 @@ const AmenitiesTab: React.FC<{ amenities: HostelAmenity[] }> = ({ amenities }) =
 };
 
 // Gallery Tab
-const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
+const GalleryTab: React.FC<{ hostelId?: string; heroImage?: string; hostelName?: string }> = ({ hostelId, heroImage, hostelName }) => {
   const [images, setImages] = useState<{ id: string; caption: string; imageUrl: string }[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
@@ -844,8 +844,13 @@ const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
         if (response.ok) {
           const jsonData = await response.json();
           const data = Array.isArray(jsonData) ? jsonData : (jsonData?.data || []);
-          console.log('Gallery data:', data);
-          setImages(data);
+          if (data.length > 0) {
+            setImages(data);
+          } else if (heroImage) {
+            setImages([{ id: 'hero', caption: hostelName || 'Hero Image', imageUrl: heroImage }]);
+          }
+        } else if (heroImage) {
+          setImages([{ id: 'hero', caption: hostelName || 'Hero Image', imageUrl: heroImage }]);
         }
       } catch (error) {
         console.error('Failed to fetch gallery:', error);
@@ -854,7 +859,7 @@ const GalleryTab: React.FC<{ hostelId?: string }> = ({ hostelId }) => {
       }
     };
     fetchGallery();
-  }, [hostelId]);
+  }, [hostelId, heroImage, hostelName]);
 
   const openLightbox = (index: number) => setSelectedIndex(index);
   const closeLightbox = () => setSelectedIndex(null);

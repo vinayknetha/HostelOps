@@ -1178,7 +1178,14 @@ const HostelDetailModal: React.FC<{ hostel: HostelBasic; onClose: () => void }> 
         if (response.ok) {
           const json = await response.json();
           const data = Array.isArray(json) ? json : (json?.data || []);
-          setGalleryImages(data);
+          if (data.length > 0) {
+            setGalleryImages(data);
+          } else if (hostel.imageurl) {
+            // Fallback: use hostel's hero image if gallery table is empty
+            setGalleryImages([{ id: 'hero', caption: hostel.hostelname, imageUrl: hostel.imageurl }]);
+          }
+        } else if (hostel.imageurl) {
+          setGalleryImages([{ id: 'hero', caption: hostel.hostelname, imageUrl: hostel.imageurl }]);
         }
       } catch (error) {
         console.error('Failed to fetch gallery:', error);
