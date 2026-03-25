@@ -925,6 +925,8 @@ async function ensureSchema() {
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='campus') THEN
           ALTER TABLE users ADD COLUMN campus VARCHAR(50);
         END IF;
+        -- Expand profileimageurl to TEXT for base64 storage
+        ALTER TABLE users ALTER COLUMN profileimageurl TYPE TEXT;
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='convener_id') THEN
           ALTER TABLE hostels ADD COLUMN convener_id UUID REFERENCES users(userid) ON DELETE SET NULL;
         END IF;
