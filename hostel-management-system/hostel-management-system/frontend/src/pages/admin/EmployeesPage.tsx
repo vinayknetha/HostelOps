@@ -17,6 +17,7 @@ interface Employee {
   department: string | null;
   designation: string | null;
   employeeId: string | null;
+  profileImageUrl?: string | null;
   isActive: boolean;
   lastLoginAt: string | null;
   roles: Array<{ id: string; code: string; name: string }>;
@@ -71,6 +72,7 @@ const EmployeesPage: React.FC = () => {
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [showAddModal, setShowAddModal] = useState(false);
+  const [viewMode, setViewMode] = useState<'list' | 'grid'>('list');
   const hostelCampusMapRef = useRef<Record<string, string>>({});
   const [mappingLoaded, setMappingLoaded] = useState(false);
 
@@ -330,6 +332,20 @@ const EmployeesPage: React.FC = () => {
               <Icons.Search className="w-4 h-4 mr-2" />
               Search
             </Button>
+            <div className="flex rounded-lg border border-slate-300 dark:border-slate-600 overflow-hidden">
+              <button
+                onClick={() => setViewMode('list')}
+                className={cn('px-3 py-2 flex items-center gap-1 text-sm transition-colors', viewMode === 'list' ? 'bg-primary-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700')}
+              >
+                <Icons.List className="w-4 h-4" />
+              </button>
+              <button
+                onClick={() => setViewMode('grid')}
+                className={cn('px-3 py-2 flex items-center gap-1 text-sm transition-colors', viewMode === 'grid' ? 'bg-primary-600 text-white' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700')}
+              >
+                <Icons.LayoutGrid className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </CardContent>
       </Card>
@@ -386,8 +402,13 @@ const EmployeesPage: React.FC = () => {
         </Card>
       </div>
 
+      {/* Employees Grid View */}
+      {viewMode === 'grid' && (
+        <EmployeeGridView employees={employees} navigate={navigate} getRoleBadgeVariant={getRoleBadgeVariant} />
+      )}
+
       {/* Employees Table */}
-      <Card>
+      {viewMode === 'list' && <Card>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
             <table className="w-full">
@@ -560,7 +581,7 @@ const EmployeesPage: React.FC = () => {
             </div>
           )}
         </CardContent>
-      </Card>
+      </Card>}
 
       {/* Add Employee Modal */}
       {showAddModal && (
@@ -570,6 +591,131 @@ const EmployeesPage: React.FC = () => {
         />
       )}
     </motion.div>
+  );
+};
+
+/* ─── Employee Grid View ─── */
+const ROLE_COLORS: Record<string, { border: string; bg: string; text: string }> = {
+  SUPER_ADMIN: { border: 'border-red-400 dark:border-red-500', bg: 'bg-red-50 dark:bg-red-900/20', text: 'text-red-700 dark:text-red-300' },
+  TENANT_ADMIN: { border: 'border-amber-400 dark:border-amber-500', bg: 'bg-amber-50 dark:bg-amber-900/20', text: 'text-amber-700 dark:text-amber-300' },
+  HOSTEL_ADMIN: { border: 'border-blue-400 dark:border-blue-500', bg: 'bg-blue-50 dark:bg-blue-900/20', text: 'text-blue-700 dark:text-blue-300' },
+  WARDEN: { border: 'border-emerald-400 dark:border-emerald-500', bg: 'bg-emerald-50 dark:bg-emerald-900/20', text: 'text-emerald-700 dark:text-emerald-300' },
+  CARETAKER: { border: 'border-cyan-400 dark:border-cyan-500', bg: 'bg-cyan-50 dark:bg-cyan-900/20', text: 'text-cyan-700 dark:text-cyan-300' },
+  STAFF: { border: 'border-slate-400 dark:border-slate-500', bg: 'bg-slate-50 dark:bg-slate-800/50', text: 'text-slate-700 dark:text-slate-300' },
+  DEPT_HEAD: { border: 'border-purple-400 dark:border-purple-500', bg: 'bg-purple-50 dark:bg-purple-900/20', text: 'text-purple-700 dark:text-purple-300' },
+};
+
+const getCardColors = (roles: Array<{ code: string }>) => {
+  const primaryRole = roles[0]?.code || 'STAFF';
+  return ROLE_COLORS[primaryRole] || ROLE_COLORS.STAFF;
+};
+
+const EmployeeGridView: React.FC<{
+  employees: Employee[];
+  navigate: (path: string) => void;
+  getRoleBadgeVariant: (code: string) => 'primary' | 'success' | 'warning' | 'error' | 'info';
+}> = ({ employees, navigate, getRoleBadgeVariant }) => {
+  // Group by campus
+  const grouped: Record<string, Employee[]> = {};
+  employees.forEach((emp) => {
+    const campus = emp.campus || 'Unassigned';
+    if (!grouped[campus]) grouped[campus] = [];
+    grouped[campus].push(emp);
+  });
+
+  // Sort campus groups: named campuses first, then Unassigned
+  const campusOrder = ['Central', 'West', 'West (Ladies)', 'Unassigned'];
+  const sortedCampuses = Object.keys(grouped).sort((a, b) => {
+    const ai = campusOrder.indexOf(a);
+    const bi = campusOrder.indexOf(b);
+    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+  });
+
+  if (employees.length === 0) {
+    return (
+      <div className="text-center py-12">
+        <Icons.Users className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-600 mb-4" />
+        <p className="text-slate-500">No employees found</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {sortedCampuses.map((campus) => (
+        <div key={campus}>
+          <div className="flex items-center gap-3 mb-4">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white">{campus}</h3>
+            <Badge variant="info" size="sm">{grouped[campus].length}</Badge>
+          </div>
+          <motion.div
+            variants={containerVariants}
+            initial="hidden"
+            animate="visible"
+            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+          >
+            {grouped[campus].map((emp) => {
+              const colors = getCardColors(emp.roles);
+              return (
+                <motion.div key={emp.id} variants={itemVariants}>
+                  <Card
+                    className={cn('cursor-pointer hover:shadow-lg transition-all border-l-4', colors.border, !emp.isActive && 'opacity-60')}
+                    onClick={() => navigate(`/admin/employees/${emp.id}`)}
+                  >
+                    <CardContent className="p-4">
+                      <div className="flex items-start gap-3">
+                        {emp.profileImageUrl ? (
+                          <img
+                            src={emp.profileImageUrl}
+                            alt={emp.fullName}
+                            className="w-14 h-14 rounded-full object-cover flex-shrink-0 border-2 border-white dark:border-slate-700 shadow-sm"
+                          />
+                        ) : (
+                          <div className={cn('w-14 h-14 rounded-full flex items-center justify-center text-lg font-bold flex-shrink-0 shadow-sm', colors.bg, colors.text)}>
+                            {emp.firstName?.[0]}{emp.lastName?.[0]}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="font-semibold text-slate-900 dark:text-white truncate">{emp.fullName}</p>
+                          {emp.designation && <p className="text-xs text-slate-500 dark:text-slate-400 truncate">{emp.designation}</p>}
+                          {emp.assignedHostelName && (
+                            <p className="text-xs text-slate-400 dark:text-slate-500 truncate mt-0.5">
+                              <Icons.Building className="w-3 h-3 inline mr-1" />{emp.assignedHostelName}
+                            </p>
+                          )}
+                        </div>
+                        {!emp.isActive && (
+                          <Badge variant="error" size="sm">Inactive</Badge>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-1 mt-3">
+                        {emp.roles.map((role) => (
+                          <Badge key={role.id} variant={getRoleBadgeVariant(role.code)} size="sm">
+                            {role.name || role.code}
+                          </Badge>
+                        ))}
+                      </div>
+                      {(emp.phone || emp.email) && (
+                        <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/50 space-y-1">
+                          {emp.phone && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                              <Icons.Phone className="w-3 h-3 inline mr-1" />{emp.phone}
+                            </p>
+                          )}
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            <Icons.Mail className="w-3 h-3 inline mr-1" />{emp.email}
+                          </p>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </motion.div>
+              );
+            })}
+          </motion.div>
+        </div>
+      ))}
+    </div>
   );
 };
 
