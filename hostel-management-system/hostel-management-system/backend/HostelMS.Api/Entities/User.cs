@@ -16,6 +16,7 @@ public class User : TenantEntity, IAuditable
     public bool IsEmailVerified { get; set; }
     public bool IsPhoneVerified { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool CanLogin { get; set; } = true;
     public DateTime? LastLoginAt { get; set; }
     public DateTime? PasswordChangedAt { get; set; }
     public Guid? AssignedHostelId { get; set; }

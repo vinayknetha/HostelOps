@@ -284,6 +284,11 @@ public class AuthService : IAuthService
             return ApiResponse<LoginResponse>.FailureResponse("Invalid email or password");
         }
 
+        if (!user.CanLogin)
+        {
+            return ApiResponse<LoginResponse>.FailureResponse("Account not enabled for login");
+        }
+
         // Generate tokens (include assigned hostel ID for hostel-scoped access)
         var roles = user.UserRoles.Select(ur => ur.Role!.Code).ToList();
         var accessToken = ((JwtTokenService)_jwtTokenService).GenerateAccessToken(
