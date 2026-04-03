@@ -512,7 +512,13 @@ app.post('/api/approval-action/:token', async (req, res) => {
     }
     if (!approverId) {
       // Last resort: use any admin user
-      const anyAdmin = await client.query("SELECT userid FROM users WHERE role IN ('Admin','SuperAdmin') LIMIT 1");
+      const anyAdmin = await client.query(`
+        SELECT u.userid FROM users u
+        JOIN userroles ur ON u.userid = ur.userid
+        JOIN roles r ON ur.roleid = r.roleid
+        WHERE r.rolecode IN ('TENANT_ADMIN','SUPER_ADMIN','HOSTEL_ADMIN')
+        LIMIT 1
+      `);
       approverId = anyAdmin.rows[0]?.userid;
     }
 
