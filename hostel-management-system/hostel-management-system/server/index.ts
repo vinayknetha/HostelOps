@@ -502,8 +502,16 @@ app.post('/api/approval-action/:token', async (req, res) => {
       return res.status(500).json({ error: 'No approval levels configured. Please contact the administrator.' });
     }
 
-    // Ensure we have an approver user id — look up from token or fall back to level's default approver
+    // Ensure we have an approver user id — look up from token, then by email, then fallbacks
     let approverId = tokenRow.approveruserid;
+    if (!approverId && tokenRow.approveremail) {
+      // Look up user by the email stored in the token
+      const userByEmail = await client.query(
+        'SELECT userid FROM users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+        [tokenRow.approveremail]
+      );
+      approverId = userByEmail.rows[0]?.userid;
+    }
     if (!approverId) {
       const fallbackUser = await client.query(
         'SELECT approveruserid FROM approvallevels WHERE levelid = $1', [levelId]
