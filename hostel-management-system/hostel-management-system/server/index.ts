@@ -3768,6 +3768,7 @@ app.post(['/api/auth/login', '/api/v1/auth/login'], async (req, res) => {
       `SELECT u.userid, u.email, u.firstname, u.lastname, u.phone,
               u.department, u.designation, u.isactive, u.hostelid,
               u.passwordhash, u.tenantid, u.profileimageurl,
+              u.canlogin,
               h.hostelname,
               t.tenantcode
        FROM users u
@@ -3785,6 +3786,10 @@ app.post(['/api/auth/login', '/api/v1/auth/login'], async (req, res) => {
 
     if (!user.isactive) {
       return res.status(401).json({ error: 'Account is inactive. Please contact administrator.' });
+    }
+
+    if (user.canlogin === false) {
+      return res.status(401).json({ error: 'Account not enabled for login' });
     }
 
     // Password validation with legacy plaintext migration
