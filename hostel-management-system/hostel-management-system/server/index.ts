@@ -939,6 +939,9 @@ async function ensureSchema() {
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='campus') THEN
           ALTER TABLE users ADD COLUMN campus VARCHAR(50);
         END IF;
+        IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='users' AND column_name='canlogin') THEN
+          ALTER TABLE users ADD COLUMN canlogin BOOLEAN DEFAULT TRUE;
+        END IF;
         -- Expand profileimageurl to TEXT for base64 storage
         ALTER TABLE users ALTER COLUMN profileimageurl TYPE TEXT;
         IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='hostels' AND column_name='convener_id') THEN

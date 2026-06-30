@@ -587,6 +587,29 @@ if (app.Environment.IsDevelopment())
 }
 
 // =============================================================================
+// SCHEMA GUARDS (all environments)
+// EF migrations are Development-only above, and the live database is also
+// managed by the Node.js server / manual SQL migrations. Ensure columns the
+// code depends on exist so production startup is self-healing. Idempotent.
+// =============================================================================
+{
+    using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+    try
+    {
+        // canlogin: required by AuthService login check (FALSE = external staff, lookup-only)
+        await dbContext.Database.ExecuteSqlRawAsync(
+            "ALTER TABLE users ADD COLUMN IF NOT EXISTS canlogin BOOLEAN DEFAULT TRUE;");
+        Log.Information("Schema guards applied successfully");
+    }
+    catch (Exception ex)
+    {
+        Log.Error(ex, "An error occurred while applying schema guards");
+    }
+}
+
+// =============================================================================
 // RUN APPLICATION
 // =============================================================================
 try

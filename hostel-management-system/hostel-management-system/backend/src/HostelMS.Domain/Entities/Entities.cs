@@ -110,6 +110,9 @@ namespace HostelMS.Domain.Entities
         public bool IsEmailVerified { get; set; }
         public bool IsPhoneVerified { get; set; }
         public bool IsActive { get; set; } = true;
+
+        // Whether the user can login. FALSE for external staff who only appear in faculty lookups.
+        public bool CanLogin { get; set; } = true;
         public DateTime? LastLoginAt { get; set; }
         public DateTime? PasswordChangedAt { get; set; }
 
